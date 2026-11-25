@@ -62,6 +62,15 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Checks the dependencies for known vulnerabilities of high severity or
+      # worse before a release. The package has no runtime dependencies, so
+      # nothing here reaches its users: PRs into dev skip it, and Dependabot
+      # alerts flag new advisories in pnpm-lock.yaml between releases. It runs
+      # even after an earlier step fails, so neither hides the other's result.
+      - name: Check the dependencies for known vulnerabilities
+        if: ${{ !cancelled() && github.base_ref == 'main' }}
+        run: pnpm audit --audit-level=high
+
   # The built package, run by examples/node-ts's smoke test on the oldest
   # Node.js `engines` allows (20.4.0, no native Iterator helpers, so the
   # polyfills run) and on the newest LTS (native helpers). The library's
