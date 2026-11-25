@@ -23,9 +23,12 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      # A PR checks out its merge commit, whose first parent (HEAD^1) is the
+      # tip of the base branch: the dependency audit compares with it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       # Reads the pnpm version from `packageManager` in package.json. It has
       # to run before setup-node, whose pnpm cache needs pnpm on the PATH.
@@ -61,6 +64,55 @@ jobs:
       # tsdown also runs publint and Are The Types Wrong on the built package
       - name: Build
         run: pnpm build
+
+      # Checks the dependencies for known vulnerabilities of high severity or
+      # worse with `pnpm audit`. It runs last, and even after an earlier step
+      # fails, so neither hides the other's result.
+      # - A PR into main, or a push to main, audits the whole tree, whatever
+      #   files changed: this job is required in the main ruleset, so a
+      #   finding blocks the release. Fix it in dev first, in its own PR.
+      # - A PR into dev that changes a package.json or the lockfile fails
+      #   only on what it adds, compared with its base (HEAD^1), so an
+      #   advisory for a dependency it didn't touch doesn't fail it: the
+      #   weekly audit (audit.yml) opens an issue for those. A PR into dev
+      #   that changes neither has nothing to add, and passes.
+      # - Other pushes skip it: they can't be blocked, and the weekly audit
+      #   covers them.
+      - name: Check the dependencies for known vulnerabilities
+        if: >-
+          !cancelled()
+          && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+        env:
+          WHOLE_TREE: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' }}
+        run: |
+          if [ "$WHOLE_TREE" != true ] && git diff --quiet HEAD^1 HEAD -- package.json '*/package.json' pnpm-lock.yaml; then
+            echo "No package.json or lockfile changes: nothing to audit."
+            exit 0
+          fi
+          pnpm audit --audit-level=high --json > "$RUNNER_TEMP/audit.json" || true
+          base=()
+          # A base without a lockfile has no dependencies to compare with, so
+          # everything the PR has counts as added.
+          if [ "$WHOLE_TREE" != true ] && git cat-file -e HEAD^1:pnpm-lock.yaml 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+            pnpm --dir "$RUNNER_TEMP/base" audit --audit-level=high --json > "$RUNNER_TEMP/base-audit.json" || true
+            base=("$RUNNER_TEMP/base-audit.json")
+          fi
+          status=0
+          node scripts/audit-report.mts "$RUNNER_TEMP/audit.json" "${base[@]}" > "$RUNNER_TEMP/report.md" || status=$?
+          if [ "$status" = 1 ]; then
+            if [ "$WHOLE_TREE" = true ]; then
+              heading='Known vulnerabilities in the dependencies'
+              message='The dependencies have known vulnerabilities of high severity or worse, listed above and in the job summary. Fix them in dev first, in a PR of their own, then update this branch.'
+            else
+              heading='Known vulnerabilities this PR adds'
+              message='This PR adds dependencies with known vulnerabilities of high severity or worse. Update each one to its fixed version, listed above and in the job summary.'
+            fi
+            cat "$RUNNER_TEMP/report.md"
+            { echo "## $heading"; echo; cat "$RUNNER_TEMP/report.md"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$message"
+          fi
+          exit "$status"
 
   # The built package, run by examples/node-ts's smoke test on the oldest
   # Node.js `engines` allows (20.4.0, no native Iterator helpers, so the
