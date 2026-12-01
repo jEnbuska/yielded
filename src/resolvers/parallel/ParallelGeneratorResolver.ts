@@ -1,4 +1,3 @@
-import { createResolvable } from "../../general/utils/createResolvable.ts";
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
@@ -45,9 +44,9 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   readonly #onDone?: OnDone<TReturn>;
 
-  readonly #resolvable = createResolvable<TReturn>();
+  readonly #resolvable = Promise.withResolvers<TReturn>();
 
-  #onNextResolvable = createResolvable();
+  #onNextResolvable = Promise.withResolvers<void>();
 
   #state: ParallelGeneratorResolverState = "running";
 
@@ -121,11 +120,11 @@ export class ParallelGeneratorResolver<T, TReturn> {
     try {
       while (this.#state === "running") {
         this.#running++;
-        this.#onNextResolvable = createResolvable<void>();
+        this.#onNextResolvable = Promise.withResolvers<void>();
         void this.#generator.next().then(this.#handleNext).catch(this.#reject);
         if (this.#running < this.#parallel) continue;
         await this.#onNextResolvable.promise;
-        this.#onNextResolvable = createResolvable<void>();
+        this.#onNextResolvable = Promise.withResolvers<void>();
       }
       while (this.#state === "depleted") {
         if (!this.#running) {
@@ -135,7 +134,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
           this.#state = "resolved";
         } else {
           await this.#onNextResolvable.promise;
-          this.#onNextResolvable = createResolvable<void>();
+          this.#onNextResolvable = Promise.withResolvers<void>();
         }
       }
     } catch (error) {

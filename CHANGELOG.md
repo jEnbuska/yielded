@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **BREAKING: Node.js 22 or newer is required** (`engines.node` is `>=22`, was `>=20.4.0`). Node 20 reached end of life in April 2026. CI tests on Node 22, 24 and 26.
+- **BREAKING: the browser floor is raised to Chrome 122, Edge 122, Firefox 131 and Safari 18.4** (was Chrome 90, Edge 90, Firefox 88 and Safari 16.4). The library now calls the native Iterator helpers and `Promise.withResolvers` directly.
+
+### Removed
+
+- The polyfills for the Iterator helpers and `Promise.withResolvers`, and the `Yielded.__USE_POLYFILL_ONLY__` test switch
+
 ## [2.1.0] - 2026-02-22
 
 ### Added

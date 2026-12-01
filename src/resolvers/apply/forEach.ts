@@ -1,5 +1,4 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import { hasNative } from "../../general/utils/hasNative.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
@@ -37,12 +36,7 @@ export function forEachSync<T>(
   generator: IYieldedSyncGenerator<T>,
   callback: (next: T, index: number) => unknown,
 ): void {
-  if (hasNative(generator, "forEach")) {
-    generator.forEach(callback);
-    return;
-  }
-  let index = 0;
-  for (const next of generator) callback(next, index++);
+  generator.forEach(callback);
 }
 
 export async function forEachAsync<T>(

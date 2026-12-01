@@ -3,8 +3,9 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: ["src/index.ts"],
   format: "esm",
-  // The oldest runtimes the library supports (Node 20.4, Safari 16.4) run
-  // ES2022. Newer APIs, such as the Iterator helpers, are detected at runtime.
+  // The oldest runtimes the library supports (Node 22, Chrome 122, Firefox
+  // 131, Safari 18.4) all run ES2022 syntax. The library calls the Iterator
+  // helpers and Promise.withResolvers directly, without fallbacks.
   target: "es2022",
   platform: "neutral",
   outDir: "dist",

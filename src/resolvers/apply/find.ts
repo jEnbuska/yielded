@@ -1,5 +1,4 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import { hasNative } from "../../general/utils/hasNative.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
@@ -48,14 +47,7 @@ export function findSync(
   generator: IYieldedSyncGenerator,
   predicate: (value: unknown, index: number) => unknown,
 ): unknown | undefined {
-  if (hasNative(generator, "find")) {
-    return generator.find(predicate);
-  }
-  const index = 0;
-  for (const next of generator) {
-    // Do not perform predicates, since we might want to stop at any point
-    if (predicate(next, index)) return next;
-  }
+  return generator.find(predicate);
 }
 
 export function findAsync<T, TOut extends T = T>(

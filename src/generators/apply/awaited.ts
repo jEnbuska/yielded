@@ -1,5 +1,4 @@
 import type { IAsyncYielded } from "../../async/types.ts";
-import { createResolvable } from "../../general/utils/createResolvable.ts";
 import { ParallelGeneratorResolver } from "../../resolvers/parallel/ParallelGeneratorResolver.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
@@ -49,7 +48,7 @@ export async function* parallelToAwaited<T>(
 ): IYieldedAsyncGenerator<Awaited<T>> {
   let done = false;
   const buffer: T[] = [];
-  let consumerResolvable = createResolvable<void>();
+  let consumerResolvable = Promise.withResolvers<void>();
   const producerResolves: Array<() => void> = [];
   void ParallelGeneratorResolver.run<T, void>({
     name: "consume",
@@ -59,7 +58,7 @@ export async function* parallelToAwaited<T>(
     async onNext(value) {
       buffer.push(value);
       consumerResolvable.resolve();
-      const { resolve, promise } = createResolvable<void>();
+      const { resolve, promise } = Promise.withResolvers<void>();
       producerResolves.push(resolve);
       await promise;
     },
@@ -77,6 +76,6 @@ export async function* parallelToAwaited<T>(
     }
     if (done) return;
     await consumerResolvable.promise;
-    consumerResolvable = createResolvable();
+    consumerResolvable = Promise.withResolvers<void>();
   }
 }
