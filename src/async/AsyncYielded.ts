@@ -23,7 +23,7 @@ import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { AsyncYieldedResolver } from "../resolvers/async/AsyncYieldedResolver.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
+import type { IYieldedSignalResolver } from "../resolvers/types.ts";
 import type { IAsyncYielded } from "./types.ts";
 
 export class AsyncYielded<T>
@@ -143,7 +143,7 @@ export class AsyncYielded<T>
     return this.#next(mapPairwiseAsync, mapper);
   }
 
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, "async"> {
+  withSignal(signal?: AbortSignal): IYieldedSignalResolver<T, "async"> {
     return new AsyncYieldedResolver<T>(this.parent, this.generator, signal);
   }
 }

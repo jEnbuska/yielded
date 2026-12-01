@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
+import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 const createAbortedSet = () =>
   createTestSets([1, 2, 3, 4, 5]).modes.map(({ yielded, mode }) => {
@@ -38,6 +39,39 @@ describe("withSignal", () => {
       });
     });
   });
+  // The types are checked by `pnpm typecheck`.
+  describe("the result is iterable, in its types too", () => {
+    test("sync: for...of", () => {
+      const resolver = Yielded.from([1, 2]).withSignal(
+        new AbortController().signal,
+      );
+      expectTypeOf(resolver).toExtend<Iterable<number>>();
+      const seen: number[] = [];
+      for (const x of resolver) seen.push(x);
+      expect(seen).toStrictEqual([1, 2]);
+    });
+
+    test("async: for await", async () => {
+      const resolver = Yielded.from([1, 2])
+        .awaited()
+        .withSignal(new AbortController().signal);
+      expectTypeOf(resolver).toExtend<AsyncIterable<number>>();
+      const seen: number[] = [];
+      for await (const x of resolver) seen.push(x);
+      expect(seen).toStrictEqual([1, 2]);
+    });
+
+    test("parallel: for await", async () => {
+      const resolver = Yielded.from([1, 2])
+        .parallel(2)
+        .withSignal(new AbortController().signal);
+      expectTypeOf(resolver).toExtend<AsyncIterable<number>>();
+      const seen: number[] = [];
+      for await (const x of resolver) seen.push(x);
+      expect(seen.toSorted()).toStrictEqual([1, 2]);
+    });
+  });
+
   describe("abort before iteration", () => {
     describe("reduce", () => {
       describe("without initial value", () => {

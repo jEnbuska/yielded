@@ -26,7 +26,7 @@ import type {
 } from "../generators/parallel/types.ts";
 import type { IDisposableParent } from "../generators/types.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
+import type { IYieldedSignalResolver } from "../resolvers/types.ts";
 import type { IParallelYielded } from "./types.ts";
 
 export class ParallelYielded<T>
@@ -146,7 +146,7 @@ export class ParallelYielded<T>
     return this.#next(mapPairwiseParallel, mapper);
   }
 
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, "parallel"> {
+  withSignal(signal?: AbortSignal): IYieldedSignalResolver<T, "parallel"> {
     return new ParallelYieldedResolver<T>(
       this.parent,
       this.generator,

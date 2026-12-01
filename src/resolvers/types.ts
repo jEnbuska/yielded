@@ -37,6 +37,14 @@ export interface ISharedYieldedResolver<T, TFlow extends IYieldedFlow>
     IYieldedForEach<T, TFlow>,
     IYieldedToSet<T, TFlow> {}
 
+/** What `withSignal` returns: the resolvers, and iterable with `for...of` in
+ * the sync flow or `for await` in the async and parallel flows. */
+export type IYieldedSignalResolver<
+  T,
+  TFlow extends IYieldedFlow,
+> = ISharedYieldedResolver<T, TFlow> &
+  (TFlow extends "sync" ? Iterable<T> : AsyncIterable<T>);
+
 /** If 'sync' then T otherwise Promise<T> */
 export type IResolverReturn<
   T,

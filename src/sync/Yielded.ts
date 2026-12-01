@@ -28,7 +28,7 @@ import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
+import type { IYieldedSignalResolver } from "../resolvers/types.ts";
 import type { IYielded } from "./types.ts";
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
@@ -204,7 +204,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     return this.#next(chunkBySync, ...args);
   }
 
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, "sync"> {
+  withSignal(signal?: AbortSignal): IYieldedSignalResolver<T, "sync"> {
     return new YieldedResolver<T>(this.parent, this.generator, signal);
   }
 }
