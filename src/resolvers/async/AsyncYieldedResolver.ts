@@ -57,7 +57,7 @@ export class AsyncYieldedResolver<T>
   }
 
   async [Symbol.asyncDispose]() {
-    this.generator[Symbol.dispose]();
+    await this.return();
   }
 
   async #apply<TArgs extends any[], TReturn>(
