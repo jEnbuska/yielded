@@ -2,6 +2,7 @@ import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
 import type { IMaybeAsync } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
+import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { parallelToAwaited } from "../generators/apply/awaited.ts";
 import { batchParallel } from "../generators/apply/batch.ts";
 import { chunkByParallel } from "../generators/apply/chunkBy.ts";
@@ -17,10 +18,7 @@ import { takeParallel } from "../generators/apply/take.ts";
 import { takeLastParallel } from "../generators/apply/takeLast.ts";
 import { takeWhileParallel } from "../generators/apply/takeWhile.ts";
 import { tapParallel } from "../generators/apply/tap.ts";
-import {
-  assertNotNegative,
-  getEmptyAsyncGenerator,
-} from "../generators/apply/utils/take.ts";
+import { getEmptyAsyncGenerator } from "../generators/apply/utils/take.ts";
 import { ParallelGenerator } from "../generators/parallel/ParallelGenerator.ts";
 import type {
   IParallelGeneratorSubConfig,
@@ -94,17 +92,17 @@ export class ParallelYielded<T>
   }
 
   drop(count: number) {
-    assertNotNegative(count);
+    count = toCount("drop", count);
     return this.#next(dropParallel<T>, count);
   }
 
   dropLast(count: number) {
-    assertNotNegative(count);
+    count = toCount("dropLast", count);
     return this.#next(dropLastParallel<T>, count);
   }
 
   take(count: number): IParallelYielded<T> {
-    assertNotNegative(count);
+    count = toCount("take", count);
     if (count) {
       return this.#next(takeParallel<T>, count);
     }
@@ -116,7 +114,7 @@ export class ParallelYielded<T>
   }
 
   takeLast(count: number) {
-    assertNotNegative(count);
+    count = toCount("takeLast", count);
     return this.#next(takeLastParallel<T>, count);
   }
 
@@ -136,6 +134,7 @@ export class ParallelYielded<T>
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {
+    count = toParallelCount(count);
     return new ParallelYielded(
       this.generator,
       parallelUpdate(this.generator, this._parallel, count),
