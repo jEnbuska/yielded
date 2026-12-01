@@ -3,70 +3,67 @@ import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
-import { createGeneratorEmptyMsg } from "./utils/createGeneratorEmptyMsg.ts";
 
 export interface IYieldedFirst<T, TFlow extends IYieldedFlow> {
   /**
-   * Returns the first item produced by the generator.
+   * Returns the first item produced by the generator, like
+   * `Array.prototype.at(0)`.
    *
    * Iteration stops as soon as the first item is produced, so the generator
-   * is **not fully consumed**.
-   * If the generator produces no items, `undefined` is returned. */
-  first(): IResolverReturn<T, TFlow>;
+   * is **not fully consumed**, and the source is closed.
+   *
+   * If the generator produces no items, `defaultValue` is returned, or
+   * `undefined` without one. It never throws on an empty source. The return
+   * type is `T | undefined`, or `T | TDefault` with a `defaultValue`, so a
+   * default that isn't `undefined` removes `undefined` from the type.
+   *
+   * In the `parallel` flow, the first item to **finish** is returned, which
+   * isn't always the first one in the source.
+   *
+   * @example
+   * ```ts
+   * Yielded.from([1, 2, 3])
+   *   .first() satisfies number | undefined // 1
+   * ```
+   * ```ts
+   * Yielded.from<number>([])
+   *   .first() satisfies number | undefined // undefined
+   * ```
+   * ```ts
+   * Yielded.from<number>([])
+   *   .first(0) satisfies number // 0
+   * ```
+   */
+  first(): IResolverReturn<T | undefined, TFlow>;
   first<TDefault>(defaultValue: TDefault): IResolverReturn<T | TDefault, TFlow>;
 }
 
-export function firstSync<T, TDefault>(
+export function firstSync<T, TDefault = undefined>(
   generator: IYieldedSyncGenerator<T>,
-  defaultValue: TDefault,
-): T | TDefault;
-export function firstSync<T>(generator: IYieldedSyncGenerator<T>): T;
-export function firstSync(
-  generator: IYieldedSyncGenerator,
-  ...rest: unknown[]
-): unknown {
+  defaultValue?: TDefault,
+): T | TDefault | undefined {
   const next = generator.next();
-  if (next.done) {
-    if (rest.length) return rest[0];
-    throw new TypeError(createGeneratorEmptyMsg("Yielded", "first"));
-  }
-  return next.value;
+  return next.done ? defaultValue : next.value;
 }
 
-export async function firstAsync<T, TDefault>(
+export async function firstAsync<T, TDefault = undefined>(
   generator: IYieldedAsyncGenerator<T>,
-  defaultValue: TDefault,
-): Promise<T | TDefault>;
-export async function firstAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
-): Promise<T>;
-export async function firstAsync(
-  generator: IYieldedAsyncGenerator,
-  ...rest: unknown[]
-): Promise<unknown> {
+  defaultValue?: TDefault,
+): Promise<T | TDefault | undefined> {
   const next = await generator.next();
-  if (next.done) {
-    if (rest.length) return rest[0];
-    throw new TypeError(createGeneratorEmptyMsg("AsyncYielded", "first"));
-  }
-  return next.value;
+  return next.done ? defaultValue : next.value;
 }
 
-export function firstParallel<T>(): IParallelResolverSubConfig<T, T>;
-export function firstParallel<T, TDefault>(
-  defaultValue: TDefault,
-): IParallelResolverSubConfig<T, T | TDefault>;
-export function firstParallel(
-  ...rest: unknown[]
-): IParallelResolverSubConfig<unknown, unknown> {
+export function firstParallel<T, TDefault = undefined>(
+  defaultValue?: TDefault,
+): IParallelResolverSubConfig<T, T | TDefault | undefined> {
   return {
     name: "first",
     onNext(value, resolve) {
       resolve(value);
     },
     onDone(resolve) {
-      if (rest.length) return resolve(rest[0]);
-      throw new TypeError(createGeneratorEmptyMsg("ParallelYielded", "first"));
+      resolve(defaultValue);
     },
   };
 }

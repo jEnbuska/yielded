@@ -486,19 +486,19 @@ Yielded.from([2, 4, 6, 8]).every((n) => n % 2 === 0);
 
 #### `first(defaultValue?)`
 
-Get the first value.
+Get the first value, like `Array.prototype.at(0)`.
 
-**Note:** Without `defaultValue`, throws a `TypeError` if the iterator is empty.
+On an empty iterator it returns `defaultValue`, or `undefined` without one; it doesn't throw. The type is `T | undefined`, or `T | TDefault` with a default.
 
 ```typescript
 Yielded.from([1, 2, 3]).first();
 // => 1
 
-Yielded.from([]).first(0);
-// => 0
+Yielded.from<number>([]).first(0);
+// => 0 (typed number)
 
-Yielded.from([]).first();
-// Throws TypeError
+Yielded.from<number>([]).first();
+// => undefined (typed number | undefined)
 ```
 
 #### `last(defaultValue?)`

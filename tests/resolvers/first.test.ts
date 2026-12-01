@@ -1,172 +1,115 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
+import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
-describe("minBy", () => {
-  const modulo4 = (n: number) => n % 4;
+import { delay } from "../utils/delay.ts";
 
-  describe("empty", () => {
+// The modes are a union of the three classes, whose overloads TypeScript
+// can't pick between, so the runtime tests call through this shape. The
+// "types" test checks each flow's real return types.
+type IFirstable = { first(defaultValue?: unknown): unknown };
+
+describe("first", () => {
+  describe("empty returns undefined", () => {
     createTestSets<number>([]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
-        async function apply(): Promise<number> {
-          return yielded.first();
-        }
-        await expect(apply()).rejects.toThrowError(TypeError);
+        expect(await yielded.first()).toBeUndefined();
       });
     });
   });
 
-  describe("non empty", () => {
-    const { modes } = createTestSets([2, 1, 3, 5, 4]);
-    modes.forEach(({ mode, yielded }) => {
+  describe("empty with default returns the default", () => {
+    createTestSets<number>([]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
-        const max = (await yielded.minBy(modulo4)) satisfies number;
-        expect(max).toBe(4);
+        expect(await (yielded as IFirstable).first("default")).toBe("default");
       });
     });
   });
 
-  describe("with aborted signal", () => {
-    const { modes } = createTestSets([2, 1, 3, 5, 4]);
-    modes.forEach(({ mode, yielded }) => {
-      const controller = new AbortController();
-      controller.abort();
+  describe("empty with undefined default returns undefined", () => {
+    createTestSets<number>([]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
-        async function apply(): Promise<number> {
-          return yielded.withSignal(controller.signal).minBy(modulo4);
-        }
-        await expect(apply()).rejects.toThrowError(TypeError);
+        expect(await (yielded as IFirstable).first(undefined)).toBeUndefined();
       });
     });
   });
 
-  describe("with aborted signal and default", () => {
-    const { sync, awaited, parallel, parallelDelayed, mixedParallel } =
-      createTestSets([2, 1, 3, 5, 4]);
-    const controller = new AbortController();
-    controller.abort();
-    test("sync", () => {
-      expect(
-        sync.withSignal(controller.signal).minBy(modulo4, "0") satisfies
-          | number
-          | string,
-      ).toBe("0");
-    });
-    test("awaited", async () => {
-      expect(
-        (await awaited
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-    test("parallel", async () => {
-      expect(
-        (await parallel
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-    test("parallelDelayed", async () => {
-      expect(
-        (await parallelDelayed
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-    test("mixedParallel", async () => {
-      expect(
-        (await mixedParallel
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-  });
-
-  describe("with signal aborted during run", () => {
-    const { modes } = createTestSets([2, 1, 3, 5, 4]);
-    modes.forEach(({ mode, yielded }) => {
-      const controller = new AbortController();
+  describe("one item", () => {
+    createTestSets([7]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
-        const result = (await yielded
-          .tap((_, index) => {
-            if (index === 2) controller.abort();
-          })
-          .withSignal(controller.signal)
-          .minBy(modulo4)) satisfies number | undefined;
-        expect(result).not.toBeUndefined();
+        expect(await yielded.first()).toBe(7);
       });
     });
   });
 
-  describe("empty with default", () => {
-    const { sync, awaited, parallel, parallelDelayed, mixedParallel } =
-      createTestSets([]);
-    test("sync", () => {
-      const result = sync.minBy(modulo4, undefined) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(undefined);
-    });
-
-    test("sync", async () => {
-      const result = (await awaited.minBy(modulo4, undefined)) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(undefined);
-    });
-    test("parallel", async () => {
-      const result = (await parallel.minBy(modulo4, undefined)) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(undefined);
-    });
-    test("parallelDelayed", async () => {
-      const result = (await parallelDelayed.minBy(
-        modulo4,
-        undefined,
-      )) satisfies number | undefined;
-      expect(result).toBe(undefined);
-    });
-    test("mixedParallel", async () => {
-      const result = (await mixedParallel.minBy(modulo4, undefined)) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(undefined);
+  describe("one item with default ignores the default", () => {
+    createTestSets([7]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        expect(await (yielded as IFirstable).first(0)).toBe(7);
+      });
     });
   });
 
-  describe("non empty with default", () => {
-    const { sync, awaited, parallel, parallelDelayed, mixedParallel } =
-      createTestSets([3]);
-    test("sync", () => {
-      const result = sync.minBy(modulo4, undefined) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(3);
+  describe("one undefined item", () => {
+    createTestSets([undefined]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        expect(await (yielded as IFirstable).first("default")).toBeUndefined();
+      });
     });
+  });
 
-    test("sync", async () => {
-      const result = (await awaited.minBy(modulo4, undefined)) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(3);
+  describe("many items", () => {
+    createTestSets([1, 2, 3]).orderedModes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        expect(await yielded.first()).toBe(1);
+      });
     });
-    test("parallel", async () => {
-      const result = (await parallel.minBy(modulo4, undefined)) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(3);
+  });
+
+  describe("many items with default", () => {
+    createTestSets([1, 2, 3]).orderedModes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        expect(await (yielded as IFirstable).first(0)).toBe(1);
+      });
     });
-    test("parallelDelayed", async () => {
-      const result = (await parallelDelayed.minBy(
-        modulo4,
-        undefined,
-      )) satisfies number | undefined;
-      expect(result).toBe(3);
+  });
+
+  describe("many items, in any order", () => {
+    createTestSets([1, 2, 3]).nonOrdered.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        expect([1, 2, 3]).toContain(await yielded.first());
+      });
     });
-    test("mixedParallel", async () => {
-      const result = (await mixedParallel.minBy(modulo4, undefined)) satisfies
-        | number
-        | undefined;
-      expect(result).toBe(3);
-    });
+  });
+
+  test("parallel returns the first item to finish", async () => {
+    const first = await Yielded.from([30, 10, 20])
+      .parallel(3)
+      .map((n) => delay(n, n))
+      .first();
+    expect(first).toBe(10);
+  });
+
+  test("types", () => {
+    const { sync, awaited, parallel } = createTestSets<number>([]);
+    expectTypeOf(sync.first()).toEqualTypeOf<number | undefined>();
+    expectTypeOf(sync.first(0)).toEqualTypeOf<number>();
+    expectTypeOf(sync.first("none")).toEqualTypeOf<number | string>();
+    expectTypeOf(sync.first(null)).toEqualTypeOf<number | null>();
+    expectTypeOf(sync.first(undefined)).toEqualTypeOf<number | undefined>();
+
+    expectTypeOf(awaited.first()).toEqualTypeOf<Promise<number | undefined>>();
+    expectTypeOf(awaited.first(0)).toEqualTypeOf<Promise<number>>();
+    expectTypeOf(awaited.first("none")).toEqualTypeOf<
+      Promise<number | string>
+    >();
+
+    expectTypeOf(parallel.first()).toEqualTypeOf<Promise<number | undefined>>();
+    expectTypeOf(parallel.first(0)).toEqualTypeOf<Promise<number>>();
+    expectTypeOf(parallel.first("none")).toEqualTypeOf<
+      Promise<number | string>
+    >();
+
+    expectTypeOf(sync.withSignal().first()).toEqualTypeOf<number | undefined>();
+    expectTypeOf(sync.withSignal().first(0)).toEqualTypeOf<number>();
   });
 });
