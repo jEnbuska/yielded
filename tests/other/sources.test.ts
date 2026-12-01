@@ -28,4 +28,55 @@ describe("sources", () => {
       Yielded.from(Iterator.from(numbers)).toArray() satisfies number[],
     ).toStrictEqual(numbers);
   });
+
+  describe("promise", () => {
+    async function* asyncGeneratorFunction() {
+      yield* numbers;
+    }
+
+    const flows = {
+      async: <T>(source: Promise<Iterable<T> | AsyncIterable<T>>) =>
+        Yielded.from(source as Promise<Iterable<T>>).toArray(),
+      parallel: <T>(source: Promise<Iterable<T> | AsyncIterable<T>>) =>
+        Yielded.from(source as Promise<Iterable<T>>)
+          .parallel(2)
+          .toArray(),
+    };
+
+    describe.each(Object.entries(flows))("%s", (flow, toArray) => {
+      const sorted = (array: number[]) =>
+        flow === "parallel" ? array.toSorted() : array;
+
+      test("of an array", async () => {
+        expect(sorted(await toArray(Promise.resolve(numbers)))).toStrictEqual(
+          numbers,
+        );
+      });
+
+      test("of a Set", async () => {
+        expect(
+          sorted(await toArray(Promise.resolve(new Set(numbers)))),
+        ).toStrictEqual(numbers);
+      });
+
+      test("of an async iterable", async () => {
+        expect(
+          sorted(await toArray(Promise.resolve(asyncGeneratorFunction()))),
+        ).toStrictEqual(numbers);
+      });
+
+      test("of a single non-iterable value", async () => {
+        // Not in the overloads, but `from` yields a non-iterable result as
+        // a single item.
+        expect(
+          await toArray(Promise.resolve(1) as unknown as Promise<number[]>),
+        ).toStrictEqual([1]);
+      });
+
+      test("rejected", async () => {
+        const error = new Error("rejected");
+        await expect(toArray(Promise.reject(error))).rejects.toBe(error);
+      });
+    });
+  });
 });

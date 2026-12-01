@@ -15,7 +15,10 @@ import { sortedSync } from "../generators/apply/sorted.ts";
 import { takeLastSync } from "../generators/apply/takeLast.ts";
 import { takeWhileSync } from "../generators/apply/takeWhile.ts";
 import { tapSync } from "../generators/apply/tap.ts";
-import { isAsyncIterable } from "../generators/apply/utils/iteration.ts";
+import {
+  isAsyncIterable,
+  isIterable,
+} from "../generators/apply/utils/iteration.ts";
 import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import type {
@@ -46,7 +49,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     if (source && source instanceof Promise) {
       return (async function* () {
         const result = await source;
-        if (Array.isArray(result)) yield* result;
+        if (isAsyncIterable(result) || isIterable(result)) yield* result;
         else yield result;
       })();
     }
@@ -81,7 +84,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   static from(source: any) {
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      return new AsyncYielded<unknown>(undefined, source as any) as any;
+      return new AsyncYielded<unknown>(undefined, iterable) as any;
     }
     return new Yielded<unknown>(
       undefined,
