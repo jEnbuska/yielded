@@ -17,23 +17,23 @@ Every operator and resolver exists in up to three flows, chosen by the pipeline 
 
 Where things are:
 
-- `generators/apply/<name>.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Sync`, `<name>Async` and `<name>Parallel` implementations.
+- `generators/apply/<name>.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Async` and `<name>Parallel` implementations, and `<name>Sync` unless the sync flow calls a native Iterator helper (see below).
 - `resolvers/apply/<name>.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `resolvers/{sync,async,parallel}/*Resolver.ts`.
 - `generators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow` and `INextYielded` (`general/types.ts`) and `IResolverReturn` (`resolvers/types.ts`).
 
 Rules:
 
 - An operator or resolver behaves the same in every flow it exists in, apart from what the flow itself changes (sync vs. `Promise`, order and concurrency in `parallel`). Where `parallel` gives a different order or buffers, the JSDoc says so.
-- A sync resolver never returns a `Promise`. Wire each class to its own flow's implementation (`reduceSync` for `Yielded`, and so on).
+- A sync resolver never returns a `Promise`. Wire each class to its own flow's implementation: `<name>Sync` or the native helper for `Yielded`, `<name>Async` for `AsyncYielded`, `<name>Parallel` for `ParallelYielded`.
 - Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer (`sorted`, `reversed`, `takeLast`, `dropLast`) says so in its JSDoc.
 - Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run.
 - Errors thrown by a callback or a source reach the caller, from the resolver, in every flow. Invalid arguments throw a `RangeError` or `TypeError` when the method is called, not when the pipeline runs, with a message that names the method and the value.
 
 ## Native Iterator helpers and runtimes
 
-Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`, `drop`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find`), the sync flow calls it directly. There are no polyfills and no fallbacks.
+Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`, `drop`, `flatMap`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find`), `Yielded` and `YieldedResolver` call it directly on the generator, with no `<name>Sync` function. There are no polyfills and no fallbacks.
 
-- Where the native helper's behaviour is defined (argument coercion, errors, closing the source), the async and parallel versions follow it.
+- Where the native helper's behaviour is defined (argument coercion, errors, closing the source), the async and parallel versions follow it. For example, `flatMap`'s mapper must return an iterable or an iterator in every flow, and a string or a plain value throws a `TypeError`.
 - Code must run on the oldest runtimes the library supports: Node.js 22 (`engines`) and Chrome/Edge 122, Firefox 131 and Safari 18.4. They all have the Iterator helpers and `Promise.withResolvers`, so use those directly. The bundle's syntax is ES2022 (`tsdown.config.ts`). A built-in newer than these runtimes needs the user's OK, since it raises the supported versions, which is a breaking change.
 
 ## Docs
