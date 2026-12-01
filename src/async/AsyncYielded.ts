@@ -1,4 +1,5 @@
-import type { IMaybeAsync, IYieldedIterableSource } from "../general/types.ts";
+import type { IMaybeAsync } from "../general/types.ts";
+import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { batchAsync } from "../generators/apply/batch.ts";
 import { chunkByAsync } from "../generators/apply/chunkBy.ts";
 import { dropAsync } from "../generators/apply/drop.ts";
@@ -105,7 +106,7 @@ export class AsyncYielded<T>
     callback: (
       value: T,
       index: number,
-    ) => IMaybeAsync<IYieldedIterableSource<TOut, "async">>,
+    ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
   ) {
     return this.#next(flatMapAsync, callback);
   }

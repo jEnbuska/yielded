@@ -148,7 +148,7 @@ Yielded.from([1, 2, 3])
 // => [1, 2, 2, 4, 3, 6]
 ```
 
-Like the native [`Iterator.prototype.flatMap`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap), it throws a `TypeError` if the mapper returns anything else, a string included. To yield a single value, use `map`. In the async and parallel flows, the mapper may also return an async iterable, or a Promise of an iterable, and the items' Promises are awaited:
+Like the native [`Iterator.prototype.flatMap`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap), the mapper can't return anything else, a string included: that's a type error, and throws a `TypeError` at runtime. To yield a single value, use `map`. In the async and parallel flows, the mapper may also return an async iterable, or a Promise of an iterable, and the items' Promises are awaited:
 
 ```typescript
 await Yielded.from([1, 2])

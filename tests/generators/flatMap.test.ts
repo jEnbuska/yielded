@@ -22,8 +22,7 @@ describe("flatMap", () => {
     createTestSets(["ab", "cd"]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         async function apply() {
-          // A string is an iterable, so the types accept it, as TypeScript's
-          // types for the native flatMap do. Only the runtime rejects it.
+          // @ts-expect-error the native flatMap rejects a string, and so do the types
           return yielded.flatMap((next) => next).toArray();
         }
         await expect(apply()).rejects.toThrow(TypeError);
@@ -70,6 +69,21 @@ describe("flatMap", () => {
       ).toEqualTypeOf<string[]>();
     });
 
+    test("sync rejects a string", () => {
+      // An array of strings is fine, a string isn't
+      expectTypeOf(
+        Yielded.from(["ab"])
+          .flatMap((s) => [s])
+          .toArray(),
+      ).toEqualTypeOf<string[]>();
+      expect(() =>
+        Yielded.from(["ab"])
+          // @ts-expect-error a string is rejected
+          .flatMap((s) => s)
+          .toArray(),
+      ).toThrow(TypeError);
+    });
+
     const flows = {
       async: () => Yielded.from([1, 2]).awaited(),
       parallel: () => Yielded.from([1, 2]).parallel(2),
@@ -110,6 +124,12 @@ describe("flatMap", () => {
             })
             .toArray(),
         ).toEqualTypeOf<number[]>();
+        await expect(
+          create()
+            // @ts-expect-error a Promise of a string is rejected
+            .flatMap(async (n) => String(n))
+            .toArray(),
+        ).rejects.toThrow(TypeError);
       });
     });
   });

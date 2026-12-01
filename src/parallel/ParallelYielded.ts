@@ -1,6 +1,7 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync, IYieldedIterableSource } from "../general/types.ts";
+import type { IMaybeAsync } from "../general/types.ts";
+import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { parallelToAwaited } from "../generators/apply/awaited.ts";
 import { batchParallel } from "../generators/apply/batch.ts";
 import { chunkByParallel } from "../generators/apply/chunkBy.ts";
@@ -83,7 +84,7 @@ export class ParallelYielded<T>
     callback: (
       value: T,
       index: number,
-    ) => IMaybeAsync<IYieldedIterableSource<TOut, "parallel">>,
+    ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
   ) {
     return this.#next(flatMapParallel, callback);
   }
