@@ -21,13 +21,13 @@ export interface IYieldedAwaited<T> {
    *  .map(n => n * 2)
    *  .toArray() satisfies Promise<number[]> // Promise<[2,4,6]>
    * ```
-   *  ```ts
-   *  // Order may change if Promises are resolved at different times and parallel
+   * ```ts
+   * // After parallel(n), items arrive in the order they complete
    * Yielded.from([100, 200, 50, 10])
-   * .map(n => sleep(n))
-   * .awaited()
-   * .parallel(4)
-   * .toArray() satisfies Promise<number[]> // [10, 50, 100, 200]
+   *  .parallel(4)
+   *  .map(n => sleep(n).then(() => n))
+   *  .awaited()
+   *  .toArray() satisfies Promise<number[]> // Promise<[10, 50, 100, 200]>
    * ```
    */
   awaited(): IAsyncYielded<Awaited<T>>;

@@ -7,21 +7,22 @@ import { parallelToAwaited } from "./awaited.ts";
 
 export type IYieldedParallel<T> = {
   /**
-   * Enables parallel processing for the **next asynchronous operation**.
+   * Runs up to `count` items concurrently through the operations that follow it.
    * NOTE. Parallelization adds some overhead and only truly benefits operations that involve independent asynchronous work,
    *
    * The execution and the order of the items are not guaranteed to be the same as the original input order. Instead, items are yielded in the order they complete.
    *
    * By default, items are processed sequentially (one at a time).
-   * Calling `parallel(count)` configures the pipeline so that the
-   * **following async-producing operation** may run with up to
-   * `count` items in flight simultaneously.
+   * Every operation after `parallel(count)`, up to the next `awaited()` or
+   * `parallel(m)`, shares the same `count` slots: at most `count` items are
+   * in flight through that part of the pipeline at once.
    *
-   * This setting does not retroactively affect previous operations
-   * in the pipeline — it applies only to the next async operation.
+   * This setting does not change earlier operations in the pipeline:
+   * an `awaited()` before `parallel(count)` still awaits its items one
+   * at a time, in order.
    *
-   * As soon as one operation completes, the next pending item
-   * is started, keeping at most `count` operations active.
+   * As soon as one item completes, the next pending item
+   * is started, keeping at most `count` items in flight.
    *
    * Results are yielded in **order of completion**, not in the
    * original input order.
@@ -33,10 +34,10 @@ export type IYieldedParallel<T> = {
    * @example
    * ```ts
    * Yielded.from([550, 450, 300, 10, 100])
-   *  .map((m) => sleep(m).then(() => it))
-   *  .awaited()
    *  .parallel(3)
+   *  .map((m) => sleep(m).then(() => m))
    *  .toArray() // Promise<[300, 10, 100, 450, 550]>
+   * ```
    */
   parallel(count: number): IParallelYielded<Awaited<T>>;
 };
