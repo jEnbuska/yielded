@@ -2,6 +2,21 @@ import { describe, expect, test } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 describe("find", () => {
+  describe("passes the item's index to the predicate", () => {
+    createTestSets([10, 20, 30]).modes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const indexes: number[] = [];
+        // The find types don't declare the index yet (#152)
+        const predicate = ((_next: number, index: number) => {
+          indexes.push(index);
+          return false;
+        }) as (next: number) => boolean;
+        expect(await yielded.find(predicate)).toBeUndefined();
+        expect(indexes.toSorted()).toStrictEqual([0, 1, 2]);
+      });
+    });
+  });
+
   const numbers = [1, 2, 3];
   describe("find first", () => {
     createTestSets(numbers).modes.forEach(({ mode, yielded }) => {
