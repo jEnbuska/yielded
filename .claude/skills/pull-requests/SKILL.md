@@ -47,9 +47,9 @@ The root's rule says which comments to answer, when, and what to link. The comma
 
 ## 5. CI failures
 
-What to do about each kind of failure is in the root's "Branches, commits and PRs": one the PR caused, one it didn't, the dependency check, the full audit and CodeQL. `.github/CLAUDE.md` says what CI runs for which changes, and what the audits and CodeQL check. The commands:
+What to do about each kind of failure is in the root's "Branches, commits and PRs": one the PR caused, one it didn't, the dependency audit and CodeQL. `.github/CLAUDE.md` says what CI runs, and what the audit and CodeQL check. The commands:
 
-- See why a run failed: `gh pr checks <PR>`, then `gh run view <run-id> --log-failed`. The dependency check's log and job summary name the package, the advisory and the fixed version.
+- See why a run failed: `gh pr checks <PR>`, then `gh run view <run-id> --log-failed`. The dependency audit is a `pnpm audit --audit-level=high` step in the "Lint, format, typecheck, test & build" job, run only on PRs into `main`; its log names the package, the advisory and the patched version.
 - List the PR's open CodeQL alerts: `gh api "repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/<PR>/merge&state=open"`.
 - Dismiss an alert, only with the user's OK: `gh api -X PATCH repos/{owner}/{repo}/code-scanning/alerts/<number> -f state=dismissed -f dismissed_reason='false positive' -f dismissed_comment='...'` (or `won't fix`), and put the reason in the PR.
 
