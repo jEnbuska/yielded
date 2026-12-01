@@ -1,11 +1,13 @@
 ---
 name: rebase-prs
-description: Rebase every open, ready PR into dev (or main) that has fallen behind its base, unless it conflicts, and comment once on each PR that conflicts. Use right after the user merges a PR, or when the user asks to update, rebase or catch up the open PRs.
+description: Rebase every open, ready PR into dev (or main) that has fallen behind its base, unless it conflicts, and comment once on each PR that conflicts. Use only when the user runs it or explicitly asks to update, rebase or catch up the open PRs; never after a merge on a session's own initiative.
 ---
 
 # Rebase PRs that are behind
 
 The rulesets only let a PR merge when it's up to date with its base, so every merge leaves the other open PRs behind. This skill catches them up, the same as "Update with rebase" on each PR, so the user can merge the next one without waiting for a manual rebase.
+
+It pushes to other PRs' branches, so it's the user's tool: the user runs it, or a session runs it only when the user explicitly asks. A session never runs it after a merge or on its own initiative. Otherwise each PR's own session keeps its branch up to date (the `pull-requests` skill, section 6).
 
 ## Run it
 
@@ -31,5 +33,4 @@ It acts as the signed-in `gh` user, so the pushes start CI on the rebased PRs.
 ## Afterwards
 
 1. Tell the user, with a markdown link for each PR, which ones were rebased, which conflict, and which were skipped and why. If the script exits non-zero, report the PRs it couldn't handle and its error output.
-2. A rebased PR's branch has moved on GitHub. If a session in this session's family owns that PR, send it a message: its next `git push --force-with-lease` will be rejected, so it has to `git fetch origin`, rebase its local commits onto `origin/<branch>`, and push again.
-3. Never resolve another PR's conflict, merge `dev` into a branch or merge a PR as part of this. Conflicts are for that PR's session or author.
+2. Never resolve another PR's conflict, merge `dev` into a branch or merge a PR as part of this. Conflicts are for that PR's session or author.
