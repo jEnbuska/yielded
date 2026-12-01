@@ -92,11 +92,11 @@ GitHub's rebase drops empty commits, but `git rebase` keeps them. So "Update bra
 
 The maintainer reviews PRs on GitHub. Answer every comment on your PR on GitHub, in that comment's thread, so the PR records what was asked and what came of it. Reviews and plain PR comments have no threads, so answer them with a PR comment that quotes them. When the answer is about code, link the commit or a permalink to the line, not a branch, which moves.
 
-Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
+Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR: it answers that PR's comments, keeps that PR's branch up to date with its base, and force-pushes only that branch, never another PR's. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Rebasing PRs after a merge
 
-Each merge leaves every other open PR behind. After merging, the maintainer catches them up with the [`rebase-prs`](.claude/skills/rebase-prs/SKILL.md) Claude Code skill, or its script from the repository root:
+Each merge leaves every other open PR behind. Each PR is caught up by whoever opened it, or by the Claude Code session that made it, as in [When a PR can merge](#when-a-pr-can-merge). The maintainer can also catch them all up at once with the [`rebase-prs`](.claude/skills/rebase-prs/SKILL.md) Claude Code skill, or its script from the repository root:
 
 ```bash
 node .claude/skills/rebase-prs/rebase-prs.mts
