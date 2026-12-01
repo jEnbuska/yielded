@@ -1,5 +1,4 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import { hasNative } from "../../general/utils/hasNative.ts";
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
@@ -77,27 +76,8 @@ export function reduceSync(
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): unknown {
-  if (hasNative(generator, "reduce")) {
-    // @ts-ignore
-    return generator.reduce(reducer, ...rest);
-  }
-  let acc: unknown;
-  if (rest.length) {
-    acc = rest[0];
-  } else {
-    const first = generator.next();
-    if (first.done) {
-      throw new TypeError(
-        `Yielded.reduce requires an initial value or an iterator that is not done.`,
-      );
-    }
-    acc = first.value;
-  }
-  let index = 0;
-  for (const next of generator) {
-    acc = reducer(acc, next, index++);
-  }
-  return acc;
+  // @ts-ignore
+  return generator.reduce(reducer, ...rest);
 }
 
 export async function reduceAsync<T>(

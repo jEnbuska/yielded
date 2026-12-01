@@ -4,7 +4,7 @@ A TypeScript library for composing and transforming values from synchronous iter
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jEnbuska/yielded/ci.yml?branch=main&label=CI)](https://github.com/jEnbuska/yielded/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9+-blue.svg)](https://www.typescriptlang.org/)
-[![Node](https://img.shields.io/badge/Node.js-20.4.0+-green.svg)](https://nodejs.org/)
+[![Node](https://img.shields.io/badge/Node.js-22+-green.svg)](https://nodejs.org/)
 [![npm](https://img.shields.io/badge/npm-@jenbuska/yielded-red.svg)](https://www.npmjs.com/package/@jenbuska/yielded)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](https://www.npmjs.com/package/@jenbuska/yielded?activeTab=dependencies)
 
@@ -23,18 +23,18 @@ A TypeScript library for composing and transforming values from synchronous iter
 
 **Node.js Requirements**
 
-This library requires **Node.js 20.4.0 or newer** (Node 20, 22, 24 LTS releases are all supported and tested in CI).
+This library requires **Node.js 22 or newer**. CI tests it on Node 22, 24 and 26.
 
-> **Why 20.4.0?** The runtime cleanup mechanism relies on `Symbol.dispose` and `Symbol.asyncDispose`, which were introduced in Node.js 20.4.0. The published bundle no longer uses the `using` keyword (it was replaced with `try/finally`), so older versions of Node that didn't support `using` now work fine.
+> **Why 22?** The library calls the native [Iterator helpers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator#iterator_helper_methods) and `Promise.withResolvers` directly, with no polyfills, and Node 22 is the oldest maintained release that has both. Node 20 reached end of life in April 2026.
 
 **Browser Support:**
 
-- ✅ **Chrome** 90+ (full ES2022+ support)
-- ✅ **Firefox** 88+ (full ES2022+ support)
-- ✅ **Edge** 90+ (full ES2022+ support)
-- ✅ **Safari** — tested and working via WebKit (ES2022+ supported in modern Safari releases)
+- ✅ **Chrome** 122+
+- ✅ **Firefox** 131+
+- ✅ **Edge** 122+
+- ✅ **Safari** 18.4+
 
-The published bundle targets ES2022 and has no runtime dependencies, so it works in all modern browsers without additional configuration.
+These are the first versions with the native Iterator helpers, which the library uses without polyfills. The published bundle targets ES2022 syntax and has no runtime dependencies, so it needs no additional configuration in these browsers.
 
 **TypeScript Configuration**
 
@@ -679,18 +679,18 @@ const asyncNumbers: IAsyncYielded<number> = Yielded.from(asyncGenerator());
 
 ## Browser and Node.js Support
 
-**Node.js** (CI-tested on all active LTS releases):
+**Node.js** (tested in CI on every supported major version):
 
-- ✅ Node.js 20 (maintenance LTS, 20.4.0+ required for `Symbol.dispose`)
-- ✅ Node.js 22 (active LTS)
-- ✅ Node.js 24 (current)
+- ✅ Node.js 22
+- ✅ Node.js 24
+- ✅ Node.js 26
 
-**Browsers** (all tested with Playwright in CI):
+**Browsers** (tested with Playwright in CI):
 
-- ✅ Chrome 90+
-- ✅ Firefox 88+
-- ✅ Edge 90+
-- ✅ Safari — works out of the box (WebKit, no polyfills needed)
+- ✅ Chrome 122+
+- ✅ Firefox 131+
+- ✅ Edge 122+
+- ✅ Safari 18.4+
 
 ## Contributing
 

@@ -1,5 +1,4 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import { createResolvable } from "../../general/utils/createResolvable.ts";
 import {
   assertIsValidParallel,
   throttle,
@@ -42,7 +41,7 @@ export class ParallelGenerator<
   #pendingDraining: Promise<any>[] = [];
 
   #doneResolvable: PromiseWithResolvers<void> & { resolved?: boolean } =
-    createResolvable();
+    Promise.withResolvers<void>();
 
   readonly #parallel: number;
 
@@ -148,7 +147,7 @@ export class ParallelGenerator<
   async next(): Promise<IteratorResult<TOut, void>> {
     if (this.#error) throw this.#error;
     if (this.#state === "aborted") return returnResult;
-    const resolvable = createResolvable<IteratorResult<TOut, void>>();
+    const resolvable = Promise.withResolvers<IteratorResult<TOut, void>>();
     this.#queue.push(resolvable);
     if (this.#state === "done") {
       void this.#drainBuffered()
@@ -212,7 +211,7 @@ export class ParallelGenerator<
   }
 
   #registerHandleNext() {
-    const { resolve, promise } = createResolvable();
+    const { resolve, promise } = Promise.withResolvers<void>();
     const pendingWork = this.#pendingWork;
     pendingWork.push(promise);
     return function () {
@@ -293,7 +292,7 @@ export class ParallelGenerator<
   }
 
   #registerDrainBuffer() {
-    const { resolve, promise } = createResolvable();
+    const { resolve, promise } = Promise.withResolvers<void>();
     const pendingDraining = this.#pendingDraining;
     pendingDraining.push(promise);
     return function () {

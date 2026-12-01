@@ -1,5 +1,4 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import { hasNative } from "../../general/utils/hasNative.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
@@ -42,15 +41,7 @@ export function everySync<T>(
   generator: IYieldedSyncGenerator<T>,
   predicate: (value: T, index: number) => unknown,
 ): boolean {
-  if (hasNative(generator, "every")) {
-    return generator.every(predicate);
-  }
-  let index = 0;
-  for (const next of generator) {
-    // Do not perform predicates, since we might want to stop at any point
-    if (!predicate(next, index++)) return false;
-  }
-  return true;
+  return generator.every(predicate);
 }
 
 export async function everyAsync<T>(

@@ -18,7 +18,7 @@ concurrency:
 # that always runs can't leave a required check waiting.
 jobs:
   checks:
-    name: Lint, format, typecheck, test & build
+    name: Lint, format, typecheck & build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -53,11 +53,6 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
-      # Runs the suite twice: with the native Iterator helpers and with the
-      # polyfills forced (USE_POLYFILLS=true)
-      - name: Test
-        run: pnpm test
-
       # tsdown also runs publint and Are The Types Wrong on the built package
       - name: Build
         run: pnpm build
@@ -71,11 +66,43 @@ jobs:
         if: ${{ !cancelled() && github.base_ref == 'main' }}
         run: pnpm audit --audit-level=high
 
-  # The built package, run by examples/node-ts's smoke test on the oldest
-  # Node.js `engines` allows (20.4.0, no native Iterator helpers, so the
-  # polyfills run) and on the newest LTS (native helpers). The library's
-  # tooling needs the Node.js in .nvmrc, so the library is built with that,
-  # and the example is compiled and run with the matrix version.
+  # The test suite on every major Node.js version the library supports:
+  # `engines` in package.json says >=22.
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24", "26"]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: |
+          node --version
+          pnpm test
+
+  # The built package, run by examples/node-ts's smoke test on every major
+  # Node.js version the library supports: `engines` in package.json says
+  # >=22. The library is built with the Node.js in .nvmrc, like the rest of
+  # the tooling, and the example is compiled and run with the matrix version.
   node-example:
     name: Node example (${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -83,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ["20.4.0", "24"]
+        node: ["22", "24", "26"]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

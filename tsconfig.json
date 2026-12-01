@@ -2,9 +2,9 @@
   // Type checking only (`pnpm typecheck`). tsdown builds `dist/` from
   // src/index.ts, using this file for the declarations.
   "compilerOptions": {
-    // The library targets ES2022 runtimes (see tsdown.config.ts), but its
-    // types may use the ESNext lib: the native Iterator helpers are detected
-    // at runtime and polyfilled where missing.
+    // The library's output is ES2022 syntax (see tsdown.config.ts), but it
+    // uses newer built-ins, such as the Iterator helpers, which every
+    // supported runtime has.
     "lib": ["ESNext"],
     "target": "ESNext",
     "module": "Preserve",

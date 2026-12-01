@@ -21,7 +21,7 @@
         "caughtErrorsIgnorePattern": "^_"
       }
     ],
-    // `Yielded.__USE_POLYFILL_ONLY__` is the test switch for the polyfills
+    // `ParallelYielded` keeps its concurrency in a `_parallel` field
     "eslint/no-underscore-dangle": "off",
     // The parallel operators' `onNext`/`onDone` hooks are async generators by
     // contract, and some only collect items without yielding any

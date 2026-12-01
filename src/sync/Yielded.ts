@@ -33,9 +33,6 @@ import type { ISharedYieldedResolver } from "../resolvers/types.ts";
 import type { IYielded } from "./types.ts";
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
-  /** Variable for testing purposes. If set to `true`, it forces the use of polyfill implementations for all operators, even if native implementations are available. This can be useful for testing the correctness and performance of the polyfill versions in environments that support native implementations. */
-  static __USE_POLYFILL_ONLY__ = false;
-
   private constructor(
     parent: IDisposableParent,
     generator: IYieldedSyncGenerator<T>,

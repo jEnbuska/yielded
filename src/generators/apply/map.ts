@@ -3,7 +3,6 @@ import type {
   INextYielded,
   IYieldedFlow,
 } from "../../general/types.ts";
-import { hasNative } from "../../general/utils/hasNative.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
@@ -31,13 +30,7 @@ export function* mapSync<T, TOut>(
   generator: IYieldedSyncGenerator<T>,
   mapper: (next: T, index: number) => TOut,
 ): IYieldedSyncGenerator<TOut> {
-  if (hasNative(generator, "map")) {
-    return yield* generator.map(mapper);
-  }
-  let index = 0;
-  for (const next of generator) {
-    yield mapper(next, index++);
-  }
+  return yield* generator.map(mapper);
 }
 export async function* mapAsync<T, TOut>(
   generator: IYieldedAsyncGenerator<T>,

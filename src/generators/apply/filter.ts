@@ -1,5 +1,4 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
-import { hasNative } from "../../general/utils/hasNative.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
@@ -49,13 +48,7 @@ export function* filterSync(
   generator: IYieldedSyncGenerator,
   predicate: (next: unknown, index: number) => unknown,
 ): IYieldedSyncGenerator {
-  if (hasNative(generator, "filter")) {
-    return yield* generator.filter(predicate);
-  }
-  let index = 0;
-  for (const next of generator) {
-    if (predicate(next, index++)) yield next;
-  }
+  return yield* generator.filter(predicate);
 }
 
 export function filterAsync<T, TOut extends T = T>(
