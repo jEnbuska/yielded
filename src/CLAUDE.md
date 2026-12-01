@@ -6,7 +6,6 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 - The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` class and the `IYielded`, `IAsyncYielded` and `IParallelYielded` types, with every method they declare. Anything else in `src/` is internal and may change freely.
 - A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK and a `### Changed` (or `### Removed`) entry under `## [Unreleased]` in `CHANGELOG.md` that says how to migrate. The version number is the user's, in the release PR.
-- The library has no runtime dependencies and needs none.
 
 ## The three flows
 
@@ -20,7 +19,7 @@ Where things are:
 
 - `generators/apply/<name>.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Sync`, `<name>Async` and `<name>Parallel` implementations.
 - `resolvers/apply/<name>.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `resolvers/{sync,async,parallel}/*Resolver.ts`.
-- `generators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow`, `INextYielded` and `IResolverReturn`.
+- `generators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow` and `INextYielded` (`general/types.ts`) and `IResolverReturn` (`resolvers/types.ts`).
 
 Rules:
 
