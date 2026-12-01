@@ -30,6 +30,10 @@ export type IYieldedParallel<T> = {
    * independent asynchronous work such as network requests,
    * timers, or I/O.
    *
+   * `count` must be from 1 to 50. A fraction is truncated (`1.5` runs as
+   * `1`), and a count that is `NaN` or outside that range after truncating
+   * throws a `RangeError` when `parallel` is called.
+   *
    * @example
    * ```ts
    * Yielded.from([550, 450, 300, 10, 100])
