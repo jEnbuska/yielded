@@ -42,17 +42,17 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm test`
 
 ## The rules
 
-|                                | Into `dev`                                                                                                                       | Into `main`                             |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Allowed source                 | A PR that links an open issue, a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update                     | `dev` of this repository                |
-| Direct pushes                  | Refused, for everyone                                                                                                            | Refused, for everyone                   |
-| Force-pushes and deletion      | Refused, for everyone                                                                                                            | Refused, for everyone                   |
-| Must be up to date with target | Yes                                                                                                                              | Yes                                     |
-| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning | The same, and the full dependency audit |
-| How it lands                   | Rebase and merge                                                                                                                 | Fast-forward, by the Release workflow   |
-| Who merges                     | The maintainer                                                                                                                   | The maintainer                          |
+|                                | Into `dev`                                                                                                                       | Into `main`                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Allowed source                 | A PR that links an open issue, a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update                     | `dev` of this repository                                             |
+| Direct pushes                  | Refused, for everyone                                                                                                            | Refused, for everyone                                                |
+| Force-pushes and deletion      | Refused, for everyone                                                                                                            | Refused, for everyone                                                |
+| Must be up to date with target | Yes                                                                                                                              | Yes                                                                  |
+| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning | The same; on these PRs the checks job also runs the dependency audit |
+| How it lands                   | Rebase and merge                                                                                                                 | Fast-forward, by the Release workflow                                |
+| Who merges                     | The maintainer                                                                                                                   | The maintainer                                                       |
 
-CI skips the work a PR's changes can't affect, and a skipped check counts as passing. Which checks run for which changed files is in [`.github/CLAUDE.md`](.github/CLAUDE.md), and the filter itself is the "Decide which jobs run" step in [`ci.yml`](.github/workflows/ci.yml).
+Every CI job runs on every PR, whatever it changes, so a required check never waits for a job that was skipped. The jobs are in [`ci.yml`](.github/workflows/ci.yml).
 
 ## Opening a pull request
 
@@ -122,7 +122,7 @@ Dependabot keeps the GitHub Actions in the workflows up to date and does nothing
 
 - Its PRs don't link an issue: `PR rules` lets a PR through without one when Dependabot opened it from a `dependabot/*` branch.
 - To update one, comment `@dependabot rebase` rather than rebasing it yourself: once someone else pushes to its branch, Dependabot stops updating it.
-- It doesn't update or audit the npm dependencies. `pnpm audit` in CI and the weekly [`audit.yml`](.github/workflows/audit.yml) check them, and they're updated by hand, in a PR that links an issue.
+- It doesn't update the npm dependencies; they're updated by hand, in a PR that links an issue. Dependabot alerts flag new advisories for `pnpm-lock.yaml`, and before a release the checks job runs `pnpm audit --audit-level=high` on the release PR into `main`. PRs into `dev` don't run it: the package has no runtime dependencies, so an advisory in a dev dependency doesn't reach its users.
 
 ## Releases
 
@@ -135,7 +135,7 @@ Only the maintainer releases. A release publishes `dev`'s current commit to npm 
    gh pr create --base main --head dev --title "Release <version>"
    ```
 
-3. When every check has passed on it, the full dependency audit included, publish from **Actions → Release → Run workflow**, with `dev` under "Use workflow from". Only the repository owner can run it. It checks the release PR, fast-forwards `main` to that exact commit, publishes it to npm with provenance and tags it `v<version>`.
+3. When every check has passed on it, the dependency audit included, publish from **Actions → Release → Run workflow**, with `dev` under "Use workflow from". Only the repository owner can run it. It checks the release PR, fast-forwards `main` to that exact commit, publishes it to npm with provenance and tags it `v<version>`.
 
 The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/issues/34). Until it's in place, release by hand: fast-forward `main` with `git push origin origin/dev:refs/heads/main` (GitHub accepts it because the release PR has that exact commit with passing checks, and marks the PR as merged), then publish from an up-to-date `main` with `pnpm publish --access public`, or `pnpm publish:beta` for a pre-release under the `beta` tag.
 
@@ -145,13 +145,15 @@ The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/iss
 
 ## Where the rules are enforced
 
-| Rule                                     | Defined in                                                                                             | Enforced by                              |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| PRs only, no force-push or deletion      | The `dev` and `main` rulesets, under repository settings                                               | GitHub, with no bypass for admins        |
-| Checks pass, branch up to date           | The same rulesets, as required checks and code scanning rule                                           | GitHub, with no bypass for admins        |
-| Rebase only, no merge commits            | Repository merge settings and the same rulesets                                                        | GitHub                                   |
-| Allowed source, open issue, no empty PRs | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                       | GitHub, as the required `PR rules` check |
-| Only the maintainer merges               | The repository's collaborators: the maintainer is the only one                                         | GitHub, as nobody else has write access  |
-| Only the owner publishes                 | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing | The workflow's owner check and npm       |
+| Rule                                           | Defined in                                                                                             | Enforced by                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| PRs only, no force-push or deletion            | The `dev` and `main` rulesets, under repository settings                                               | GitHub, with no bypass for admins                            |
+| Checks pass, branch up to date                 | The same rulesets, as required checks and code scanning rule                                           | GitHub, with no bypass for admins                            |
+| Rebase only, no merge commits                  | Repository merge settings and the same rulesets                                                        | GitHub                                                       |
+| Allowed source, open issue, no empty PRs       | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                       | GitHub, as the required `PR rules` check                     |
+| Only the maintainer merges                     | The repository's collaborators: the maintainer is the only one                                         | GitHub, as nobody else has write access                      |
+| Only the owner publishes                       | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing | The workflow's owner check and npm                           |
+| No known high-severity advisories in a release | The audit step in the checks job of [`ci.yml`](.github/workflows/ci.yml), on PRs into `main`           | GitHub, as part of the required checks                       |
+| No secrets in pushed commits                   | Secret scanning with push protection, under repository settings                                        | GitHub, which refuses a push that contains a detected secret |
 
 `PR rules` uses `pull_request_target`, so its code comes from `dev` and a PR can't change the check that judges it. It reads the PR's details and never runs the PR's code.
