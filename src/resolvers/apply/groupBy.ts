@@ -54,6 +54,27 @@ function createInitialGroups(
   return Object.fromEntries(groups.map((key) => [key, [] as any[]]));
 }
 
+/**
+ * Checks and creates the group as an own property, so that keys such as
+ * `"toString"` or `"__proto__"` don't hit `Object.prototype`.
+ */
+function addToGroup(
+  record: Partial<Record<PropertyKey, any>>,
+  key: PropertyKey,
+  value: unknown,
+) {
+  if (Object.hasOwn(record, key)) {
+    record[key].push(value);
+    return;
+  }
+  Object.defineProperty(record, key, {
+    value: [value],
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 export function groupBySync<T, TKey extends PropertyKey>(
   generator: IYieldedSyncGenerator<T>,
   keySelector: (next: T) => TKey,
@@ -76,8 +97,7 @@ export function groupBySync(
   const record = createInitialGroups(groups);
   for (const next of generator) {
     const key = keySelector(next);
-    if (!(key in record)) record[key] = [];
-    record[key].push(next);
+    addToGroup(record, key, next);
   }
   return record;
 }
@@ -90,8 +110,7 @@ export async function groupByAsync(
   const record = createInitialGroups(groups);
   for await (const next of generator) {
     const key = await keySelector(next);
-    if (!(key in record)) record[key] = [];
-    record[key].push(next);
+    addToGroup(record, key, next);
   }
   return record;
 }
@@ -105,10 +124,7 @@ export function groupByParallel(
     name: "groupBy",
     async onNext(value) {
       const key = await keySelector(value);
-      if (!(key in record)) {
-        record[key] = [];
-      }
-      record[key].push(value);
+      addToGroup(record, key, value);
     },
     onDone(resolve) {
       resolve(record);

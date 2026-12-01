@@ -1,7 +1,49 @@
 import { describe, expect, test } from "vitest";
+import type { IYieldedFlow } from "../../src/general/types.ts";
 import { Yielded } from "../../src/index.ts";
+import type { IYieldedGroupBy } from "../../src/resolvers/apply/groupBy.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 describe("groupBy", () => {
+  describe("groups by keys named like Object.prototype properties", () => {
+    const keys = [
+      "toString",
+      "constructor",
+      "hasOwnProperty",
+      "valueOf",
+      "__proto__",
+    ];
+    createTestSets([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).modes.forEach(
+      ({ yielded, mode }) => {
+        test(mode, async () => {
+          const groups: Partial<Record<string, number[]>> = await (
+            yielded as IYieldedGroupBy<number, IYieldedFlow>
+          ).groupBy((n) => keys[n % keys.length]!);
+          expect(Object.getPrototypeOf(groups)).toBe(Object.prototype);
+          expect(Object.keys(groups).toSorted()).toStrictEqual(keys.toSorted());
+          keys.forEach((key, i) => {
+            expect(Object.hasOwn(groups, key)).toBe(true);
+            expect(groups[key]!.toSorted()).toStrictEqual([i, i + 5]);
+          });
+        });
+      },
+    );
+  });
+
+  describe("adds items to listed groups named like Object.prototype properties", () => {
+    createTestSets(["a", "b"]).modes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const groups = await (
+          yielded as IYieldedGroupBy<string, IYieldedFlow>
+        ).groupBy(() => "toString", ["toString", "__proto__"]);
+        expect(groups.toString.toSorted()).toStrictEqual(["a", "b"]);
+        expect(Object.hasOwn(groups, "__proto__")).toBe(true);
+        expect(
+          Object.getOwnPropertyDescriptor(groups, "__proto__")?.value,
+        ).toStrictEqual([]);
+      });
+    });
+  });
+
   function group123(n: number) {
     return Math.max(n % 4, 1);
   }
