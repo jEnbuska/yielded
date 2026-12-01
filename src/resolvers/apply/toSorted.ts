@@ -22,16 +22,35 @@ export interface IYieldedToSorted<T, TFlow extends IYieldedFlow> {
    * - returns a negative number if `previous` should come before `next`
    * - returns a positive number if `previous` should come after `next`
    * - returns `0` to keep their relative order
+   *
+   * Without `compare`, items are compared as strings. As with
+   * `Array.prototype.toSorted`, `undefined` items always come last and are
+   * never passed to `compare`.
    * */
   toSorted(
     compare?: (previous: T, next: T) => ICallbackReturn<number, TFlow>,
   ): IResolverReturn<T[], TFlow>;
 }
 
+/**
+ * Puts `undefined` last without calling `comparator` with it, as
+ * `Array.prototype.sort` does.
+ */
+function undefinedLast<T, TResult extends IMaybeAsync<number>>(
+  comparator: (a: T, b: T) => TResult,
+): (a: T, b: T) => TResult | number {
+  return (a, b) => {
+    if (a === undefined) return b === undefined ? 0 : 1;
+    if (b === undefined) return -1;
+    return comparator(a, b);
+  };
+}
+
 function createIndexFinder<T>(
   arr: T[],
-  comparator: (a: T, b: T) => number = defaultCompare,
+  compare: (a: T, b: T) => number = defaultCompare,
 ) {
+  const comparator = undefinedLast(compare);
   return function findIndex(next: T, low = 0, high = arr.length - 1) {
     if (low > high) {
       return low;
@@ -47,8 +66,9 @@ function createIndexFinder<T>(
 
 function createIndexFinderAsync<T>(
   arr: T[],
-  comparator: (a: T, b: T) => IMaybeAsync<number> = defaultCompare,
+  compare: (a: T, b: T) => IMaybeAsync<number> = defaultCompare,
 ) {
+  const comparator = undefinedLast(compare);
   return async function findIndexAsync(
     next: T,
     low = 0,
