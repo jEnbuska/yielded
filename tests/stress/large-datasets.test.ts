@@ -141,7 +141,7 @@ describe("Stress Tests - Large Datasets", () => {
         })(),
       )
         .parallel(10)
-        .flatMap(async (n) => {
+        .map(async (n) => {
           // Simulate async work
           await Promise.resolve();
           return n * 2;
@@ -340,7 +340,7 @@ describe("Stress Tests - Large Datasets", () => {
         })(),
       )
         .parallel(20)
-        .flatMap(async (n) => {
+        .map(async (n) => {
           await new Promise((resolve) => setTimeout(resolve, 1));
           return n * 2;
         })

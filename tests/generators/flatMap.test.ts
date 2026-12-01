@@ -1,26 +1,117 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { createTestSets, handleExpect } from "../utils/createTestSets.ts";
 import { delay } from "../utils/delay.ts";
 
 describe("flatMap", () => {
-  describe("non array", () => {
-    const expected = [1, 2, 3];
-    createTestSets(expected).modes.forEach(({ mode, yielded }) => {
+  // Like the native Iterator.prototype.flatMap, a mapper that returns
+  // anything but an iterable or an iterator throws.
+  describe("non iterable throws a TypeError", () => {
+    createTestSets([1, 2, 3]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        async function apply() {
+          // @ts-expect-error a number is not an iterable
+          return yielded.flatMap((next) => next).toArray();
+        }
+        await expect(apply()).rejects.toThrow(TypeError);
+      });
+    });
+  });
+
+  describe("string throws a TypeError", () => {
+    createTestSets(["ab", "cd"]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        async function apply() {
+          // A string is an iterable, so the types accept it, as TypeScript's
+          // types for the native flatMap do. Only the runtime rejects it.
+          return yielded.flatMap((next) => next).toArray();
+        }
+        await expect(apply()).rejects.toThrow(TypeError);
+      });
+    });
+  });
+
+  test("sync non iterable throws a TypeError", () => {
+    expect(() =>
+      Yielded.from([1, 2, 3])
+        // @ts-expect-error a number is not an iterable
+        .flatMap((it) => it)
+        .toArray(),
+    ).toThrow(TypeError);
+  });
+
+  describe("from a Promise of an iterable", () => {
+    const expected = [1, 10, 2, 20, 3, 30];
+    createTestSets([1, 2, 3]).allAsyncModes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .flatMap((next) => next)
-          .toArray()) satisfies Array<number>;
+          .flatMap(async (n) => [n, Promise.resolve(n * 10)])
+          .toArray()) satisfies number[];
         await handleExpect(mode, result, expected);
       });
     });
   });
-  test("flatten non array", () => {
-    expect(
-      Yielded.from([1, 2, 3])
-        .flatMap((it) => it)
-        .toArray() satisfies number[],
-    ).toStrictEqual([1, 2, 3]);
+
+  // The async and parallel flows await the items, whether the mapper returns
+  // an iterable of Promises or a Promise of one.
+  describe("output types", () => {
+    test("sync", () => {
+      expectTypeOf(
+        Yielded.from([1, 2])
+          .flatMap((n) => [n])
+          .toArray(),
+      ).toEqualTypeOf<number[]>();
+      expectTypeOf(
+        Yielded.from([1, 2])
+          .flatMap(function* (n) {
+            yield String(n);
+          })
+          .toArray(),
+      ).toEqualTypeOf<string[]>();
+    });
+
+    const flows = {
+      async: () => Yielded.from([1, 2]).awaited(),
+      parallel: () => Yielded.from([1, 2]).parallel(2),
+    };
+    Object.entries(flows).forEach(([flow, create]) => {
+      test(flow, async () => {
+        expectTypeOf(
+          await create()
+            .flatMap((n) => [n])
+            .toArray(),
+        ).toEqualTypeOf<number[]>();
+        expectTypeOf(
+          await create()
+            .flatMap((n) => [Promise.resolve(n)])
+            .toArray(),
+        ).toEqualTypeOf<number[]>();
+        expectTypeOf(
+          await create()
+            .flatMap(async (n) => [n])
+            .toArray(),
+        ).toEqualTypeOf<number[]>();
+        expectTypeOf(
+          await create()
+            .flatMap(async (n) => [Promise.resolve(n)])
+            .toArray(),
+        ).toEqualTypeOf<number[]>();
+        expectTypeOf(
+          await create()
+            .flatMap(function* (n) {
+              yield Promise.resolve(n);
+            })
+            .toArray(),
+        ).toEqualTypeOf<number[]>();
+        expectTypeOf(
+          await create()
+            .flatMap(async function* (n) {
+              yield Promise.resolve(n);
+            })
+            .toArray(),
+        ).toEqualTypeOf<number[]>();
+      });
+    });
   });
 
   describe("from nested arrays", () => {
@@ -41,7 +132,7 @@ describe("flatMap", () => {
     createTestSets([]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .flatMap((n) => (n % 2 ? new Set([n, n * 10]) : n))
+          .flatMap((n) => (n % 2 ? new Set([n, n * 10]) : [n]))
           .toArray()) satisfies number[]; // [1, 10, 2, 3, 30]
 
         expect(result).toStrictEqual([]);
@@ -54,7 +145,7 @@ describe("flatMap", () => {
     createTestSets([1, 2, 3]).modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .flatMap((n) => (n % 2 ? new Set([n, n * 10]) : n))
+          .flatMap((n) => (n % 2 ? new Set([n, n * 10]) : [n]))
           .toArray()) satisfies number[]; // [1, 10, 2, 3, 30]
 
         await handleExpect(mode, result, expected);

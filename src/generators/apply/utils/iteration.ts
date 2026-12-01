@@ -39,27 +39,10 @@ export function asyncIterableProviderToAsyncIterable<T>(
     },
   };
 }
-export function isIterableProvider<T>(
+function isIterableProvider<T>(
   value: unknown,
 ): value is IYieldedIterableSource<T, "sync"> {
   if (!value || typeof value !== "object") return false;
   if ("next" in value && typeof (value as any).next === "function") return true;
   return typeof (value as Iterable<any>)[Symbol.iterator] === "function";
-}
-
-export function iterableProviderToIterable<T>(
-  value: IYieldedIterableSource<T, "sync">,
-): Iterable<T> {
-  if (typeof (value as Iterable<any>)[Symbol.iterator] === "function") {
-    return value as Iterable<T>;
-  }
-  return {
-    [Symbol.iterator]() {
-      return {
-        next(): IteratorResult<T> {
-          return (value as any).next() as any;
-        },
-      };
-    },
-  };
 }
