@@ -260,15 +260,17 @@ Yielded.from([1, 2, 3, 4, 5, 6, 7]).batch(3).toArray();
 // => [[1, 2, 3], [4, 5, 6], [7]]
 ```
 
-#### `chunkBy(predicate)`
+#### `chunkBy(keySelector)`
 
-Group consecutive values while the predicate returns the same key.
+Group all values by the key the selector returns, one array per key. Values with the same key end up in the same array, even when they aren't next to each other.
+
+`chunkBy` buffers the whole source and yields the arrays once it has ended, in the order their keys were first seen. In a parallel pipeline, a value is seen once it and its key have resolved, so both the arrays and the values in them can be in a different order from the source.
 
 ```typescript
-Yielded.from([1, 2, 2, 3, 3, 3, 4])
+Yielded.from([1, 1, 2, 2, 1])
   .chunkBy((n) => n)
   .toArray();
-// => [[1], [2, 2], [3, 3, 3], [4]]
+// => [[1, 1, 1], [2, 2]]
 ```
 
 #### `groupBy(keySelector, groups?)`
