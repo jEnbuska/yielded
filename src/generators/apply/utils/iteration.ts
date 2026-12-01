@@ -49,7 +49,11 @@ export function asyncIterableProviderToAsyncIterable<T>(
 function isIterableProvider<T>(
   value: unknown,
 ): value is IYieldedIterableSource<T, "sync"> {
-  if (!value || typeof value !== "object") return false;
+  // Any object, a function included, as the native flatMap's
+  // GetIteratorFlattenable accepts.
+  if (!value || (typeof value !== "object" && typeof value !== "function")) {
+    return false;
+  }
   if ("next" in value && typeof (value as any).next === "function") return true;
   return typeof (value as Iterable<any>)[Symbol.iterator] === "function";
 }
