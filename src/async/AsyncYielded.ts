@@ -105,9 +105,7 @@ export class AsyncYielded<T>
     callback: (
       value: T,
       index: number,
-    ) => IMaybeAsync<
-      readonly TOut[] | IYieldedIterableSource<TOut, "async"> | TOut
-    >,
+    ) => IMaybeAsync<IYieldedIterableSource<TOut, "async">>,
   ) {
     return this.#next(flatMapAsync, callback);
   }

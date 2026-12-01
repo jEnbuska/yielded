@@ -139,13 +139,24 @@ Yielded.from([1, 2, 3, 4, 5])
 
 #### [`flatMap(mapper)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap)
 
-Map each value to an array/iterable and flatten the results.
+Map each value to an iterable (an array, a `Set`, a generator, ...) or an iterator, and flatten the results one level.
 
 ```typescript
 Yielded.from([1, 2, 3])
   .flatMap((n) => [n, n * 2])
   .toArray();
 // => [1, 2, 2, 4, 3, 6]
+```
+
+Like the native [`Iterator.prototype.flatMap`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap), it throws a `TypeError` if the mapper returns anything else, a string included. To yield a single value, use `map`. In the async and parallel flows, the mapper may also return an async iterable, or a Promise of an iterable, and the items' Promises are awaited:
+
+```typescript
+await Yielded.from([1, 2])
+  .parallel(2)
+  .flatMap(async (n) => [n, fetchDouble(n)]) // fetchDouble returns a Promise
+  .awaited()
+  .toArray();
+// => [1, 2, 2, 4], in order of completion
 ```
 
 #### [`flat(depth?)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flat)
@@ -287,7 +298,7 @@ Process async operations with limited concurrency. Returns a `ParallelYielded` i
 ```typescript
 await Yielded.from([1, 2, 3, 4, 5])
   .parallel(2) // Max 2 concurrent operations
-  .flatMap(async (n) => {
+  .map(async (n) => {
     await delay(100);
     return n * 2;
   })
@@ -357,7 +368,7 @@ Attach an AbortSignal to cancel async operations.
 const controller = new AbortController();
 const promise = Yielded.from(hugeDataset)
   .parallel(10)
-  .flatMap(async (item) => await processItem(item))
+  .map(async (item) => await processItem(item))
   .withSignal(controller.signal)
   .toArray();
 

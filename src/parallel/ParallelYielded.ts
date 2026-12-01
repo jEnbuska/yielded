@@ -83,9 +83,7 @@ export class ParallelYielded<T>
     callback: (
       value: T,
       index: number,
-    ) => IMaybeAsync<
-      readonly TOut[] | IYieldedIterableSource<TOut, "parallel"> | TOut
-    >,
+    ) => IMaybeAsync<IYieldedIterableSource<TOut, "parallel">>,
   ) {
     return this.#next(flatMapParallel, callback);
   }

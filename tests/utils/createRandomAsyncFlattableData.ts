@@ -2,20 +2,20 @@ import { expect } from "vitest";
 import { delay } from "./delay.ts";
 
 export function createRandomSyncFlattableData(size: number) {
-  const acc: Array<number | Array<number> | Generator<number>> = [];
+  const acc: Array<Array<number> | Generator<number>> = [];
   let i = -1;
 
   while (i < size) {
     const n = Math.floor(Math.random() * 14);
     if (n === 0) {
-      acc.push(++i);
+      acc.push([++i]);
       continue;
     }
     const first = ++i;
     if (n < 3) {
       switch (n) {
         case 1:
-          acc.push(first);
+          acc.push([first]);
           continue;
         case 2:
           acc.push(
@@ -121,8 +121,6 @@ export function createRandomSyncFlattableData(size: number) {
 
 export function createRandomAsyncFlattableData(size: number) {
   const acc: Array<
-    | Promise<number>
-    | number
     | Array<Promise<number> | number>
     | Generator<number | Promise<number>>
     | AsyncGenerator<number | Promise<number>>
@@ -132,20 +130,20 @@ export function createRandomAsyncFlattableData(size: number) {
   while (i < size) {
     const n = Math.floor(Math.random() * 50);
     if (n === 0) {
-      acc.push(++i);
+      acc.push([++i]);
       continue;
     }
     const first = ++i;
 
     switch (n) {
       case 1:
-        acc.push(first);
+        acc.push([first]);
         continue;
       case 2:
-        acc.push(Promise.resolve(first));
+        acc.push([Promise.resolve(first)]);
         continue;
       case 3:
-        acc.push(delay(first, 2));
+        acc.push([delay(first, 2)]);
         continue;
       case 4:
         acc.push(

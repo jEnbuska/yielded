@@ -6,7 +6,6 @@ import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
 import { flatSync } from "../generators/apply/flat.ts";
-import { flatMapSync } from "../generators/apply/flatMap.ts";
 import { liftSync } from "../generators/apply/lift.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
@@ -137,9 +136,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     flatMapper: (
       next: T,
       index: number,
-    ) => readonly TOut[] | IYieldedIterableSource<TOut, "sync"> | TOut,
-  ) {
-    return this.#next(flatMapSync, flatMapper);
+    ) => IYieldedIterableSource<TOut, "sync">,
+  ): IYielded<TOut> {
+    return this.#next((generator) => generator.flatMap(flatMapper));
   }
 
   lift<TOut = never>(
