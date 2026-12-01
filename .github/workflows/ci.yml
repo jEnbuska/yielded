@@ -62,10 +62,11 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # The built package, run by examples/node-ts on the oldest Node.js `engines`
-  # allows (20.4.0, no native Iterator helpers, so the polyfills run) and on
-  # the newest LTS (native helpers). The tooling needs the Node.js in .nvmrc,
-  # so the example is built with that and only run with the matrix version.
+  # The built package, run by examples/node-ts's smoke test on the oldest
+  # Node.js `engines` allows (20.4.0, no native Iterator helpers, so the
+  # polyfills run) and on the newest LTS (native helpers). The library's
+  # tooling needs the Node.js in .nvmrc, so the library is built with that,
+  # and the example is compiled and run with the matrix version.
   node-example:
     name: Node example (${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -92,21 +93,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build the library and the example
-        run: |
-          pnpm build
-          pnpm --filter node-ts-example build
+      - name: Build the library
+        run: pnpm build
 
       - name: Set up Node.js ${{ matrix.node }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
 
-      - name: Run the example
-        working-directory: examples/node-ts
+      # Prints the Node.js the script runs on, which must be the matrix one
+      - name: Smoke test the example
         run: |
-          node --version
-          node dist/index.js
+          pnpm --filter node-ts-example exec node --version
+          pnpm --filter node-ts-example smoke-test
 
   # The built package in a browser app (examples/react-vite), one job per
   # browser engine, WebKit standing in for Safari.
