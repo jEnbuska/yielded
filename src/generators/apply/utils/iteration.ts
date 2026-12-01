@@ -29,11 +29,18 @@ export function asyncIterableProviderToAsyncIterable<T>(
   if (isIterable<T>(value)) {
     return value;
   }
+  const iterator = value as Iterator<T> | AsyncIterator<T>;
   return {
     [Symbol.asyncIterator](): AsyncIterator<T> {
       return {
         async next(): Promise<IteratorResult<T>> {
-          return (value as any).next();
+          return iterator.next();
+        },
+        // Closing early (break, take, an error) closes the iterator, as the
+        // native Iterator.prototype.flatMap does.
+        async return(): Promise<IteratorResult<T>> {
+          await iterator.return?.();
+          return { done: true, value: undefined };
         },
       };
     },
