@@ -30,6 +30,23 @@ describe("flatMap", () => {
     });
   });
 
+  // The native flatMap accepts any object that is iterable, a function
+  // included (#187).
+  describe("iterable function", () => {
+    const iterableFn = () =>
+      Object.assign(() => 0, {
+        *[Symbol.iterator]() {
+          yield "a";
+        },
+      });
+    createTestSets([1, 2]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        const result = await yielded.flatMap(iterableFn).toArray();
+        expect(result).toStrictEqual(["a", "a"]);
+      });
+    });
+  });
+
   test("sync non iterable throws a TypeError", () => {
     expect(() =>
       Yielded.from([1, 2, 3])
