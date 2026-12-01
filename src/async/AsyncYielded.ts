@@ -17,9 +17,9 @@ import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type { IDisposableParent } from "../generators/types.ts";
+import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { AsyncYieldedResolver } from "../resolvers/async/AsyncYieldedResolver.ts";
@@ -95,22 +95,22 @@ export class AsyncYielded<T>
   }
 
   drop(count: number) {
-    assertNotNegative(count);
+    count = toCount("drop", count);
     return this.#next(dropAsync, count);
   }
 
   dropLast(count: number) {
-    assertNotNegative(count);
+    count = toCount("dropLast", count);
     return this.#next(dropLastAsync, count);
   }
 
   take(count: number) {
-    assertNotNegative(count);
+    count = toCount("take", count);
     return this.#next(takeAsync, count);
   }
 
   takeLast(count: number) {
-    assertNotNegative(count);
+    count = toCount("takeLast", count);
     return this.#next(takeLastAsync, count);
   }
 
@@ -131,6 +131,7 @@ export class AsyncYielded<T>
   }
 
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
+    parallelCount = toParallelCount(parallelCount);
     return new ParallelYielded<Awaited<T>>(
       this.generator,
       parallel(this.generator, parallelCount),

@@ -1,7 +1,6 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
-import { assertIsNotZero } from "./utils/take.ts";
 
 export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
   /**
@@ -50,7 +49,6 @@ export async function* takeAsync<T>(
 }
 
 export function takeParallel<T>(count: number): IParallelGeneratorSubConfig<T> {
-  assertIsNotZero(count);
   return {
     name: "take",
     async *onNext(next) {

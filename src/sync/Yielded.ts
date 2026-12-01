@@ -19,12 +19,12 @@ import {
   isAsyncIterable,
   isIterable,
 } from "../generators/apply/utils/iteration.ts";
-import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import type {
   IDisposableParent,
   IYieldedGenerator,
 } from "../generators/types.ts";
+import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
@@ -121,12 +121,12 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   drop(count: number): IYielded<T> {
-    assertNotNegative(count);
+    count = toCount("drop", count);
     return this.#next((generator) => generator.drop(count));
   }
 
   take(count: number) {
-    assertNotNegative(count);
+    count = toCount("take", count);
     return this.#next((generator) => generator.take(count));
   }
 
@@ -151,12 +151,12 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   dropLast(count: number) {
-    assertNotNegative(count);
+    count = toCount("dropLast", count);
     return this.#next(dropLastSync, count);
   }
 
   takeLast(count: number) {
-    assertNotNegative(count);
+    count = toCount("takeLast", count);
     return this.#next(takeLastSync, count);
   }
 
@@ -184,6 +184,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {
+    count = toParallelCount(count);
     return new ParallelYielded<Awaited<T>>(
       this.generator,
       parallel(this.generator, count),
