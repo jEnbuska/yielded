@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Yielded.reduce` (the sync flow) returns the reduced value, as its type says, instead of a Promise of it
 - Disposing a pipeline (`using`, `await using`, `[Symbol.dispose]()`, `[Symbol.asyncDispose]()`) closes it, so the source's `finally` runs. The parallel flow has `[Symbol.asyncDispose]` too, so `await using` works there
+- The parallel flow no longer writes errors to the console with `console.warn`; they only reach the caller, through the rejected promise, as in the sync and async flows ([#146](https://github.com/jEnbuska/yielded/issues/146))
 
 ## [2.1.0] - 2026-02-22
 

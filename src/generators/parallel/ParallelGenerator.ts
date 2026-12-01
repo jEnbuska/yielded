@@ -26,8 +26,6 @@ export class ParallelGenerator<
 > implements IYieldedParallelGenerator<TOut> {
   #state: IParallelGeneratorState = "running";
 
-  readonly #name: IParallelGeneratorName;
-
   #error?: any;
 
   readonly #onNext: IParallelGeneratorOnNext<T, TOut>;
@@ -77,7 +75,7 @@ export class ParallelGenerator<
   }
 
   private constructor(
-    name: IParallelGeneratorName,
+    _name: IParallelGeneratorName,
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     onNext: IParallelGeneratorOnNext<T, TOut>,
@@ -88,7 +86,6 @@ export class ParallelGenerator<
     this.#onNext = onNext;
     this.#onDone = onDone;
     this.#parallel = parallel;
-    this.#name = name;
     this.next = throttle(this.#parallel, this.next.bind(this));
   }
 
@@ -108,7 +105,6 @@ export class ParallelGenerator<
   }
 
   async throw(err: unknown): Promise<IteratorReturnResult<void | undefined>> {
-    console.warn(this.#name, "THROWN", err);
     this.#setState("aborted");
     throw err;
   }
@@ -170,7 +166,6 @@ export class ParallelGenerator<
 
   #handleError = async (error: any) => {
     if (this.#getState() === "aborted") return;
-    console.warn(this.#name, error);
     if (error instanceof ParallelAbortError) {
       this.#setState("aborted");
     } else {

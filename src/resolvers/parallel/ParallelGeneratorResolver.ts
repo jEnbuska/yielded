@@ -52,10 +52,8 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   #running = 0;
 
-  readonly #name: IParallelResolverName;
-
   private constructor(
-    name: IParallelResolverName,
+    _name: IParallelResolverName,
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     onNext?: OnNext<T, TReturn>,
@@ -67,7 +65,6 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#generator = generator;
     this.#onNext = onNext;
     this.#onDone = onDone;
-    this.#name = name;
     signal?.addEventListener("abort", () => {
       onDone?.(this.#resolve);
       this.#state = "resolved";
@@ -79,7 +76,6 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   #reject = (error: any) => {
     if (this.#state !== "running" && this.#state !== "depleted") return;
-    console.warn(this.#name, "rejected", error);
     this.#state = "rejected";
     this.#resolvable.reject(error);
     void this.#generator.return();
