@@ -60,7 +60,7 @@ Every CI job runs on every PR, whatever it changes, so a required check never wa
 2. Start each commit message with the ticket number and a space, without `#`: `38 Return the value from sync reduce`. Git deletes lines that start with `#` as comments whenever it opens a message in your editor, such as when a rebase stops on a conflict, so a `#N` subject would be lost. Commits on a `hotfix/*` branch have no ticket number.
 3. If users can notice the change (a fix, a feature, a changed behaviour or type), add a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md). A breaking change says how to migrate.
 4. Open the PR against `dev`, with `Closes #N`, `Fixes #N` or `Resolves #N` in its description. The issue has to be open; it closes when the PR merges. Title the PR with its branch name, and add a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`.
-5. Keep the branch up to date by rebasing (see below).
+5. Keep the branch up to date by rebasing (see [When a PR can merge](#when-a-pr-can-merge)).
 
 A bug fix comes with a test that fails without it. A new operator or resolver works in all three flows, is tested in each, and has JSDoc with an example whose shown output is the real output.
 
@@ -74,13 +74,7 @@ When a PR falls behind, rebase it onto its base and push:
 
 ```bash
 git fetch origin
-```
-
-```bash
 git rebase origin/dev
-```
-
-```bash
 git push --force-with-lease
 ```
 
@@ -88,25 +82,13 @@ Or press "Update branch" on the PR and pick "Update with rebase", not "Update wi
 
 GitHub's rebase drops empty commits, but `git rebase` keeps them. So "Update branch" on a draft PR whose only commit is an empty "Start" commit moves the branch to the base's tip, and GitHub then closes the PR. Rebase such a PR with `git rebase` instead.
 
+Each merge leaves every other open PR behind. Whoever opened a PR, or the Claude Code session that made it, catches it up. The maintainer can also catch them all up at once with the [`rebase-prs`](.claude/skills/rebase-prs/SKILL.md) skill.
+
 ## Answering review comments
 
 The maintainer reviews PRs on GitHub. Answer every comment on your PR on GitHub, in that comment's thread, so the PR records what was asked and what came of it. Reviews and plain PR comments have no threads, so answer them with a PR comment that quotes them. When the answer is about code, link the commit or a permalink to the line, not a branch, which moves.
 
 Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR: it answers that PR's comments, keeps that PR's branch up to date with its base, and force-pushes only that branch, never another PR's. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
-
-## Rebasing PRs after a merge
-
-Each merge leaves every other open PR behind. Each PR is caught up by whoever opened it, or by the Claude Code session that made it, as in [When a PR can merge](#when-a-pr-can-merge). The maintainer can also catch them all up at once with the [`rebase-prs`](.claude/skills/rebase-prs/SKILL.md) Claude Code skill, or its script from the repository root:
-
-```bash
-node .claude/skills/rebase-prs/rebase-prs.mts
-```
-
-It rebases each open, ready PR into `dev` that has fallen behind and doesn't conflict, the same as "Update with rebase". It skips drafts, PRs from forks and the release PR, comments once on a PR that conflicts, and asks Dependabot to rebase its own PRs. Add `main` for PRs into `main`, or `--dry-run` to only print what it would do. Its pushes come from whoever `gh` is signed in as, so CI runs on each rebased PR.
-
-## Your email address
-
-Everything you push stays public, including your commits' author and committer addresses. Commit with your [GitHub noreply address](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address), and turn on "Keep my email addresses private" and "Block command line pushes that expose my email" in your [email settings](https://github.com/settings/emails).
 
 ## Reporting a security vulnerability
 
@@ -122,7 +104,7 @@ Dependabot keeps the GitHub Actions in the workflows up to date and does nothing
 
 - Its PRs don't link an issue: `PR rules` lets a PR through without one when Dependabot opened it from a `dependabot/*` branch.
 - To update one, comment `@dependabot rebase` rather than rebasing it yourself: once someone else pushes to its branch, Dependabot stops updating it.
-- It doesn't update the npm dependencies; they're updated by hand, in a PR that links an issue. Dependabot alerts flag new advisories for `pnpm-lock.yaml`, and before a release the checks job runs `pnpm audit --audit-level=high` on the release PR into `main`. PRs into `dev` don't run it: the package has no runtime dependencies, so an advisory in a dev dependency doesn't reach its users.
+- It doesn't update the npm dependencies; they're updated by hand, in a PR that links an issue. Dependabot alerts flag new advisories for them, and the release PR into `main` runs `pnpm audit --audit-level=high`.
 
 ## Releases
 
@@ -135,7 +117,7 @@ Only the maintainer releases. A release publishes `dev`'s current commit to npm 
    gh pr create --base main --head dev --title "Release <version>"
    ```
 
-3. When every check has passed on it, the dependency audit included, publish from **Actions → Release → Run workflow**, with `dev` under "Use workflow from". Only the repository owner can run it. It checks the release PR, fast-forwards `main` to that exact commit, publishes it to npm with provenance and tags it `v<version>`.
+3. When every check has passed on it, publish from **Actions → Release → Run workflow**, with `dev` under "Use workflow from". Only the repository owner can run it. It checks the release PR, fast-forwards `main` to that exact commit, publishes it to npm with provenance and tags it `v<version>`.
 
 The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/issues/34). Until it's in place, release by hand: fast-forward `main` with `git push origin origin/dev:refs/heads/main` (GitHub accepts it because the release PR has that exact commit with passing checks, and marks the PR as merged), then publish from an up-to-date `main` with `pnpm publish --access public`, or `pnpm publish:beta` for a pre-release under the `beta` tag.
 
@@ -145,15 +127,12 @@ The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/iss
 
 ## Where the rules are enforced
 
-| Rule                                           | Defined in                                                                                             | Enforced by                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| PRs only, no force-push or deletion            | The `dev` and `main` rulesets, under repository settings                                               | GitHub, with no bypass for admins                            |
-| Checks pass, branch up to date                 | The same rulesets, as required checks and code scanning rule                                           | GitHub, with no bypass for admins                            |
-| Rebase only, no merge commits                  | Repository merge settings and the same rulesets                                                        | GitHub                                                       |
-| Allowed source, open issue                     | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                       | GitHub, as the required `PR rules` check                     |
-| Only the maintainer merges                     | The repository's collaborators: the maintainer is the only one                                         | GitHub, as nobody else has write access                      |
-| Only the owner publishes                       | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing | The workflow's owner check and npm                           |
-| No known high-severity advisories in a release | The audit step in the checks job of [`ci.yml`](.github/workflows/ci.yml), on PRs into `main`           | GitHub, as part of the required checks                       |
-| No secrets in pushed commits                   | Secret scanning with push protection, under repository settings                                        | GitHub, which refuses a push that contains a detected secret |
-
-`PR rules` uses `pull_request_target`, so its code comes from `dev` and a PR can't change the check that judges it. It reads the PR's details and never runs the PR's code.
+| Rule                                | Defined in                                                                                             | Enforced by                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                               | GitHub, with no bypass for admins                            |
+| Checks pass, branch up to date      | The same rulesets, as required checks and code scanning rule                                           | GitHub, with no bypass for admins                            |
+| Rebase only, no merge commits       | Repository merge settings and the same rulesets                                                        | GitHub                                                       |
+| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                       | GitHub, as the required `PR rules` check                     |
+| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                         | GitHub, as nobody else has write access                      |
+| Only the owner publishes            | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing | The workflow's owner check and npm                           |
+| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                        | GitHub, which refuses a push that contains a detected secret |
