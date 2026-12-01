@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The polyfills for the Iterator helpers and `Promise.withResolvers`, and the `Yielded.__USE_POLYFILL_ONLY__` test switch
 
+### Fixed
+
+- `Yielded.reduce` (the sync flow) returns the reduced value, as its type says, instead of a Promise of it
+
 ## [2.1.0] - 2026-02-22
 
 ### Added

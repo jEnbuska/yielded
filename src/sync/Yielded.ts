@@ -4,18 +4,14 @@ import type { IMaybeAsync, IYieldedIterableSource } from "../general/types.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
-import { dropSync } from "../generators/apply/drop.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
-import { filterSync } from "../generators/apply/filter.ts";
 import { flatSync } from "../generators/apply/flat.ts";
 import { flatMapSync } from "../generators/apply/flatMap.ts";
 import { liftSync } from "../generators/apply/lift.ts";
-import { mapSync } from "../generators/apply/map.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { reversedSync } from "../generators/apply/reversed.ts";
 import { sortedSync } from "../generators/apply/sorted.ts";
-import { takeSync } from "../generators/apply/take.ts";
 import { takeLastSync } from "../generators/apply/takeLast.ts";
 import { takeWhileSync } from "../generators/apply/takeWhile.ts";
 import { tapSync } from "../generators/apply/tap.ts";
@@ -113,23 +109,22 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   filter(predicate: (next: T, index: number) => unknown): IYielded<T>;
 
-  filter(...args: unknown[]) {
-    // @ts-ignore
-    return this.#next(filterSync, ...args);
+  filter(predicate: (next: T, index: number) => unknown): IYielded<T> {
+    return this.#next((generator) => generator.filter(predicate));
   }
 
   map<TOut>(mapper: (next: T, index: number) => TOut): IYielded<TOut> {
-    return this.#next(mapSync, mapper);
+    return this.#next((generator) => generator.map(mapper));
   }
 
   drop(count: number): IYielded<T> {
     assertNotNegative(count);
-    return this.#next(dropSync, count);
+    return this.#next((generator) => generator.drop(count));
   }
 
   take(count: number) {
     assertNotNegative(count);
-    return this.#next(takeSync, count);
+    return this.#next((generator) => generator.take(count));
   }
 
   flat<Depth extends number = 1>(

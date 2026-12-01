@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { IYieldedFlow } from "../../src/general/types.ts";
+import { Yielded } from "../../src/index.ts";
 import type { IYieldedReduce } from "../../src/resolvers/apply/reduce.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 describe("reduce", () => {
@@ -42,5 +43,10 @@ describe("reduce", () => {
         expect(array).toStrictEqual([1, 2, 3]);
       });
     });
+  });
+
+  test("sync returns the value, not a Promise", () => {
+    const sum = Yielded.from([1, 2, 3]).reduce((acc, v) => acc + v, 0);
+    expect(sum).toBe(6);
   });
 });
