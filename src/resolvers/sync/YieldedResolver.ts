@@ -165,7 +165,7 @@ export class YieldedResolver<T>
 
   first<TDefault>(defaultValue: TDefault): T | TDefault;
 
-  first(): T;
+  first(): T | undefined;
 
   first(...args: unknown[]) {
     // @ts-ignore

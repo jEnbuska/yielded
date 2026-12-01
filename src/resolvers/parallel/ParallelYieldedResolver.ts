@@ -183,7 +183,7 @@ export class ParallelYieldedResolver<T>
 
   first<TDefault>(defaultValue: TDefault): Promise<T | TDefault>;
 
-  first(): Promise<T>;
+  first(): Promise<T | undefined>;
 
   first(...args: unknown[]) {
     // @ts-ignore
