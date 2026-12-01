@@ -1,7 +1,6 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
@@ -60,24 +59,6 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
   reduce(
     reducer: (acc: T, next: T, index: number) => ICallbackReturn<T, TFlow>,
   ): IResolverReturn<T, TFlow>;
-}
-
-export function reduceSync<T>(
-  generator: IYieldedSyncGenerator<T>,
-  reducer: (acc: T, next: T, index: number) => T,
-): T;
-export function reduceSync<T, TOut>(
-  generator: IYieldedSyncGenerator<T>,
-  reducer: (acc: TOut, next: T, index: number) => TOut,
-  initialValue: TOut,
-): TOut;
-export function reduceSync(
-  generator: IYieldedSyncGenerator,
-  reducer: (acc: unknown, next: unknown, index: number) => unknown,
-  ...rest: [unknown] | []
-): unknown {
-  // @ts-ignore
-  return generator.reduce(reducer, ...rest);
 }
 
 export async function reduceAsync<T>(

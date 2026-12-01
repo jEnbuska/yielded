@@ -1,7 +1,6 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
-import type { IYieldedSyncGenerator } from "../sync/types.ts";
 
 export interface IYieldedDrop<T, TFlow extends IYieldedFlow> {
   /**
@@ -30,13 +29,6 @@ export interface IYieldedDrop<T, TFlow extends IYieldedFlow> {
    * ```
    */
   drop(count: number): INextYielded<T, TFlow>;
-}
-
-export function* dropSync<T>(
-  generator: IYieldedSyncGenerator<T>,
-  count: number,
-): IYieldedSyncGenerator<T> {
-  return yield* generator.drop(count);
 }
 
 export async function* dropAsync<T>(

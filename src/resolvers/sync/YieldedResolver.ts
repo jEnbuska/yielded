@@ -2,18 +2,12 @@ import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { IDisposableParent } from "../../generators/types.ts";
 import { consumeSync } from "../apply/consume.ts";
 import { countSync } from "../apply/count.ts";
-import { everySync } from "../apply/every.ts";
-import { findSync } from "../apply/find.ts";
 import { firstSync } from "../apply/first.ts";
-import { forEachSync } from "../apply/forEach.ts";
 import { groupBySync } from "../apply/groupBy.ts";
 import { lastSync } from "../apply/last.ts";
 import { maxBySync } from "../apply/maxBy.ts";
 import { minBySync } from "../apply/minBy.ts";
-import { reduceAsync } from "../apply/reduce.ts";
-import someSync from "../apply/some.ts";
 import { sumBySync } from "../apply/sumBy.ts";
-import { toArraySync } from "../apply/toArray.ts";
 import { toReversedSync } from "../apply/toReversed.ts";
 import { toSetSync } from "../apply/toSet.ts";
 import { toSortedSync } from "../apply/toSorted.ts";
@@ -70,10 +64,8 @@ export class YieldedResolver<T>
     }
   }
 
-  forEach(
-    ...args: Parameters<IYieldedResolver<T>["forEach"]>
-  ): ReturnType<IYieldedResolver<T>["forEach"]> {
-    this.#apply(forEachSync, ...args);
+  forEach(callback: (next: T, index: number) => unknown): void {
+    this.#apply((generator) => generator.forEach(callback));
   }
 
   reduce<TOut>(
@@ -84,13 +76,12 @@ export class YieldedResolver<T>
   // @ts-ignore
   reduce(reducer: (acc: T, next: T, index: number) => T): T;
 
-  reduce(...args: unknown[]) {
-    // @ts-expect-error
-    return this.#apply(reduceAsync, ...args);
+  reduce(...args: [any, any?]) {
+    return this.#apply((generator) => generator.reduce(...args));
   }
 
   toArray() {
-    return this.#apply(toArraySync);
+    return this.#apply((generator) => generator.toArray());
   }
 
   toSet() {
@@ -101,17 +92,16 @@ export class YieldedResolver<T>
 
   find(predicate: (next: T) => unknown): T | undefined;
 
-  find(...args: unknown[]) {
-    // @ts-ignore
-    return this.#apply(findSync, ...args);
+  find(predicate: (next: T, index: number) => unknown): T | undefined {
+    return this.#apply((generator) => generator.find(predicate));
   }
 
-  some(...args: Parameters<IYieldedResolver<T>["some"]>) {
-    return this.#apply(someSync, ...args);
+  some(predicate: (next: T, index: number) => unknown): boolean {
+    return this.#apply((generator) => generator.some(predicate));
   }
 
-  every(...args: Parameters<IYieldedResolver<T>["every"]>) {
-    return this.#apply(everySync, ...args);
+  every(predicate: (next: T, index: number) => unknown): boolean {
+    return this.#apply((generator) => generator.every(predicate));
   }
 
   toSorted(...args: Parameters<IYieldedResolver<T>["toSorted"]>) {

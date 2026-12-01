@@ -1,6 +1,5 @@
 import type { IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 
@@ -35,15 +34,6 @@ export interface IYieldedSome<T, TFlow extends IYieldedFlow> {
     predicate: (next: T, index: number) => unknown,
   ): IResolverReturn<boolean, TFlow>;
 }
-
-function someSync<T>(
-  generator: IYieldedSyncGenerator<T>,
-  predicate: (value: T, index: number) => unknown,
-): boolean {
-  return generator.some(predicate);
-}
-
-export default someSync;
 
 export async function someAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
