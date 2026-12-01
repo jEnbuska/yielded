@@ -55,15 +55,18 @@ What to do about each kind of failure is in the root's "Branches, commits and PR
 
 ## 6. Rebasing
 
-Keep the branch up to date by rebasing onto `origin/dev`, never merging `dev` into it:
+A session rebases only its own PR's branch, and keeps it up to date with its base (`dev`, or the PR below it in a stack) without waiting to be asked, by rebasing onto `origin/<base>`, never merging the base into it. It never force-pushes or otherwise updates another PR's branch. Before every force-push:
 
 ```bash
 git fetch origin
-git rebase origin/dev
-git push --force-with-lease
+git rebase origin/<base>
+git merge-base --is-ancestor origin/<base> HEAD   # must succeed
+git log --oneline origin/<base>..HEAD             # only the PR's own commits
 ```
 
-The `rebase-prs` skill rewrites a ready PR's branch on GitHub under its session, so the next `git push --force-with-lease` is rejected. Never force it. Put the local commits on top of the rebased branch and push again:
+Then run the checks from the root's "Commands", and push with `git push --force-with-lease`, never `--force`.
+
+When the user updates the PR's branch on GitHub ("Update with rebase", or the `rebase-prs` skill), the next `git push --force-with-lease` is rejected. Never force it. Put the local commits on top of the rebased branch and push again:
 
 ```bash
 git fetch origin
@@ -73,18 +76,17 @@ git push --force-with-lease
 
 With no local commits that aren't pushed, `git reset --hard origin/<branch>` replaces the rebase.
 
-A PR that conflicts gets one comment from `rebase-prs`. Its session then rebases it itself.
+When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and the PR's own session rebases it.
 
 ## 7. Marking it ready
 
-1. Rebase onto `origin/dev` (section 6).
+1. Rebase onto `origin/<base>` (section 6).
 2. Check what the root requires before `gh pr ready`: the ticket's definition of done, CI, and, without PR monitoring, every comment answered.
 3. Run `gh pr ready`. List the checks that can only run after merging in the PR body.
 4. Move any work the PR leaves undone to a sub-issue or a separate ticket, as the root says, before the PR merges (the sub-issue command is in the root's "Tickets and sessions").
 
 ## 8. After the user merges
 
-Only the user merges (the root's "Merging and releasing"). After they do:
+Only the user merges (the root's "Merging and releasing"). After they do, check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed.
 
-1. Run the `rebase-prs` skill, so the other ready PRs catch up.
-2. Check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed.
+Don't run `rebase-prs` or rebase other PRs that fell behind: the user or each PR's own session catches them up.
