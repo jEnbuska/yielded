@@ -286,6 +286,31 @@ describe("flat", () => {
     });
   });
 
+  describe("depth coerced like Array.prototype.flat", () => {
+    const data = [1, [2, [3]]];
+    const depths: unknown[] = [
+      undefined,
+      NaN,
+      null,
+      0.5,
+      -0.5,
+      -1,
+      1.5,
+      "2",
+      Infinity,
+    ];
+    depths.forEach((depth) => {
+      describe(String(depth), () => {
+        createTestSets(data).modes.forEach(({ mode, yielded }) => {
+          test(mode, async () => {
+            const result = await yielded.flat(depth as number).toArray();
+            expect(result).toStrictEqual(data.flat(depth as number));
+          });
+        });
+      });
+    });
+  });
+
   describe("from documentation examples", () => {
     test("flat default dept", () => {
       expect(
