@@ -9,7 +9,7 @@ Yielded has two long-lived branches:
 
 ## Setting up
 
-You need Node.js 24 (the version in [`.nvmrc`](.nvmrc)) and pnpm, in the version pinned in `packageManager` in [`package.json`](package.json). With [Corepack](https://nodejs.org/api/corepack.html), `corepack enable` picks it up.
+You need Node.js 24 (the version in [`.nvmrc`](.nvmrc)) and pnpm, in the version pinned in `packageManager` in [`package.json`](package.json). With [Corepack](https://nodejs.org/api/corepack.html), `corepack enable` picks it up. The library itself supports Node.js 22 and newer (`engines` in `package.json`), and CI runs the tests and the Node example on Node 22, 24 and 26.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -25,7 +25,7 @@ Always run pnpm from the repository root. The root package is the library, and [
 | `pnpm lint`          | [oxlint](https://oxc.rs/docs/guide/usage/linter)                                                   |
 | `pnpm knip`          | Unused files, exports and dependencies ([knip](https://knip.dev)), with an explanation per finding |
 | `pnpm format`        | Formats everything with [oxfmt](https://oxc.rs/docs/guide/usage/formatter); `format:check` checks  |
-| `pnpm test`          | Vitest, once with the native Iterator helpers and once with the library's polyfills forced         |
+| `pnpm test`          | Vitest                                                                                             |
 | `pnpm test:coverage` | Tests with a coverage report in `coverage/`                                                        |
 | `pnpm build`         | Builds `dist/` with tsdown and checks the package with publint and Are The Types Wrong             |
 | `pnpm test:examples` | Builds the library and runs both examples                                                          |
@@ -38,19 +38,19 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm test`
 
 ## How the code is organised
 
-[`src/CLAUDE.md`](src/CLAUDE.md) describes the three flows (sync, async and parallel), where each operator and resolver lives, and the rules they follow: the same behaviour in every flow, lazy evaluation, closing the source when stopping early, and native Iterator helpers with polyfills that behave the same. It's written for Claude Code sessions, and it's the reference for people too.
+[`src/CLAUDE.md`](src/CLAUDE.md) describes the three flows (sync, async and parallel), where each operator and resolver lives, and the rules they follow: the same behaviour in every flow, lazy evaluation, closing the source when stopping early, and calling the native Iterator helpers directly, without polyfills. It's written for Claude Code sessions, and it's the reference for people too.
 
 ## The rules
 
-|                                | Into `dev`                                                                                                                     | Into `main`                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| Allowed source                 | A PR that links an open issue, a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update                   | `dev` of this repository                |
-| Direct pushes                  | Refused, for everyone                                                                                                          | Refused, for everyone                   |
-| Force-pushes and deletion      | Refused, for everyone                                                                                                          | Refused, for everyone                   |
-| Must be up to date with target | Yes                                                                                                                            | Yes                                     |
-| Checks that must pass          | `Lint, format, typecheck, test & build`, the `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning | The same, and the full dependency audit |
-| How it lands                   | Rebase and merge                                                                                                               | Fast-forward, by the Release workflow   |
-| Who merges                     | The maintainer                                                                                                                 | The maintainer                          |
+|                                | Into `dev`                                                                                                                       | Into `main`                             |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Allowed source                 | A PR that links an open issue, a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update                     | `dev` of this repository                |
+| Direct pushes                  | Refused, for everyone                                                                                                            | Refused, for everyone                   |
+| Force-pushes and deletion      | Refused, for everyone                                                                                                            | Refused, for everyone                   |
+| Must be up to date with target | Yes                                                                                                                              | Yes                                     |
+| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning | The same, and the full dependency audit |
+| How it lands                   | Rebase and merge                                                                                                                 | Fast-forward, by the Release workflow   |
+| Who merges                     | The maintainer                                                                                                                   | The maintainer                          |
 
 CI skips the work a PR's changes can't affect, and a skipped check counts as passing. Which checks run for which changed files is in [`.github/CLAUDE.md`](.github/CLAUDE.md), and the filter itself is the "Decide which jobs run" step in [`ci.yml`](.github/workflows/ci.yml).
 
