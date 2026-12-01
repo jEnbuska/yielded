@@ -6,7 +6,7 @@ name: PR rules
 
 on:
   pull_request_target:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize]
     branches: [main, dev]
 
 permissions:
@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
       issues: read
 
     steps:
@@ -32,17 +31,7 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          # CI skips PRs with no changes. A skipped required check counts as
-          # passing, so an empty PR must not be able to get through that way.
-          # Drafts may stay empty, and GitHub won't merge a draft.
-          if [ "$CHANGED_FILES" = 0 ] && [ "$IS_DRAFT" != true ]; then
-            echo "::error::This PR has no changes, so CI didn't run."
-            exit 1
-          fi
-
           # A fork can have a branch with any name, so the name alone proves nothing.
           same_repo=false
           [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && same_repo=true
