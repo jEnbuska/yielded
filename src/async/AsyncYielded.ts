@@ -17,10 +17,6 @@ import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import {
-  isAsyncIterable,
-  isIterable,
-} from "../generators/apply/utils/iteration.ts";
 import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type { IDisposableParent } from "../generators/types.ts";
@@ -39,29 +35,6 @@ export class AsyncYielded<T>
     generator: IYieldedAsyncGenerator<T>,
   ) {
     super(parent, generator);
-  }
-
-  static from<T>(
-    source:
-      | IMaybeAsync<
-          | AsyncGenerator<T, unknown, unknown>
-          | AsyncIterable<T, unknown, unknown>
-        >
-      | Promise<Iterable<T>>,
-  ): AsyncYielded<T> {
-    return AsyncYielded.from(
-      (async function* () {
-        const out = await source;
-
-        if (isAsyncIterable(out)) {
-          for await (const next of out) yield next;
-        } else if (isIterable(out)) {
-          yield yield* await source;
-        } else {
-          yield source;
-        }
-      })(),
-    );
   }
 
   #next<TNext, TArgs extends any[]>(
