@@ -17,6 +17,11 @@ export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
    * By default, `depth` is `1`, meaning only the first level of nested arrays
    * will be flattened. Supports deeper levels by specifying a `depth`.
    *
+   * `depth` is coerced like `Array.prototype.flat` does it: `undefined` means
+   * `1`, and any other value is truncated to an integer, so `NaN`, `null` and
+   * a fraction below `1` mean `0` (nothing is flattened), and a negative depth
+   * flattens nothing either.
+   *
    * @example
    * ```ts
    * Yielded.from([[1], [2], [3]])
@@ -39,6 +44,14 @@ export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
   ): INextYielded<IMaybeAwaited<FlatArray<T[], Depth>, TFlow>, TFlow>;
 }
 
+// Array.prototype.flat's coercion of depth: undefined is 1, anything else
+// goes through ToIntegerOrInfinity (NaN is 0, fractions are truncated).
+function toFlatDepth<const Depth extends number>(depth?: Depth): Depth {
+  if (depth === undefined) return 1 as Depth;
+  const number = +depth;
+  return (Number.isNaN(number) ? 0 : Math.trunc(number)) as Depth;
+}
+
 function nextToFlat<T, const Depth extends number = 1>(
   next: T,
   depth: Depth,
@@ -51,7 +64,7 @@ export function* flatSync<T, const Depth extends number = 1>(
   generator: IYieldedSyncGenerator<T>,
   depth?: Depth,
 ): IYieldedSyncGenerator<FlatArray<T[], Depth>> {
-  depth = depth ?? (1 as Depth);
+  depth = toFlatDepth(depth);
   for (const next of generator) yield* nextToFlat(next, depth);
 }
 
@@ -59,14 +72,14 @@ export async function* flatAsync<T, const Depth extends number = 1>(
   generator: IYieldedAsyncGenerator<T>,
   depth?: Depth,
 ): IYieldedAsyncGenerator<Awaited<FlatArray<T[], Depth>>> {
-  depth = depth ?? (1 as Depth);
+  depth = toFlatDepth(depth);
   for await (const next of generator) yield* nextToFlat(next, depth);
 }
 
 export function flatParallel<T, const Depth extends number = 1>(
   depth?: Depth,
 ): IParallelGeneratorSubConfig<T, Awaited<FlatArray<T[], Depth>>> {
-  depth = depth ?? (1 as Depth);
+  depth = toFlatDepth(depth);
   return {
     name: "flat",
     async *onNext(next) {
