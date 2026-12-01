@@ -251,14 +251,20 @@ Yielded.from([1, 2, 3]).reversed().toArray();
 
 ### Batching and Grouping
 
-#### `batch(size)`
+#### `batch(predicate)`
 
-Group values into arrays of the specified size.
+Group values into arrays, ending each array where the predicate says so.
+
+`predicate(acc, index)` is called after each value is added to the current batch: `acc` is that batch, with the value last, and `index` is the value's index among all the values. Return `true` to keep adding to the batch, or `false` to end it, with that value in it. When the source ends, a batch that is still open is yielded too.
 
 ```typescript
-Yielded.from([1, 2, 3, 4, 5, 6, 7]).batch(3).toArray();
+Yielded.from([1, 2, 3, 4, 5, 6, 7])
+  .batch((acc) => acc.length < 3)
+  .toArray();
 // => [[1, 2, 3], [4, 5, 6], [7]]
 ```
+
+In the async and parallel flows the predicate may return a `Promise<boolean>`. In the parallel flow values reach `batch` in completion order, so batches hold them in that order.
 
 #### `chunkBy(keySelector)`
 

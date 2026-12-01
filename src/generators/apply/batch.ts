@@ -15,13 +15,17 @@ export interface IYieldedBatch<T, TFlow extends IYieldedFlow> {
    * provided predicate, then feeds each batch as an array to the next
    * operation in the pipeline.
    *
-   * The predicate receives the current batch (accumulator) and should return
-   * `true` to continue adding items to the current batch, or `false` to
-   * close the current batch and start a new one.
+   * The predicate is called after each item is added to the current batch.
+   * It receives that batch (`acc`, with the item last) and the item's
+   * `index` among all the items, and should return `true` to continue adding
+   * items to the batch, or `false` to close it, with the item in it, so that
+   * the next item starts a new one. When the source ends, a batch that is
+   * still open is fed on too.
    *
-   * Supports both synchronous and asynchronous generators. When `TAsync`
-   * is `true`, the predicate may return a `Promise<boolean>`, and the
-   * batching will correctly handle async evaluations.
+   * In the async and parallel flows the predicate may return a
+   * `Promise<boolean>`, which is awaited before the next item is added. In
+   * the parallel flow items reach `batch` in completion order, so batches
+   * hold items in that order, and `index` counts them in that order.
    *
    * @example
    * ```ts
