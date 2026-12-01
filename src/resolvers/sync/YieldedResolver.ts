@@ -14,6 +14,21 @@ import { toSortedSync } from "../apply/toSorted.ts";
 import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 import type { IYieldedResolver } from "./types.ts";
 
+/** Stops before pulling the next item once the signal is aborted. */
+function* abortable<T>(
+  generator: IYieldedSyncGenerator<T>,
+  signal: AbortSignal,
+): IYieldedSyncGenerator<T> {
+  if (signal.aborted) {
+    generator.return?.();
+    return;
+  }
+  for (const next of generator) {
+    yield next;
+    if (signal.aborted) return;
+  }
+}
+
 export class YieldedResolver<T>
   extends ResolversDisposableParent<IYieldedSyncGenerator<T>>
   implements IYieldedResolver<T>, Iterable<T>
@@ -23,7 +38,10 @@ export class YieldedResolver<T>
     generator: IYieldedSyncGenerator<T>,
     signal?: AbortSignal,
   ) {
-    super(parent, generator, signal);
+    // A sync pipeline can't be stopped from an abort listener: the abort can
+    // come from a callback while the generators are running, and return()
+    // would throw. The signal is checked between items instead.
+    super(parent, signal ? abortable(generator, signal) : generator);
   }
 
   *[Symbol.iterator]() {

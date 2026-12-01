@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 const createAbortedSet = () =>
   createTestSets([1, 2, 3, 4, 5]).modes.map(({ yielded, mode }) => {
@@ -38,6 +39,48 @@ describe("withSignal", () => {
       });
     });
   });
+  describe("sync: abort from a callback upstream of the last operator", () => {
+    function* source() {
+      try {
+        yield* [1, 2, 3, 4];
+      } finally {
+        log.push("finally");
+      }
+    }
+    const log: string[] = [];
+
+    test("stops after the item being processed and closes the source", () => {
+      log.length = 0;
+      const controller = new AbortController();
+      const result = Yielded.from(source())
+        .map((x) => {
+          if (x === 2) controller.abort();
+          return x;
+        })
+        .filter(() => true)
+        .withSignal(controller.signal)
+        .toArray();
+      expect(result).toStrictEqual([1, 2]);
+      expect(log).toStrictEqual(["finally"]);
+    });
+
+    test("stops when iterated with for...of", () => {
+      log.length = 0;
+      const controller = new AbortController();
+      const seen: number[] = [];
+      const resolver = Yielded.from(source())
+        .map((x) => {
+          if (x === 2) controller.abort();
+          return x;
+        })
+        .filter(() => true)
+        .withSignal(controller.signal) as unknown as Iterable<number>;
+      for (const x of resolver) seen.push(x);
+      expect(seen).toStrictEqual([1, 2]);
+      expect(log).toStrictEqual(["finally"]);
+    });
+  });
+
   describe("abort before iteration", () => {
     describe("reduce", () => {
       describe("without initial value", () => {
