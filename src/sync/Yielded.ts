@@ -1,6 +1,7 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync, IYieldedIterableSource } from "../general/types.ts";
+import type { IMaybeAsync } from "../general/types.ts";
+import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
@@ -133,10 +134,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   flatMap<TOut>(
-    flatMapper: (
-      next: T,
-      index: number,
-    ) => IYieldedIterableSource<TOut, "sync">,
+    flatMapper: (next: T, index: number) => IFlatMapSource<TOut, "sync">,
   ): IYielded<TOut> {
     return this.#next((generator) => generator.flatMap(flatMapper));
   }

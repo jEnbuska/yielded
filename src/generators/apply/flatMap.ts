@@ -13,6 +13,18 @@ import {
   isAsyncIterableProvider,
 } from "./utils/iteration.ts";
 
+/**
+ * What flatMap's mapper may return in the given flow: an iterable or an
+ * iterator, and in the async and parallel flows also an async one. A string
+ * is an iterable, but the native Iterator.prototype.flatMap rejects it, so
+ * this type does too: a string has `charAt`, and no other accepted value
+ * does.
+ */
+export type IFlatMapSource<
+  T,
+  TFlow extends IYieldedFlow,
+> = IYieldedIterableSource<T, TFlow> & { readonly charAt?: never };
+
 export interface IYieldedFlatMap<T, TFlow extends IYieldedFlow> {
   /**
    * See {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap}
@@ -23,12 +35,13 @@ export interface IYieldedFlatMap<T, TFlow extends IYieldedFlow> {
    *
    * It follows the native `Iterator.prototype.flatMap`: the mapper must
    * return an iterable (an array, a `Set`, a generator, ...) or an iterator.
-   * Any other value, a string included, throws a `TypeError`. To yield a
-   * single value, use `map`, or return it in an array.
+   * Any other value, a string included, is a type error, and throws a
+   * `TypeError` at runtime. To yield a single value, use `map`, or return it
+   * in an array.
    *
    * In the async and parallel flows, the mapper may also return an async
    * iterable or async iterator, or a Promise of any of these, and the items'
-   * Promises are awaited.
+   * Promises are awaited. The sync flow yields the items as they are.
    *
    * @example
    * ```ts
@@ -54,7 +67,7 @@ export interface IYieldedFlatMap<T, TFlow extends IYieldedFlow> {
     mapper: (
       next: T,
       index: number,
-    ) => ICallbackReturn<IYieldedIterableSource<TOut, TFlow>, TFlow>,
+    ) => ICallbackReturn<IFlatMapSource<TOut, TFlow>, TFlow>,
   ): INextYielded<IMaybeAwaited<TOut, TFlow>, TFlow>;
 }
 
@@ -75,7 +88,7 @@ export async function* flatMapAsync<T, TOut>(
   callback: (
     next: T,
     index: number,
-  ) => IMaybeAsync<IYieldedIterableSource<TOut, "async">>,
+  ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
   for await (const next of generator) {
@@ -91,7 +104,7 @@ export function flatMapParallel<T, TOut>(
   callback: (
     next: T,
     index: number,
-  ) => IMaybeAsync<IYieldedIterableSource<TOut, "parallel">>,
+  ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
 ): IParallelGeneratorSubConfig<T, Awaited<TOut>> {
   let index = 0;
   return {
