@@ -30,13 +30,12 @@ Rules:
 - Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run.
 - Errors thrown by a callback or a source reach the caller, from the resolver, in every flow. Invalid arguments throw a `RangeError` or `TypeError` when the method is called, not when the pipeline runs, with a message that names the method and the value.
 
-## Native Iterator helpers and polyfills
+## Native Iterator helpers and runtimes
 
-Where the runtime has a native `Iterator.prototype` helper with the same name (`map`, `filter`, `take`, `drop`, `flatMap`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find`), the sync flow uses it (`general/utils/hasNative.ts`), and otherwise its own implementation.
+Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`, `drop`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find`), the sync flow calls it directly. There are no polyfills and no fallbacks.
 
-- Both paths give the same results. Where the native helper's behaviour is defined (argument coercion, errors, closing the source), the polyfill follows it.
-- `Yielded.__USE_POLYFILL_ONLY__` forces the polyfills. `pnpm test` runs the whole suite once with it, so every test covers both paths.
-- Code must run on the oldest runtime in `engines` (Node.js 20.4.0, which has no native Iterator helpers) and in browsers with ES2022. Use a newer API only behind a check, with a fallback.
+- Where the native helper's behaviour is defined (argument coercion, errors, closing the source), the async and parallel versions follow it.
+- Code must run on the oldest runtimes the library supports: Node.js 22 (`engines`) and Chrome/Edge 122, Firefox 131 and Safari 18.4. They all have the Iterator helpers and `Promise.withResolvers`, so use those directly. The bundle's syntax is ES2022 (`tsdown.config.ts`). A built-in newer than these runtimes needs the user's OK, since it raises the supported versions, which is a breaking change.
 
 ## Docs
 
