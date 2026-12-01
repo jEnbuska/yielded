@@ -48,7 +48,7 @@ The repository is public. No secret or token is ever committed, in any file, bra
 
 ## Security vulnerabilities
 
-Vulnerabilities are reported privately, through the repository's "Report a vulnerability" form (see [SECURITY.md](SECURITY.md)). A report becomes a draft security advisory.
+Vulnerabilities are reported privately, through the repository's [Report a vulnerability](https://github.com/jEnbuska/yielded/security/advisories/new) form. A report becomes a draft security advisory.
 
 - Never discuss a private report, its details or its fix in public before the advisory is published: no issue, PR, commit message, comment, branch name or label.
 - A session that finds a vulnerability itself tells the user in its chat, writes nothing about it on GitHub, and the user decides whether to open a draft advisory.

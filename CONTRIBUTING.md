@@ -92,7 +92,7 @@ Claude Code sessions follow the same rules, with the commands in the [`pull-requ
 
 ## Reporting a security vulnerability
 
-Don't open a public issue or pull request about a vulnerability. Report it privately with the [Report a vulnerability](https://github.com/jEnbuska/yielded/security/advisories/new) form. [`SECURITY.md`](SECURITY.md) says what to include and what happens next.
+Don't open a public issue or pull request about a vulnerability. Report it privately with the [Report a vulnerability](https://github.com/jEnbuska/yielded/security/advisories/new) form. Include the affected version, the steps to reproduce it and its impact.
 
 ## Hotfixes
 
