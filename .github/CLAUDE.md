@@ -6,7 +6,7 @@ Rules for `.github/`, on top of the root [CLAUDE.md](../CLAUDE.md), which has wh
 
 CI (`.github/workflows/ci.yml`) has four jobs:
 
-- **`Lint, format, typecheck & build`**: `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm typecheck` and `pnpm build`, and the dependency check last.
+- **`Lint, format, typecheck & build`**: `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm typecheck` and `pnpm build`, and on PRs into `main` the dependency check last.
 - **`Test (Node 22)`, `(24)` and `(26)`**: `pnpm test` on each major Node.js version the library supports.
 - **`Node example (22)`, `(24)` and `(26)`**: builds the library with the Node.js in `.nvmrc`, then runs `examples/node-ts`'s `smoke-test` script with the matrix version.
 - **`Browser example (chromium)`, `(firefox)` and `(webkit)`**: `examples/react-vite`'s Playwright tests, one browser per job.
@@ -17,9 +17,9 @@ What runs when:
 
 - Every job runs on every PR, on pushes to `main` and `dev`, and on manual runs (`workflow_dispatch`). A new push to the same branch or PR cancels the run it makes outdated.
 - Don't skip a job, or a matrix job's steps, by the changed files: the whole run takes a few minutes, and a job that always runs can't leave a required check waiting. A skipped matrix job would report one check under its unexpanded name, such as `Browser example (${{ matrix.browser }})`, so the required `Browser example (chromium)` would wait forever.
-- The dependency check runs `pnpm audit --audit-level=high` with `scripts/audit-report.mts`. A PR into `dev` that changes a `package.json` or `pnpm-lock.yaml` fails only on what it adds, compared with its base. Every PR into `main` and push to it audits the whole tree, so a finding blocks the release. `audit.yml` audits the whole tree weekly and from `workflow_dispatch`, and opens or updates one issue labeled `bug` and `todo` instead of failing PRs.
+- The dependency check is one `pnpm audit --audit-level=high` step, run only on PRs into `main`, so a finding of high severity or worse blocks the release. It runs even after an earlier step fails. PRs into `dev` skip it: the package has no runtime dependencies, so nothing it audits reaches users, and Dependabot alerts flag new advisories in `pnpm-lock.yaml` between releases.
 - The browser job runs in Playwright's container image (`mcr.microsoft.com/playwright`), which has the browsers and their system packages, so nothing runs `apt`. The image is pinned by digest with its tag in a comment, and must be the same version as `@playwright/test` in `pnpm-lock.yaml`, or Playwright fails with "Executable doesn't exist": updating Playwright means updating the image in the same PR.
-- Dependabot (`.github/dependabot.yml`) only keeps the actions current, in one weekly PR into `dev`, with a 7-day cooldown. Keep every action pinned to a commit SHA with its `# vX.Y.Z` comment, which is what Dependabot updates. npm dependencies are checked by `pnpm audit` and updated by hand, in a PR that links an issue.
+- Dependabot (`.github/dependabot.yml`) only keeps the actions current, in one weekly PR into `dev`, with a 7-day cooldown. Keep every action pinned to a commit SHA with its `# vX.Y.Z` comment, which is what Dependabot updates. npm dependencies are watched by Dependabot alerts and the release's `pnpm audit`, and updated by hand, in a PR that links an issue.
 - CodeQL code scanning runs as GitHub's default setup (turned on in the repository's settings, so there's no workflow file), on PRs into `dev` and `main`, pushes to them and weekly, for TypeScript/JavaScript and the workflows. The rulesets' code scanning rule blocks a merge on an alert of High or above, or an error.
 - A new CI job has to be added as a required check in the `dev` and `main` rulesets, with the user's OK.
 
