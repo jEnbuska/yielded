@@ -28,7 +28,7 @@ Before opening, updating, rebasing or marking ready a PR, or answering its comme
 - `pnpm lint`: oxlint (`.oxlintrc.json`).
 - `pnpm knip`: unused files, exports and dependencies. After knip's table, `scripts/knip-explain.mts` explains each finding and how to fix it.
 - `pnpm format` / `pnpm format:check`: oxfmt over the whole repository, Markdown included.
-- `pnpm test`: Vitest, twice: with the native Iterator helpers and with the polyfills forced (`USE_POLYFILLS=true`). `pnpm test:coverage` for coverage, `pnpm test:watch` while working.
+- `pnpm test`: Vitest. `pnpm test:coverage` for coverage, `pnpm test:watch` while working.
 - `pnpm build`: tsdown builds `dist/index.js` and `dist/index.d.ts`, then runs publint and Are The Types Wrong on the result.
 - `pnpm test:examples`: builds the library and runs both examples. The browser example needs Playwright's browsers installed (`pnpm --filter react-vite-example exec playwright install chromium firefox webkit`), which you ask the user to do.
 
@@ -36,7 +36,7 @@ Before finishing a change, run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm
 
 ## Tooling
 
-- Node.js 24 for development (`.nvmrc`). The library itself supports what `engines` in `package.json` says (Node.js 20.4.0 and newer, and browsers with ES2022), and CI runs the Node example on the oldest of them.
+- Node.js 24 for development (`.nvmrc`). The library itself supports Node.js 22 and newer (`engines` in `package.json`), and Chrome 122, Firefox 131 and Safari 18.4 or newer, the first browsers with the native Iterator helpers. It calls the Iterator helpers and `Promise.withResolvers` directly, with no polyfills or fallbacks. CI runs the tests and the Node example on Node.js 22, 24 and 26.
 - TypeScript 7 is the native `tsgo` compiler, run as `tsc`. Tools that need the JavaScript TypeScript API (typescript-eslint and similar) don't work with it. The examples keep TypeScript 5 on purpose, to check that the published types work for consumers who haven't moved to 7.
 - Source files are plain type-strippable TypeScript (`erasableSyntaxOnly`, `verbatimModuleSyntax`): relative imports with the `.ts` extension, `import type` for types, no enums, namespaces or constructor parameter properties.
 - Linting is oxlint, formatting oxfmt (80 columns). There is no ESLint or Prettier. Unused names starting with `_` are allowed.
