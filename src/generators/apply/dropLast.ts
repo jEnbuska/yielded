@@ -13,6 +13,10 @@ export interface IYieldedDropLast<T, TFlow extends IYieldedFlow> {
    * **incrementally** to the next operation as new items arrive, ensuring
    * that the last `count` items are never yielded.
    *
+   * `count` is handled like the native `drop`'s: a fraction is truncated
+   * (`1.5` counts as `1`) and `Infinity` is allowed. `NaN` or a negative
+   * count throws a `RangeError` when `dropLast` is called, in every flow.
+   *
    * @example
    * ```ts
    * Yielded.from([1, 2, 3, 4, 5])

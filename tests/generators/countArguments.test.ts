@@ -10,37 +10,39 @@ type ICountMethod = "take" | "drop" | "takeLast" | "dropLast";
 
 const source = [1, 2, 3];
 
-const valid: Record<ICountMethod, Array<[count: number, expected: number[]]>> =
-  {
-    take: [
-      [0, []],
-      [1.5, [1]],
-      [-0.5, []],
-      [5, [1, 2, 3]],
-      [Infinity, [1, 2, 3]],
-    ],
-    drop: [
-      [0, [1, 2, 3]],
-      [1.5, [2, 3]],
-      [-0.5, [1, 2, 3]],
-      [5, []],
-      [Infinity, []],
-    ],
-    takeLast: [
-      [0, []],
-      [1.5, [3]],
-      [-0.5, []],
-      [5, [1, 2, 3]],
-      [Infinity, [1, 2, 3]],
-    ],
-    dropLast: [
-      [0, [1, 2, 3]],
-      [1.5, [1, 2]],
-      [-0.5, [1, 2, 3]],
-      [5, []],
-      [Infinity, []],
-    ],
-  };
+const valid: Record<
+  ICountMethod,
+  Array<[count: number, expected: number[]]>
+> = {
+  take: [
+    [0, []],
+    [1.5, [1]],
+    [-0.5, []],
+    [5, [1, 2, 3]],
+    [Infinity, [1, 2, 3]],
+  ],
+  drop: [
+    [0, [1, 2, 3]],
+    [1.5, [2, 3]],
+    [-0.5, [1, 2, 3]],
+    [5, []],
+    [Infinity, []],
+  ],
+  takeLast: [
+    [0, []],
+    [1.5, [3]],
+    [-0.5, []],
+    [5, [1, 2, 3]],
+    [Infinity, [1, 2, 3]],
+  ],
+  dropLast: [
+    [0, [1, 2, 3]],
+    [1.5, [1, 2]],
+    [-0.5, [1, 2, 3]],
+    [5, []],
+    [Infinity, []],
+  ],
+};
 
 const invalid: Array<[count: number, message: RegExp]> = [
   [NaN, /count must be a number, but got NaN/],
