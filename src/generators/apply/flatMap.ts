@@ -43,6 +43,12 @@ export interface IYieldedFlatMap<T, TFlow extends IYieldedFlow> {
    * iterable or async iterator, or a Promise of any of these, and the items'
    * Promises are awaited. The sync flow yields the items as they are.
    *
+   * In the parallel flow, the items of different inner iterables may
+   * interleave, even when they're all ready: it takes an item from each inner
+   * iterable in flight in turn, rather than yielding each one to its end
+   * before the next. `parallel(1)` keeps the order of the sync and async
+   * flows.
+   *
    * @example
    * ```ts
    * Yielded.from([1, 2, 3])
