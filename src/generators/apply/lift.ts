@@ -14,9 +14,12 @@ export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
    * and the returned sequence will continue to support chaining of other
    * `Yielded` operations.
    *
-   * Supports both synchronous and asynchronous generators. When `TAsync`
-   * is `true`, the middleware can yield Promises and the resulting generator
-   * will handle them correctly.
+   * In the sync flow the middleware gets and returns a sync generator, and in
+   * the async flow an async one, whose items it can await. The parallel flow
+   * has no `lift`.
+   *
+   * The middleware is called lazily, when the pipeline is first pulled, not
+   * when `lift` is called.
    *
    * @example
    * ```ts
@@ -57,13 +60,15 @@ export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   ): INextYielded<TOut, TFlow>;
 }
 
-export function liftSync<T, TOut>(
+export function* liftSync<T, TOut>(
   generator: IYieldedSyncGenerator<T>,
   middleware: (
     generator: IYieldedSyncGenerator<T>,
   ) => IYieldedSyncGenerator<TOut>,
 ): IYieldedSyncGenerator<TOut> {
-  return middleware(generator);
+  // A generator of its own, so the middleware is only called once the
+  // pipeline is pulled, and the result is never the generator it was given.
+  yield* middleware(generator);
 }
 
 export async function* liftAsync<T, TOut>(
