@@ -44,7 +44,7 @@ Before finishing a change, run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm
 
 ## Secrets
 
-The repository is public. No secret or token is ever committed, in any file, branch or commit, including tests, fixtures, examples and docs. npm publishing uses trusted publishing (OIDC) from the Release workflow, so there is no npm token anywhere. Write placeholders such as `<your-token>` in docs, never a realistic-looking value. CI's gitleaks scan and GitHub's secret scanning with push protection are the backstops. Sessions never ask for, read or handle a real token.
+The repository is public. No secret or token is ever committed, in any file, branch or commit, including tests, fixtures, examples and docs. npm publishing uses trusted publishing (OIDC) from the Release workflow, so there is no npm token anywhere. Write placeholders such as `<your-token>` in docs, never a realistic-looking value. GitHub's secret scanning with push protection is the backstop; there is no gitleaks scan. Sessions never ask for, read or handle a real token.
 
 ## Security vulnerabilities
 
