@@ -40,6 +40,7 @@ export class AsyncYieldedResolver<T>
         yield next;
       }
     } finally {
+      this.removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }
@@ -67,6 +68,7 @@ export class AsyncYieldedResolver<T>
     try {
       return await cb(this.generator, ...args);
     } finally {
+      this.removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }

@@ -52,8 +52,12 @@ export class ParallelYieldedResolver<T>
       this._parallel,
       this.signal,
     );
-    for await (const next of generator) {
-      yield next;
+    try {
+      for await (const next of generator) {
+        yield next;
+      }
+    } finally {
+      this.removeAbortListener();
     }
   }
 
@@ -73,6 +77,7 @@ export class ParallelYieldedResolver<T>
         ...cb(...args),
       });
     } finally {
+      this.removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }

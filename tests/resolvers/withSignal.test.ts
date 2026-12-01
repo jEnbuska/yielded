@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { describe, expect, test } from "vitest";
 import { createTestSets } from "../utils/createTestSets.ts";
 const createAbortedSet = () =>
@@ -38,6 +39,44 @@ describe("withSignal", () => {
       });
     });
   });
+  describe("removes its abort listeners once the resolver settles", () => {
+    const create = (mode: string) =>
+      createTestSets([1, 2, 3]).modes.find((set) => set.mode === mode)!.yielded;
+    const modes = createTestSets([1]).modes.map(({ mode }) => mode);
+
+    describe.each(modes)("%s", (mode) => {
+      test("toArray", async () => {
+        const controller = new AbortController();
+        await create(mode).withSignal(controller.signal).toArray();
+        expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      });
+
+      test("first", async () => {
+        const controller = new AbortController();
+        await create(mode).withSignal(controller.signal).first();
+        expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      });
+
+      // Breaking out of a parallel pipeline's loop doesn't stop its
+      // resolver yet (#175), so only the full iteration is tested there.
+      test.each(mode.includes("parallel") ? [false] : [false, true])(
+        "iterating, breaking out: %s",
+        async (breakOut) => {
+          const controller = new AbortController();
+          const resolver = create(mode).withSignal(
+            controller.signal,
+          ) as unknown as Iterable<number> | AsyncIterable<number>;
+          if (Symbol.asyncIterator in resolver) {
+            for await (const _ of resolver) if (breakOut) break;
+          } else {
+            for (const _ of resolver) if (breakOut) break;
+          }
+          expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+        },
+      );
+    });
+  });
+
   describe("abort before iteration", () => {
     describe("reduce", () => {
       describe("without initial value", () => {

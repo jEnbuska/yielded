@@ -32,6 +32,7 @@ export class YieldedResolver<T>
         yield next;
       }
     } finally {
+      this.removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }
@@ -60,6 +61,7 @@ export class YieldedResolver<T>
     try {
       return cb(this.generator, ...args);
     } finally {
+      this.removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }

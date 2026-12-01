@@ -9,6 +9,8 @@ export class ResolversDisposableParent<
 
   protected readonly signal?: AbortSignal;
 
+  #removeAbortListener = () => {};
+
   constructor(parent: IDisposableParent, generator: T, signal?: AbortSignal) {
     this.parent = parent;
     this.signal = signal;
@@ -20,11 +22,20 @@ export class ResolversDisposableParent<
     if (signal?.aborted) {
       void generator.return?.(undefined);
       void parent?.[Symbol.dispose]();
-    } else {
-      signal?.addEventListener("abort", () => {
+    } else if (signal) {
+      const onAbort = () => {
         void this.parent?.return?.(undefined);
         this.generator[Symbol.dispose]();
-      });
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.#removeAbortListener = () =>
+        signal.removeEventListener("abort", onAbort);
     }
+  }
+
+  /** Called once the resolver has settled, so the signal doesn't keep the
+   * pipeline reachable. */
+  protected removeAbortListener() {
+    this.#removeAbortListener();
   }
 }
