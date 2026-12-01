@@ -21,6 +21,10 @@ export interface IYieldedSorted<
    * as they arrive. **No items are yielded downstream until the upstream
    * generator is fully consumed**.
    *
+   * Without `compareFn`, items are compared as strings. As with
+   * `Array.prototype.toSorted`, `undefined` items always come last and are
+   * never passed to `compareFn`.
+   *
    * @example
    * ```ts
    * Yielded.from([3, 2, 1, 4, 5])
