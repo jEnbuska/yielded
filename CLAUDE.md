@@ -44,7 +44,7 @@ Before finishing a change, run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm
 
 ## Secrets
 
-The repository is public. No secret or token is ever committed, in any file, branch or commit, including tests, fixtures, examples and docs. npm publishing uses trusted publishing (OIDC) from the Release workflow, so there is no npm token anywhere. Write placeholders such as `<your-token>` in docs, never a realistic-looking value. GitHub's secret scanning with push protection is the backstop; there is no gitleaks scan. Sessions never ask for, read or handle a real token.
+The repository is public. No secret or token is ever committed, in any file, branch or commit, including tests, fixtures, examples and docs. There is no npm token anywhere: the Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) will publish with trusted publishing (OIDC), and until it's in place the user publishes by hand. Write placeholders such as `<your-token>` in docs, never a realistic-looking value. GitHub's secret scanning with push protection is the backstop; there is no gitleaks scan. Sessions never ask for, read or handle a real token.
 
 ## Security vulnerabilities
 
@@ -58,7 +58,7 @@ Vulnerabilities are reported privately, through the repository's "Report a vulne
 ## Tickets and sessions
 
 - Every change starts from a GitHub issue. Work found along the way that isn't the ticket's gets its own ticket, not a place in the current PR.
-- Every open issue has a status label: `todo` when it isn't started (add it when creating the issue) and `in progress` from the moment work starts. Swap them with `gh issue edit <N> --add-label "in progress" --remove-label todo`. `remove-status-labels.yml` removes both when an issue closes.
+- Every open issue has a status label: `todo` when it isn't started (add it when creating the issue) and `in progress` from the moment work starts. Swap them with `gh issue edit <N> --add-label "in progress" --remove-label todo`. `remove-status-labels.yml` removes both when an issue closes, and `label-issues-on-pr.yml` adds `PR Opened` to the issues a new PR into `dev` closes.
 - Bugs are labeled `bug`, and each has a minimal reproduction, the expected and the actual result. Its fix comes with a regression test that fails without it.
 - Split a ticket as CONTRIBUTING.md's "Opening a pull request" says: pieces that can't be built on their own become sub-issues (`gh issue create --parent <N>`), and work that can becomes a separate ticket.
 - The Planning session (the one that writes tickets) starts ticket sessions. A ticket session may start a session only for a sub-issue of its own ticket, in its own worktree on its own branch. For any other work it finds, it writes a ticket or tells the Planning session.
@@ -81,11 +81,11 @@ PRs go into `dev`, except the release PR from `dev` into `main`.
 - A session fixes a CI failure its PR caused. One in something the PR didn't touch, such as a flaky test or the CI setup, it reports first, in a PR comment and to the developer, and works on it only once they say so.
 - CI runs `pnpm audit --audit-level=high` only on the release PR into `main`, so a high or critical advisory blocks the release; between releases Dependabot alerts flag new advisories. A PR that adds a dependency with such an advisory updates it to the fixed version itself. Any other finding is fixed in its own PR into `dev`.
 - A new CodeQL alert on a PR is fixed in that PR. Dismiss an alert only with the user's OK, with the reason in the PR.
-- Keep PR branches up to date by rebasing onto `origin/dev` and pushing with `--force-with-lease`, never forcing a push that was rejected. PRs land with "Rebase and merge"; merge commits are refused.
+- Keep a PR's branch up to date with its base (`dev`, or the PR below it in a stack) without waiting to be asked. Before every force-push, `git fetch origin`, rebase onto `origin/<base>`, check that `git merge-base --is-ancestor origin/<base> HEAD` succeeds and that `git log origin/<base>..HEAD` shows only the PR's own commits, and run the checks from "Commands". Then push with `git push --force-with-lease`, never `--force`, and never force a push that was rejected. PRs land with "Rebase and merge"; merge commits are refused.
 - Run `gh pr ready` only when the ticket's definition of done is met and CI passes. Work a PR leaves undone moves to a sub-issue or a separate ticket before it merges.
 - After the user merges a PR, the session that made it runs the `rebase-prs` skill and checks that the ticket closed (`gh issue close` if not).
 
 ## Merging and releasing
 
 - Only the user merges. A session never merges a PR or turns on auto-merge unless the user tells it to for that specific PR, and approval for one PR doesn't carry over to another. Sessions use the user's GitHub login, so GitHub can't enforce this for them.
-- Only the user releases and publishes to npm, from Actions → Release. Sessions never run the Release workflow, never run `npm publish` or `pnpm publish`, and never push to `main` or create tags. The one exception is a `dry_run` run of the Release workflow, only when the user asks for one.
+- Only the user releases and publishes to npm: from Actions → Release once the Release workflow (#34) is in place, and by hand until then (CONTRIBUTING.md's "Releases"). Sessions never run the Release workflow, never run `npm publish`, `pnpm publish` or `pnpm publish:beta`, and never push to `main` or create tags. The one exception is a `dry_run` run of the Release workflow, only when the user asks for one.
