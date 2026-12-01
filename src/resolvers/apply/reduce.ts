@@ -75,9 +75,10 @@ export async function reduceAsync(
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): Promise<unknown> {
-  let acc: Promise<unknown>;
+  let acc: unknown;
+  let index = 0;
   if (rest.length) {
-    acc = Promise.resolve(rest[0]);
+    acc = await rest[0];
   } else {
     const first = await generator.next();
     if (first.done) {
@@ -85,11 +86,11 @@ export async function reduceAsync(
         `AsyncYielded.reduce requires an initial value or an iterator that is not done.`,
       );
     }
-    acc = Promise.resolve(first.value);
+    acc = first.value;
+    index = 1;
   }
-  let index = 0;
   for await (const next of generator) {
-    acc = acc.then((previous) => reducer(previous, next, index++));
+    acc = await reducer(acc, next, index++);
   }
   return acc;
 }
@@ -112,6 +113,7 @@ export function reduceParallel(
     onNext: throttle(1, async function onNext(value) {
       if (isEmptySlot(acc)) {
         acc = value;
+        index++;
         return;
       }
       acc = await reducer(await acc, value, index++);

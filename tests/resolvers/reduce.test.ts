@@ -1,9 +1,113 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { IYieldedFlow } from "../../src/general/types.ts";
 import { Yielded } from "../../src/index.ts";
 import type { IYieldedReduce } from "../../src/resolvers/apply/reduce.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
+
+function createTrackedSource(count: number, failAtEnd = false) {
+  const state = { pulled: [] as number[], closed: false };
+  function* source() {
+    try {
+      for (let i = 1; i <= count; i++) {
+        state.pulled.push(i);
+        yield i;
+      }
+      if (failAtEnd) throw new Error("source boom");
+    } finally {
+      state.closed = true;
+    }
+  }
+  return { state, source };
+}
+
+const trackedFlows = [
+  { mode: "sync", create: (it: Iterable<number>) => Yielded.from(it) },
+  {
+    mode: "async",
+    create: (it: Iterable<number>) => Yielded.from(it).awaited(),
+  },
+  {
+    mode: "parallel(1)",
+    create: (it: Iterable<number>) => Yielded.from(it).parallel(1),
+  },
+] as const;
+
 describe("reduce", () => {
+  describe("passes the index of the item, starting at 1 without an initial value", () => {
+    createTestSets([10, 20, 30]).modes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const indexes: number[] = [];
+        await (yielded as IYieldedReduce<number, IYieldedFlow>).reduce(
+          (acc, next, index) => {
+            indexes.push(index);
+            return acc + next;
+          },
+        );
+        expect(indexes.toSorted()).toStrictEqual([1, 2]);
+      });
+    });
+  });
+
+  describe("passes the index of the item, starting at 0 with an initial value", () => {
+    createTestSets([10, 20, 30]).modes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const indexes: number[] = [];
+        await (yielded as IYieldedReduce<number, IYieldedFlow>).reduce(
+          (acc, next, index) => {
+            indexes.push(index);
+            return acc + next;
+          },
+          0,
+        );
+        expect(indexes.toSorted()).toStrictEqual([0, 1, 2]);
+      });
+    });
+  });
+
+  describe("stops reading and closes the source when the reducer throws", () => {
+    trackedFlows.forEach(({ mode, create }) => {
+      test(mode, async () => {
+        const { state, source } = createTrackedSource(10);
+        const call = async () =>
+          (create(source()) as IYieldedReduce<number, IYieldedFlow>).reduce(
+            (acc, n) => {
+              if (n === 2) throw new Error("boom");
+              return acc + n;
+            },
+            0,
+          );
+        await expect(call()).rejects.toThrowError("boom");
+        expect(state.pulled).toStrictEqual([1, 2]);
+        expect(state.closed).toBe(true);
+      });
+    });
+  });
+
+  describe("rejects with the reducer's error, with no unhandled rejection, when the source fails later", () => {
+    trackedFlows
+      .filter(({ mode }) => mode !== "sync")
+      .forEach(({ mode, create }) => {
+        test(mode, async () => {
+          const unhandled = vi.fn<(reason: unknown) => void>();
+          process.on("unhandledRejection", unhandled);
+          try {
+            const { source } = createTrackedSource(3, true);
+            const result = (
+              create(source()) as IYieldedReduce<number, "async">
+            ).reduce(async (acc, n) => {
+              if (n === 1) throw new Error("reducer boom");
+              return acc + n;
+            }, 0);
+            await expect(result).rejects.toThrowError("reducer boom");
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            expect(unhandled).not.toHaveBeenCalled();
+          } finally {
+            process.off("unhandledRejection", unhandled);
+          }
+        });
+      });
+  });
+
   describe("sum chainable", () => {
     createTestSets([1, 2, 3]).modes.forEach(({ yielded, mode }) => {
       test(mode, async () => {
