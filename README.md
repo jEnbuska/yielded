@@ -192,7 +192,7 @@ await Yielded.from([1, 2])
 // => [1, 2, 2, 4], in order of completion
 ```
 
-In the parallel flow, the items of different inner iterables may interleave, as above: it takes an item from each inner iterable in flight in turn, rather than yielding each one to its end. `parallel(1)` keeps the order of the sync and async flows.
+In the parallel flow, the items of different inner iterables may interleave, as above, instead of coming one inner iterable after the other. `parallel(1)` keeps the order of the sync and async flows.
 
 #### [`flat(depth?)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flat)
 
