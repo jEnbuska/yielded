@@ -9,7 +9,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
 ## 1. Start
 
-1. Rename the session so its title starts with the ticket number, for example `#38 Sync reduce returns a Promise`.
+1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is.
 2. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
 3. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. If there's nothing to commit yet, start with an empty commit:
 
@@ -21,6 +21,8 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
    - The title is the branch name, with a colon and a few words when the branch name doesn't explain the PR.
    - The body links the ticket with `Closes #N` from the start, and says what's planned and what's done so far.
+
+4. Rename the session to the root's title pattern, with the PR's number: `#38 (PR #41) Sync reduce returns a Promise`. In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
 
 ## 2. Turn on PR monitoring
 

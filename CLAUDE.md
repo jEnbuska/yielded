@@ -11,6 +11,8 @@ This file holds the rules that apply whatever the task. Each area's own rules ar
 
 Before opening, updating, rebasing or marking ready a PR, or answering its comments or CI failures, use the `pull-requests` skill (`.claude/skills/pull-requests`). It has the steps and commands; the rules it follows are all in this file.
 
+Before writing, splitting or handing out a ticket, or starting a session for one, use the `tickets` skill (`.claude/skills/tickets`). The Planning session is the one that needs it.
+
 ## Installing dependencies
 
 - The package manager is pnpm (version pinned in `packageManager` in `package.json`). Never use npm or yarn, and don't create `package-lock.json` or `yarn.lock`.
@@ -62,8 +64,9 @@ Vulnerabilities are reported privately, through the repository's [Report a vulne
 - Every open issue has a status label: `todo` when it isn't started (add it when creating the issue) and `in progress` from the moment work starts. Swap them with `gh issue edit <N> --add-label "in progress" --remove-label todo`. `remove-status-labels.yml` removes both when an issue closes, and `label-issues-on-pr.yml` adds `PR Opened` to the issues a new PR into `dev` closes.
 - Bugs are labeled `bug`, and each has a minimal reproduction, the expected and the actual result. Its fix comes with a regression test that fails without it.
 - Split a ticket as CONTRIBUTING.md's "Opening a pull request" says: pieces that can't be built on their own become sub-issues (`gh issue create --parent <N>`), and work that can becomes a separate ticket.
-- The Planning session (the one that writes tickets) starts ticket sessions. A ticket session may start a session only for a sub-issue of its own ticket, in its own worktree on its own branch. For any other work it finds, it writes a ticket or tells the Planning session.
-- Session titles start with the ticket number, for example `#38 Sync reduce returns a Promise`.
+- One session handles one ticket. Never give a session a group of tickets; the one exception is two tickets so tightly coupled that one PR closes both, which stay with that PR's session.
+- The Planning session (the one that writes tickets) starts ticket sessions. A ticket session may start a session only for a sub-issue of its own ticket, in its own worktree on its own branch. For any other work it finds, it writes a ticket or tells the Planning session, which starts a session for it.
+- Session titles are `#<TICKET_NUMBER> (PR #<PR_NUMBER>) <description>`, for example `#40 (PR #139) One count rule for every flow`. Until the PR exists the title is `#<TICKET_NUMBER> <description>`, and the session renames itself as soon as its PR is open.
 
 ## Branches, commits and PRs
 
