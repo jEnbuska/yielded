@@ -251,7 +251,7 @@ Yielded.from([2, 4, 6, 7, 8])
 
 #### `sorted(comparator?)`
 
-Sort all values using an optional comparator function. As with `toSorted`, `undefined` values come last.
+Sort all values using an optional comparator function. It buffers the whole source, then sorts once, like `Array.prototype.toSorted`: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow.
 
 ```typescript
 Yielded.from([3, 1, 4, 1, 5]).sorted().toArray();
@@ -417,7 +417,7 @@ Yielded.from([1, 2, 2, 3]).toSet();
 
 #### [`toSorted(comparator?)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted)
 
-Return a sorted array without modifying the original. Like `Array.prototype.toSorted`, it compares values as strings when no comparator is given, and puts `undefined` values last without passing them to the comparator.
+Return a sorted array without modifying the original. Like `Array.prototype.toSorted`, it sorts once the whole source has been read: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow.
 
 ```typescript
 Yielded.from([3, 1, 2]).toSorted();

@@ -337,6 +337,50 @@ describe("Stress Tests - Large Datasets", () => {
       });
     });
 
+    describe("sorts in O(n log n)", () => {
+      // The quadratic versions took 5 to 60 seconds here, the current ones
+      // well under a second
+      const limit = 2500;
+      const compare = (a: number, b: number) => a - b;
+      const random = Array.from({ length: 300_000 }, () => Math.random());
+      const sortedRandom = random.toSorted(compare);
+      const cases = [
+        [
+          "sync sorted, 300k items",
+          () => Yielded.from(random).sorted(compare).toArray(),
+          sortedRandom,
+        ],
+        [
+          "sync toSorted, 300k items",
+          () => Yielded.from(random).toSorted(compare),
+          sortedRandom,
+        ],
+        [
+          "async sorted, 300k items",
+          () => Yielded.from(random).awaited().sorted(compare).toArray(),
+          sortedRandom,
+        ],
+        [
+          "async toSorted, 300k items",
+          () => Yielded.from(random).awaited().toSorted(compare),
+          sortedRandom,
+        ],
+        [
+          "parallel toSorted, 300k items",
+          () => Yielded.from(random).parallel(1).toSorted(compare),
+          sortedRandom,
+        ],
+      ] as const;
+      cases.forEach(([name, run, expected]) => {
+        test(name, async () => {
+          const start = Date.now();
+          const result = await run();
+          expect(Date.now() - start).toBeLessThan(limit);
+          expect(result).toStrictEqual(expected);
+        });
+      });
+    });
+
     test("should complete 100k element pipeline in reasonable time", () => {
       const start = Date.now();
       const size = 100_000;
