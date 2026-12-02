@@ -305,6 +305,38 @@ describe("Stress Tests - Large Datasets", () => {
   });
 
   describe("Performance benchmarks", () => {
+    describe("reverses 300k items in O(n)", () => {
+      const size = 300_000;
+      // The quadratic versions took 5 to 8 seconds here, the current ones
+      // well under a second
+      const limit = 2500;
+      const ascending = Array.from({ length: size }, (_, i) => i);
+      const cases = [
+        ["sync reversed", () => Yielded.from(ascending).reversed().toArray()],
+        ["sync toReversed", () => Yielded.from(ascending).toReversed()],
+        [
+          "async reversed",
+          () => Yielded.from(ascending).awaited().reversed().toArray(),
+        ],
+        [
+          "async toReversed",
+          () => Yielded.from(ascending).awaited().toReversed(),
+        ],
+        [
+          "parallel toReversed",
+          () => Yielded.from(ascending).parallel(1).toReversed(),
+        ],
+      ] as const;
+      cases.forEach(([name, run]) => {
+        test(name, async () => {
+          const start = Date.now();
+          const result = await run();
+          expect(Date.now() - start).toBeLessThan(limit);
+          expect(result).toStrictEqual(ascending.toReversed());
+        });
+      });
+    });
+
     test("should complete 100k element pipeline in reasonable time", () => {
       const start = Date.now();
       const size = 100_000;
