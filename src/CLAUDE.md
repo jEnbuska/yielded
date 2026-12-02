@@ -5,7 +5,7 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 ## Public API
 
 - The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` class and the `IYielded`, `IAsyncYielded` and `IParallelYielded` types, with every method they declare. Anything else in `src/` is internal and may change freely.
-- A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK and a `### Changed` (or `### Removed`) entry under `## [Unreleased]` in `CHANGELOG.md` that says how to migrate. The version number is the user's, in the release PR.
+- A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK and a `**BREAKING: ` entry under `### Changed` (or `### Removed`) in the ticket's `changes/<ticket>.md` that says how to migrate. The version number is the user's, in the release PR.
 
 ## The three flows
 

@@ -33,6 +33,7 @@ Right after opening the PR, turn on PR monitoring if the environment has it. Onl
 ## 3. While working
 
 - Push often and keep the PR body current, as the root says.
+- If users can notice the change, write its entry to `changes/<ticket>.md` (the ticket's number, not the PR's), in the format in `changes/README.md`, and run `pnpm changelog check`. Never edit `CHANGELOG.md`. A ticket split over several PRs keeps one file, which each PR updates.
 - Commit subjects follow the root's commit format. If git opens a `#N` message in the editor, for example when a rebase stops on a conflict, restore its subject before saving, because git drops lines that start with `#`.
 
 ## 4. Answering comments
@@ -75,6 +76,8 @@ git push --force-with-lease
 ```
 
 With no local commits that aren't pushed, `git reset --hard origin/<branch>` replaces the rebase.
+
+If the PR still adds a line under `## [Unreleased]` in `CHANGELOG.md` from before the ticket files (#217), the rebase conflicts there: move the line to `changes/<ticket>.md` and leave `CHANGELOG.md` as it is on the base.
 
 When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and the PR's own session rebases it.
 

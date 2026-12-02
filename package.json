@@ -51,7 +51,8 @@
     "build": "tsdown",
     "test:examples": "pnpm build && pnpm --filter \"./examples/*\" test",
     "publish:beta": "pnpm publish --tag beta --access public",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "pnpm build",
+    "changelog": "node scripts/changelog.mts"
   },
   "devDependencies": {
     "@arethetypeswrong/core": "^0.18.5",

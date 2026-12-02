@@ -27,6 +27,7 @@ Always run pnpm from the repository root. The root package is the library, and [
 | `pnpm format`        | Formats everything with [oxfmt](https://oxc.rs/docs/guide/usage/formatter); `format:check` checks  |
 | `pnpm test`          | Vitest                                                                                             |
 | `pnpm test:coverage` | Tests with a coverage report in `coverage/`                                                        |
+| `pnpm changelog`     | `check` checks the files in `changes/`; `release <version>` adds them to `CHANGELOG.md`            |
 | `pnpm build`         | Builds `dist/` with tsdown and checks the package with publint and Are The Types Wrong             |
 | `pnpm test:examples` | Builds the library and runs both examples                                                          |
 
@@ -58,7 +59,7 @@ Every CI job runs on every PR, whatever it changes, so a required check never wa
 
 1. Find or open an issue, and start your branch from `dev`. Name it `<TICKET_NUMBER>-<name>`, for example `38-sync-reduce`.
 2. Start each commit message with the ticket number and a space, without `#`: `38 Return the value from sync reduce`. Git deletes lines that start with `#` as comments whenever it opens a message in your editor, such as when a rebase stops on a conflict, so a `#N` subject would be lost. Commits on a `hotfix/*` branch have no ticket number.
-3. If users can notice the change (a fix, a feature, a changed behaviour or type), add a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md). A breaking change says how to migrate.
+3. If users can notice the change (a fix, a feature, a changed behaviour or type), write its changelog entry to `changes/<ticket>.md`, named after the issue, not the PR, as [`changes/README.md`](changes/README.md) describes. Don't edit [`CHANGELOG.md`](CHANGELOG.md): each ticket having a file of its own keeps PRs from conflicting on it, and the release adds the files to it. A breaking change starts with `**BREAKING: ` and says how to migrate. CI's `pnpm changelog check` fails on a file not named after an existing issue or with an unknown section.
 4. Open the PR against `dev`, with `Closes #N`, `Fixes #N` or `Resolves #N` in its description. The issue has to be open; it closes when the PR merges. Title the PR with its branch name, and add a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`.
 5. Keep the branch up to date by rebasing (see [When a PR can merge](#when-a-pr-can-merge)).
 
@@ -110,7 +111,7 @@ Dependabot keeps the GitHub Actions in the workflows up to date and does nothing
 
 Only the maintainer releases. A release publishes `dev`'s current commit to npm as the version in `package.json`.
 
-1. In a PR into `dev`, set the new version in `package.json` and move the `## [Unreleased]` entries in `CHANGELOG.md` under a heading for it, following [Semantic Versioning](https://semver.org/).
+1. In a PR into `dev`, set the new version in `package.json`, following [Semantic Versioning](https://semver.org/), and run `pnpm changelog release <version>`. It adds the entries of every file in `changes/` to `CHANGELOG.md` under `## [<version>] - <today>`, grouped by section with BREAKING entries first, and deletes the files. It changes nothing if a file is invalid, there are none, or the version is already in `CHANGELOG.md`.
 2. Open the release PR from `dev` into `main`, titled `Release <version>`:
 
    ```bash
