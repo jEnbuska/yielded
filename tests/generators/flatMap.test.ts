@@ -195,6 +195,34 @@ describe("flatMap", () => {
     });
   });
 
+  // Like the native flatMap, stopping early calls return() on an open inner
+  // iterator that isn't iterable (#183).
+  describe("stopping early closes a plain inner iterator", () => {
+    const createInner =
+      (log: string[]) =>
+      (x: number): Iterator<number> => {
+        let i = 0;
+        return {
+          next: () => ({ value: x, done: i++ > 3 }),
+          return: () => {
+            log.push(`inner return ${x}`);
+            return { done: true, value: undefined };
+          },
+        };
+      };
+    createTestSets([1, 2]).orderedModes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        const log: string[] = [];
+        const result = await yielded
+          .flatMap(createInner(log))
+          .take(1)
+          .toArray();
+        expect(result).toStrictEqual([1]);
+        expect(log).toStrictEqual(["inner return 1"]);
+      });
+    });
+  });
+
   describe("generators", () => {
     const expected = [1, 10, 2, 3, 4, 5, 3, 30];
     describe("from generator", () => {
