@@ -18,11 +18,6 @@ export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
    * By default, `depth` is `1`, meaning only the first level of nested arrays
    * will be flattened. Supports deeper levels by specifying a `depth`.
    *
-   * `depth` is coerced like `Array.prototype.flat` does it: `undefined` means
-   * `1`, and any other value is truncated to an integer, so `NaN`, `null` and
-   * a fraction below `1` mean `0` (nothing is flattened), and a negative depth
-   * flattens nothing either.
-   *
    * @example
    * ```ts
    * Yielded.from([[1], [2], [3]])
