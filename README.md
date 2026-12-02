@@ -503,19 +503,19 @@ Yielded.from<number>([]).first();
 
 #### `last(defaultValue?)`
 
-Get the last value.
+Get the last value, like `Array.prototype.at(-1)`.
 
-**Note:** Without `defaultValue`, throws a `TypeError` if the iterator is empty.
+On an empty iterator it returns `defaultValue`, or `undefined` without one; it doesn't throw. The type is `T | undefined`, or `T | TDefault` with a default. In the parallel flow it's the last item to finish.
 
 ```typescript
 Yielded.from([1, 2, 3]).last();
 // => 3
 
-Yielded.from([]).last(0);
-// => 0
+Yielded.from<number>([]).last(0);
+// => 0 (typed number)
 
-Yielded.from([]).last();
-// Throws TypeError
+Yielded.from<number>([]).last();
+// => undefined (typed number | undefined)
 ```
 
 #### `count()`

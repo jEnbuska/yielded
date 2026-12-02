@@ -112,15 +112,10 @@ describe("withSignal", () => {
     });
 
     const firstAndLast = ["first", "last"] as const;
-    (["last"] as const).forEach((method) => {
-      createAbortedSet().forEach(({ yielded, mode, getTapped }) => {
-        test(`${method} ${mode} should throw without default`, async () => {
-          async function apply() {
-            return (yielded[method] as any)();
-          }
-          expect(getTapped()).toBe(0);
-          await expect(apply()).rejects.toThrowError(TypeError);
-        });
+    createAbortedSet().forEach(({ yielded, mode, getTapped }) => {
+      test(`last ${mode} returns undefined without default`, async () => {
+        expect(await yielded.last()).toBeUndefined();
+        expect(getTapped()).toBe(0);
       });
     });
 
