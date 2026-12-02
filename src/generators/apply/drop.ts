@@ -13,9 +13,6 @@ export interface IYieldedDrop<T, TFlow extends IYieldedFlow> {
    * has been dropped. If `count` is greater than the number of items
    * produced, no items will be yielded.
    *
-   * Supports both synchronous and asynchronous generators. When `TAsync`
-   * is `true`, items will be yielded asynchronously.
-   *d
    * @example
    * ```ts
    * Yielded.from([1, 2, 3, 4, 5])
