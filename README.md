@@ -301,7 +301,7 @@ Yielded.from([
 
 Process async operations with limited concurrency. Returns a `ParallelYielded` instance.
 
-**Note:** `concurrency` must be from 1 to 50 (inclusive). A fraction is truncated, and anything else throws a `RangeError`.
+**Note:** `concurrency` must be an integer between 1 and 50 (inclusive).
 
 ```typescript
 await Yielded.from([1, 2, 3, 4, 5])
