@@ -17,7 +17,7 @@ A ticket has:
 
 - **A title** that says what changes, in a few words: `Sync reduce returns a Promise`, not `reduce bug`.
 - **Why**: a short paragraph on the problem or the goal, enough for a session that knows nothing else.
-- **A bug's reproduction**: a minimal snippet, the expected result and the actual one. Its fix needs a regression test that fails without it, so the snippet should be close to that test.
+- **A bug's reproduction**: a minimal snippet, the expected result and the actual one. The snippet becomes the failing test of the bug's reproduction PR, so keep it close to a test.
 - **Decided by the maintainer**, when the maintainer has settled a question: their words, quoted, with the date. A session follows these as they're written, and doesn't reopen them.
 - **Scope**: what to change, file by file or area by area, and what's out of scope.
 - **Done when**: what has to be true for the PR to be marked ready, checkable by the session itself. For a change users can notice, include its `changes/<ticket>.md` entry; for docs only, say no `changes/` file is needed.
@@ -60,7 +60,8 @@ The brief is the only context the session has. Point to the rules rather than re
 
 - **The ticket**: its number and repository, and `gh issue view <N>` to read it. Say that the session handles only this ticket.
 - **The maintainer's decisions** that matter for it, in their words, if the ticket doesn't already quote them.
-- **The branch**: `<N>-<name>`, from `origin/dev`.
+- **The branch**: `<N>-<name>`, from `origin/dev`, or for a bug on top of `<N>-repro`.
+- **For a bug, the reproduction PR first**: a draft from `<N>-repro` with only the failing tests and `Reproduces #N`, then the fix PR on `<N>-<name>` on top of it, as the root's "Branches, commits and PRs" and the `pull-requests` skill's section 9 say. The session owns both, and closes the reproduction PR after the fix merges.
 - **The rules to follow**: the root `CLAUDE.md`, and the `pull-requests` skill for the PR. Name an area's `CLAUDE.md` if the ticket is in it. Say whether a `changes/<ticket>.md` entry is needed.
 - **Done when**: the ticket's own, plus the PR's: the checks from the root's "Commands" pass, the PR is marked ready once CI is green, its comments are answered, and after the merge the ticket is closed.
 - **Where to leave notes**, if the sessions share a notes folder.
@@ -72,8 +73,9 @@ Work ticket #38 in jEnbuska/yielded (`gh issue view 38`). This session handles o
 
 The maintainer decided: "<their words>".
 
-- Branch `38-sync-reduce` from `origin/dev`. Follow the root CLAUDE.md and src/CLAUDE.md, and the `pull-requests` skill for the PR. Users notice this change, so add `changes/38.md`.
-- Done when: the ticket's "Done when" holds, the checks from CLAUDE.md's "Commands" pass, CI is green and the PR is marked ready, every review comment is answered, and #38 is closed after the merge.
+- Follow the root CLAUDE.md and src/CLAUDE.md, and the `pull-requests` skill for the PR. Users notice this change, so add `changes/38.md`.
+- It's a bug: first the draft reproduction PR from `38-repro`, cut from `origin/dev`, with only the failing test and `Reproduces #38`; then the fix PR from `38-sync-reduce`, built on top of it.
+- Done when: the ticket's "Done when" holds, the checks from CLAUDE.md's "Commands" pass, CI is green and the PR is marked ready, every review comment is answered, and after the merge #38 is closed and the reproduction PR closed with its branch deleted.
 ```
 
 ## 4. Handing a PR over
@@ -83,11 +85,11 @@ When the session that made a PR can't carry on with it (it was archived, or its 
 1. Stop or archive the old session first, if it's still running.
 2. Start the new session in a worktree of the PR's branch, not a new branch from `dev`, so it pushes to the same PR. Bring the local branch up to the pushed one first (`git fetch origin <branch>:<branch>`), If the branch is behind `dev`, the new session rebases it, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
 3. Title it with the PR from the start: `#<N> (PR #<PR>) <description>`.
-4. The brief has what section 3 lists, plus the PR's number and branch, what's done and what's left (the PR body should say), and any review comments still unanswered. The new session reads the PR body and comments first (`gh pr view <PR> --comments`).
+4. The brief has what section 3 lists, plus the PR's number and branch (for a bug, both PRs and both branches), what's done and what's left (the PR body should say), and any review comments still unanswered. The new session reads the PR body and comments first (`gh pr view <PR> --comments`).
 
 ## 5. After the user merges a PR
 
-1. Check that the ticket closed: `gh issue view <N> --json state`, and `gh issue close <N>` if not. The PR's session does this too; whoever gets there first does it.
+1. Check that the ticket closed: `gh issue view <N> --json state`, and `gh issue close <N>` if not. For a bug, check that its reproduction PR is closed too. The PR's session does both; whoever gets there first does it.
 2. Close a parent issue once its last sub-issue is closed and nothing in its own scope is left.
 3. Update the tickets the merge changed: one whose scope the PR covered in part, one that now needs a different approach, or one that waited for this PR ("Needs #N merged first"). Edit their bodies, as section 1 says.
 4. Start sessions for the follow-ups: the sub-issues and tickets the PR moved its undone work to, and the tickets that were waiting for it (section 3).

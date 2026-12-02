@@ -43,15 +43,15 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm test`
 
 ## The rules
 
-|                                | Into `dev`                                                                                                                       | Into `main`                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Allowed source                 | A PR that links an open issue, a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update                     | `dev` of this repository                                             |
-| Direct pushes                  | Refused, for everyone                                                                                                            | Refused, for everyone                                                |
-| Force-pushes and deletion      | Refused, for everyone                                                                                                            | Refused, for everyone                                                |
-| Must be up to date with target | Yes                                                                                                                              | Yes                                                                  |
-| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning | The same; on these PRs the checks job also runs the dependency audit |
-| How it lands                   | Rebase and merge                                                                                                                 | Fast-forward, by the Release workflow                                |
-| Who merges                     | The maintainer                                                                                                                   | The maintainer                                                       |
+|                                | Into `dev`                                                                                                                                                   | Into `main`                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Allowed source                 | A PR that links an open issue, a bug's draft [reproduction PR](#fixing-a-bug), a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update | `dev` of this repository                                             |
+| Direct pushes                  | Refused, for everyone                                                                                                                                        | Refused, for everyone                                                |
+| Force-pushes and deletion      | Refused, for everyone                                                                                                                                        | Refused, for everyone                                                |
+| Must be up to date with target | Yes                                                                                                                                                          | Yes                                                                  |
+| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning                             | The same; on these PRs the checks job also runs the dependency audit |
+| How it lands                   | Rebase and merge                                                                                                                                             | Fast-forward, by the Release workflow                                |
+| Who merges                     | The maintainer                                                                                                                                               | The maintainer                                                       |
 
 Every CI job runs on every PR, whatever it changes, so a required check never waits for a job that was skipped. The jobs are in [`ci.yml`](.github/workflows/ci.yml).
 
@@ -63,9 +63,18 @@ Every CI job runs on every PR, whatever it changes, so a required check never wa
 4. Open the PR against `dev`, with `Closes #N`, `Fixes #N` or `Resolves #N` in its description. The issue has to be open; it closes when the PR merges. Title the PR with its branch name, and add a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`.
 5. Keep the branch up to date by rebasing (see [When a PR can merge](#when-a-pr-can-merge)).
 
-A bug fix comes with a test that fails without it. A new operator or resolver works in all three flows, is tested in each, and has JSDoc with an example whose shown output is the real output.
+A bug fix comes with a test that fails without it, shown failing first in a reproduction PR (see [Fixing a bug](#fixing-a-bug)). A new operator or resolver works in all three flows, is tested in each, and has JSDoc with an example whose shown output is the real output.
 
 When an issue is too big for one PR, split it. Pieces that can't be built on their own become [sub-issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-sub-issues) of the original issue (`gh issue create --parent <N>`). Work that can be built on its own becomes a separate issue. The same goes for whatever a PR leaves undone: move it to a sub-issue or a separate issue before the PR merges.
+
+### Fixing a bug
+
+A bug fix comes in two PRs into `dev`, so the bug is proven by red CI before it's fixed:
+
+1. **The reproduction PR**: a draft from a `<N>-repro` branch started from `dev`, titled `<N>-repro: failing test for <bug>`. It adds only the new failing tests, and its description says `Reproduces #N` instead of `Closes #N`, so it can't close the issue. Its test jobs are red, and that's the proof. It needs no `changes/` file, stays a draft and is never merged: `PR rules` passes it only while it's a draft whose `Reproduces #N` names an open issue labeled `bug`.
+2. **The fix PR**: a `<N>-<name>` branch started on top of `<N>-repro`, with the fix, its `changes/<ticket>.md` entry, `Closes #N` and a link to the reproduction PR. Its CI is green.
+
+A new or changed test for the bug goes on `<N>-repro` first, and the fix branch is rebased onto it; only a test that can't exist without the fix, such as one for new API, goes straight into the fix PR. After the fix PR merges, close the reproduction PR and delete its branch. Bug PRs opened before this flow ([#227](https://github.com/jEnbuska/yielded/issues/227)) keep going as they are.
 
 ## When a PR can merge
 
@@ -89,7 +98,7 @@ Each merge leaves every other open PR behind. Whoever opened a PR, or the Claude
 
 The maintainer reviews PRs on GitHub. Answer every comment on your PR on GitHub, in that comment's thread, so the PR records what was asked and what came of it. Reviews and plain PR comments have no threads, so answer them with a PR comment that quotes them. When the answer is about code, link the commit or a permalink to the line, not a branch, which moves.
 
-Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR: it answers that PR's comments, keeps that PR's branch up to date with its base, and force-pushes only that branch, never another PR's. The committed [`.claude/settings.json`](.claude/settings.json) lets a session run a plain `git push --force-with-lease` without asking, and its hook, [`scripts/guard-force-push.mts`](scripts/guard-force-push.mts), denies any force-push other than that one, of the session's own PR branch once it's rebased onto its base. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
+Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR, or a bug's two PRs: it answers their comments, keeps their branches up to date with their base, and force-pushes only those branches, never another PR's. The committed [`.claude/settings.json`](.claude/settings.json) lets a session run a plain `git push --force-with-lease` without asking, and its hook, [`scripts/guard-force-push.mts`](scripts/guard-force-push.mts), denies any force-push other than that one, of the session's own PR branch once it's rebased onto its base. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Reporting a security vulnerability
 
