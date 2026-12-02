@@ -6,6 +6,7 @@ import type {
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
+import { toFlatDepth } from "./utils/flat.ts";
 
 export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
   /**
@@ -42,14 +43,6 @@ export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
   flat<Depth extends number = 1>(
     depth?: Depth,
   ): INextYielded<IMaybeAwaited<FlatArray<T[], Depth>, TFlow>, TFlow>;
-}
-
-// Array.prototype.flat's coercion of depth: undefined is 1, anything else
-// goes through ToIntegerOrInfinity (NaN is 0, fractions are truncated).
-function toFlatDepth<const Depth extends number>(depth?: Depth): Depth {
-  if (depth === undefined) return 1 as Depth;
-  const number = +depth;
-  return (Number.isNaN(number) ? 0 : Math.trunc(number)) as Depth;
 }
 
 function nextToFlat<T, const Depth extends number = 1>(
