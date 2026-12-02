@@ -81,6 +81,43 @@ describe("first", () => {
     });
   });
 
+  // #143: stopping after the first item must close the source (call its
+  // `return()`, so its `finally` runs), like `find`, `some` and `take` do.
+  describe("closes the source after the first item", () => {
+    const flows = [
+      {
+        mode: "sync",
+        first: (source: Iterable<number>) => Yielded.from(source).first(),
+      },
+      {
+        mode: "async",
+        first: (source: Iterable<number>) =>
+          Yielded.from(source).awaited().first(),
+      },
+      {
+        mode: "parallel",
+        first: (source: Iterable<number>) =>
+          Yielded.from(source).parallel(1).first(),
+      },
+    ] as const;
+    flows.forEach(({ mode, first }) => {
+      test(mode, async () => {
+        let closed = false;
+        function* source() {
+          try {
+            yield 1;
+            yield 2;
+            yield 3;
+          } finally {
+            closed = true;
+          }
+        }
+        expect(await first(source())).toBe(1);
+        expect(closed, "the source's finally block ran").toBe(true);
+      });
+    });
+  });
+
   test("parallel returns the first item to finish", async () => {
     const first = await Yielded.from([30, 10, 20])
       .parallel(3)
