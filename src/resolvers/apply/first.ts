@@ -43,7 +43,10 @@ export function firstSync<T, TDefault = undefined>(
   defaultValue?: TDefault,
 ): T | TDefault | undefined {
   const next = generator.next();
-  return next.done ? defaultValue : next.value;
+  if (next.done) return defaultValue;
+  // Stopping after one item: close the source, like the native helpers do.
+  generator.return?.();
+  return next.value;
 }
 
 export async function firstAsync<T, TDefault = undefined>(
@@ -51,7 +54,10 @@ export async function firstAsync<T, TDefault = undefined>(
   defaultValue?: TDefault,
 ): Promise<T | TDefault | undefined> {
   const next = await generator.next();
-  return next.done ? defaultValue : next.value;
+  if (next.done) return defaultValue;
+  // Stopping after one item: close the source, like the native helpers do.
+  await generator.return?.();
+  return next.value;
 }
 
 export function firstParallel<T, TDefault = undefined>(
