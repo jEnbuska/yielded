@@ -21,6 +21,10 @@ jobs:
     name: Lint, format, typecheck & build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The changelog check reads issues
+    permissions:
+      contents: read
+      issues: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,6 +56,14 @@ jobs:
 
       - name: Type check
         run: pnpm typecheck
+
+      # Each file in changes/ is named after an existing issue, not a PR, and
+      # has only valid sections, so a typo fails here and not at the release.
+      # The token only reads issues.
+      - name: Check the changelog's ticket files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm changelog check
 
       # tsdown also runs publint and Are The Types Wrong on the built package
       - name: Build

@@ -8,5 +8,5 @@ Closes #
 
 <!-- CI runs these too. See CONTRIBUTING.md's "Before you push". -->
 
-- [ ] A `CHANGELOG.md` line under `## [Unreleased]`, if users can notice the change
+- [ ] `changes/<ticket>.md`, if users can notice the change (not `CHANGELOG.md`)
 - [ ] Docs (JSDoc and README) match the change

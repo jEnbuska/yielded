@@ -5,25 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Changed
-
-- **BREAKING: Node.js 22 or newer is required** (`engines.node` is `>=22`, was `>=20.4.0`). Node 20 reached end of life in April 2026. CI tests on Node 22, 24 and 26.
-- **BREAKING: the browser floor is raised to Chrome 122, Edge 122, Firefox 131 and Safari 18.4** (was Chrome 90, Edge 90, Firefox 88 and Safari 16.4). The library now calls the native Iterator helpers and `Promise.withResolvers` directly.
-- **BREAKING: `flatMap` works like the native `Iterator.prototype.flatMap`** in every flow: the mapper must return an iterable or an iterator, and anything else, a string included, is a type error and throws a `TypeError` at runtime. It no longer yields a plain returned value as a single item; use `map` for that, or return the value in an array. The async and parallel flows still accept async iterables and Promises of iterables, and await the items.
-
-### Removed
-
-- The polyfills for the Iterator helpers and `Promise.withResolvers`, and the `Yielded.__USE_POLYFILL_ONLY__` test switch
-
-### Fixed
-
-- `Yielded.reduce` (the sync flow) returns the reduced value, as its type says, instead of a Promise of it
-- Disposing a pipeline (`using`, `await using`, `[Symbol.dispose]()`, `[Symbol.asyncDispose]()`) closes it, so the source's `finally` runs. The parallel flow has `[Symbol.asyncDispose]` too, so `await using` works there
-- Sync `lift` with a middleware that returns the generator it was given, such as `lift((g) => g)`, no longer overflows the stack in every resolver
-- Sync `lift` calls the middleware when the pipeline is first pulled, as the async flow does, instead of when `lift` is called
-- The parallel flow no longer writes errors to the console with `console.warn`; they only reach the caller, through the rejected promise, as in the sync and async flows ([#146](https://github.com/jEnbuska/yielded/issues/146))
+The entries for the next release are in [`changes/`](changes/README.md), one file per ticket, and are added here when it is released.
 
 ## [2.1.0] - 2026-02-22
 

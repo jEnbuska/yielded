@@ -29,6 +29,7 @@ Before opening, updating, rebasing or marking ready a PR, or answering its comme
 - `pnpm knip`: unused files, exports and dependencies. After knip's table, `scripts/knip-explain.mts` explains each finding and how to fix it.
 - `pnpm format` / `pnpm format:check`: oxfmt over the whole repository, Markdown included.
 - `pnpm test`: Vitest. `pnpm test:coverage` for coverage, `pnpm test:watch` while working.
+- `pnpm changelog check`: the files in `changes/` are named after existing issues and have valid sections (it asks GitHub with `gh`). `pnpm changelog release <version>` is the release's, not a session's.
 - `pnpm build`: tsdown builds `dist/index.js` and `dist/index.d.ts`, then runs publint and Are The Types Wrong on the result.
 - `pnpm test:examples`: builds the library and runs both examples. The browser example needs Playwright's browsers installed (`pnpm --filter react-vite-example exec playwright install chromium firefox webkit`), which you ask the user to do.
 
@@ -75,7 +76,7 @@ PRs go into `dev`, except the release PR from `dev` into `main`.
 - A PR's title is its branch name, with a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`. The release PR is titled `Release <version>`.
 - Every PR into `dev` links an open issue with `Closes #N`, `Fixes #N` or `Resolves #N`, unless it's a hotfix or Dependabot PR; the `PR rules` check fails otherwise.
 - Open a draft PR as soon as work on a ticket starts, with an empty commit if there's nothing to commit yet, saying what's planned and what's done. Push often and keep the body current.
-- A change users can notice (a fix, a new feature, a changed behaviour or type) adds a line under `## [Unreleased]` in `CHANGELOG.md`. A breaking change says so there and in the PR, and needs the user's OK before it's made.
+- A change users can notice (a fix, a new feature, a changed behaviour or type) adds its entry to `changes/<ticket>.md`, named after the ticket, not the PR, in the format in `changes/README.md`. PRs never edit `CHANGELOG.md`: the release adds the files to it and deletes them. A breaking change is marked `**BREAKING: ` there with how to migrate, says so in the PR, and needs the user's OK before it's made.
 - Right after opening its PR, a session turns on PR monitoring if its environment has it (in the Claude desktop app, the PR's Auto-fix switch). Without it, the session checks its PR's comments and reviews whenever it's resumed and before marking the PR ready.
 - A session answers every comment a developer leaves on its PR on GitHub, in that comment's own thread, without asking first: questions right away, a requested change once it's solved. Answers about code link a pushed commit or a permalink with its SHA, never a branch.
 - A session fixes a CI failure its PR caused. One in something the PR didn't touch, such as a flaky test or the CI setup, it reports first, in a PR comment and to the developer, and works on it only once they say so.
