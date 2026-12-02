@@ -16,8 +16,7 @@ export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
    * concatenated into it up to the specified depth.
    *
    * In the parallel flow, the items of different arrays may interleave, even
-   * when they're all ready: it takes an item from each array in flight in
-   * turn, rather than yielding each array to its end before the next.
+   * when they're all ready, instead of coming one array after the other.
    * `parallel(1)` keeps the order of the sync and async flows.
    *
    * By default, `depth` is `1`, meaning only the first level of nested arrays
