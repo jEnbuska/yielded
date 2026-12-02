@@ -186,7 +186,7 @@ export class AsyncYieldedResolver<T>
 
   last<TDefault>(defaultValue: TDefault): Promise<T | TDefault>;
 
-  last(): Promise<T>;
+  last(): Promise<T | undefined>;
 
   last(...args: unknown[]) {
     // @ts-ignore
