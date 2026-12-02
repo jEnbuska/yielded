@@ -93,13 +93,36 @@ describe("toSorted", () => {
   // #212: async toSorted used to keep comparing while reading, so a throwing
   // compare didn't stop the source, and its error could go unhandled
   describe("rejects with the error of a throwing compare or source", () => {
-    const flows = [
-      ["sync", (it: Iterable<number>) => Yielded.from(it)],
-      ["async", (it: Iterable<number>) => Yielded.from(it).awaited()],
-      ["parallel", (it: Iterable<number>) => Yielded.from(it).parallel(2)],
+    type Compare = (a: number, z: number) => number;
+    const cases = [
+      [
+        "sync toSorted",
+        (it: Iterable<number>, compare: Compare) =>
+          Yielded.from(it).toSorted(compare),
+      ],
+      [
+        "async toSorted",
+        (it: Iterable<number>, compare: Compare) =>
+          Yielded.from(it).awaited().toSorted(compare),
+      ],
+      [
+        "parallel toSorted",
+        (it: Iterable<number>, compare: Compare) =>
+          Yielded.from(it).parallel(2).toSorted(compare),
+      ],
+      [
+        "sync sorted",
+        (it: Iterable<number>, compare: Compare) =>
+          Yielded.from(it).sorted(compare).toArray(),
+      ],
+      [
+        "async sorted",
+        (it: Iterable<number>, compare: Compare) =>
+          Yielded.from(it).awaited().sorted(compare).toArray(),
+      ],
     ] as const;
-    flows.forEach(([mode, create]) => {
-      test(`${mode}: compare's error, after the source has been read`, async () => {
+    cases.forEach(([name, sort]) => {
+      test(`${name}: compare's error, after the source has been read`, async () => {
         const pulled: number[] = [];
         function* source() {
           for (const item of [3, 1, 2]) {
@@ -108,20 +131,20 @@ describe("toSorted", () => {
           }
         }
         await expect(async () =>
-          create(source()).toSorted(() => {
+          sort(source(), () => {
             throw new Error("compare boom");
           }),
         ).rejects.toThrow("compare boom");
         expect(pulled).toStrictEqual([3, 1, 2]);
       });
-      test(`${mode}: the source's error, without calling compare`, async () => {
+      test(`${name}: the source's error, without calling compare`, async () => {
         function* source() {
           yield* [3, 1, 2];
           throw new Error("source boom");
         }
         let compared = false;
         await expect(async () =>
-          create(source()).toSorted((a, z) => {
+          sort(source(), (a, z) => {
             compared = true;
             return a - z;
           }),
