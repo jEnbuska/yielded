@@ -84,13 +84,9 @@ export async function toSortedAsync<T>(
 ): Promise<T[]> {
   const arr: T[] = [];
   const findIndex = createIndexFinderAsync(arr, compareFn);
-  let pending: Promise<unknown> = Promise.resolve();
   for await (const next of generator) {
-    pending = pending.then(() =>
-      findIndex(next).then((index) => arr.splice(index, 0, next)),
-    );
+    arr.splice(await findIndex(next), 0, next);
   }
-  await pending;
   return arr;
 }
 
