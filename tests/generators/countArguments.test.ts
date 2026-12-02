@@ -210,30 +210,25 @@ describe("count arguments", () => {
 
     for (const [flow, create] of flows) {
       describe(flow, () => {
-        test("parallel(1.5) runs like parallel(1)", async () => {
-          expect(await create().parallel(1.5).toArray()).toStrictEqual(source);
-        });
-
         test("parallel(5), more than the source", async () => {
           const result = await create().parallel(5).toArray();
           expect(result.toSorted()).toStrictEqual(source);
         });
 
         test.each([
-          [0, /count must be from 1 to 50, but got 0/],
-          [0.5, /count must be from 1 to 50, but got 0.5/],
-          [51, /count must be from 1 to 50, but got 51/],
-          [Infinity, /count must be from 1 to 50, but got Infinity/],
-          [NaN, /count must be from 1 to 50, but got NaN/],
-          [
-            "x" as unknown as number,
-            /count must be from 1 to 50, but got "x" \(converts to NaN\)/,
-          ],
-          [-1, /count must be from 1 to 50, but got -1/],
-        ])("parallel(%s) throws a RangeError when called", (count, message) => {
+          [0, "0"],
+          [1.5, "1.5"],
+          [0.5, "0.5"],
+          [51, "51"],
+          [Infinity, "Infinity"],
+          [NaN, "NaN"],
+          [-1, "-1"],
+          ["2" as unknown as number, '"2"'],
+          [null as unknown as number, "null"],
+        ])("parallel(%s) throws a RangeError when called", (count, shown) => {
           expect(() => create().parallel(count)).toThrowError(RangeError);
           expect(() => create().parallel(count)).toThrowError(
-            new RegExp(`^parallel\\(count\\): ${message.source}$`),
+            `parallel(count): count must be an integer from 1 to 50, but got ${shown}`,
           );
         });
       });
