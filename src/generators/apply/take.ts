@@ -16,10 +16,12 @@ export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
    * If `count` is greater than the number of items produced, all items
    * are yielded.
    *
-   * `count` is handled exactly like the native `take`'s, in every
-   * flow: a fraction is truncated (`1.5` counts as `1`) and `Infinity`
-   * is allowed. `NaN` or a negative count throws the same `RangeError`
-   * as the native `take` when `take` is called.
+   * `count` is converted and clamped exactly like the native `take`'s,
+   * in every flow: `"2"` counts as `2`, a fraction is truncated (`1.5`
+   * counts as `1`) and `Infinity` is allowed. When `take` is called,
+   * `NaN`, a negative count or a finite count above
+   * `Number.MAX_SAFE_INTEGER` throws a `RangeError`, and a symbol or a
+   * bigint a `TypeError`, with a message naming `take` and the value.
    *
    * @example
    * ```ts
