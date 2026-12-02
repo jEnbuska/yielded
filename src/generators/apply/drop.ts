@@ -13,13 +13,6 @@ export interface IYieldedDrop<T, TFlow extends IYieldedFlow> {
    * has been dropped. If `count` is greater than the number of items
    * produced, no items will be yielded.
    *
-   * `count` is converted and clamped exactly like the native `drop`'s,
-   * in every flow: `"2"` counts as `2`, a fraction is truncated (`1.5`
-   * counts as `1`) and `Infinity` is allowed. When `drop` is called,
-   * `NaN`, a negative count or a finite count above
-   * `Number.MAX_SAFE_INTEGER` throws a `RangeError`, and a symbol or a
-   * bigint a `TypeError`, with a message naming `drop` and the value.
-   *
    * @example
    * ```ts
    * Yielded.from([1, 2, 3, 4, 5])

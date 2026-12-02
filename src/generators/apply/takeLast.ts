@@ -14,13 +14,6 @@ export interface IYieldedTakeLast<T, TFlow extends IYieldedFlow> {
    *
    * If the generator produces fewer items than `count`, all items are yielded.
    *
-   * `count` is converted and clamped exactly like the native `take`'s,
-   * in every flow: `"2"` counts as `2`, a fraction is truncated (`1.5`
-   * counts as `1`) and `Infinity` is allowed. When `takeLast` is called,
-   * `NaN`, a negative count or a finite count above
-   * `Number.MAX_SAFE_INTEGER` throws a `RangeError`, and a symbol or a
-   * bigint a `TypeError`, with a message naming `takeLast` and the value.
-   *
    * @example
    * ```ts
    * Yielded.from([1,2,3,4,5])
