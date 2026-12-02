@@ -14,9 +14,10 @@ export interface IYieldedTakeLast<T, TFlow extends IYieldedFlow> {
    *
    * If the generator produces fewer items than `count`, all items are yielded.
    *
-   * `count` is handled like the native `take`'s: a fraction is truncated
-   * (`1.5` counts as `1`) and `Infinity` is allowed. `NaN` or a negative
-   * count throws a `RangeError` when `takeLast` is called, in every flow.
+   * `count` is handled exactly like the native `take`'s, in every
+   * flow: a fraction is truncated (`1.5` counts as `1`) and `Infinity`
+   * is allowed. `NaN` or a negative count throws the same `RangeError`
+   * as the native `take` when `takeLast` is called.
    *
    * @example
    * ```ts
