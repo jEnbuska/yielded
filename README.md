@@ -341,6 +341,8 @@ Yielded.from([1, 2, 3])
 // => [2, 4, 6]
 ```
 
+The callback's return value is ignored and never awaited, in every flow, so a Promise it returns doesn't hold anything back, and its rejection is an unhandled rejection. To wait for async work for each value, use `map` in an `awaited()` or `parallel()` pipeline.
+
 #### `mapPairwise(mapper)`
 
 Transform consecutive pairs of values.
@@ -453,7 +455,7 @@ Consume all values without collecting them (useful for side effects).
 
 ```typescript
 Yielded.from([1, 2, 3])
-  .tap((n) => saveToDatabase(n))
+  .tap((n) => console.log("Saving:", n))
   .consume();
 ```
 
