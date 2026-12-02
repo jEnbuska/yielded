@@ -4,7 +4,31 @@ import { Yielded } from "../../src/index.ts";
 import type { IYieldedGroupBy } from "../../src/resolvers/apply/groupBy.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 describe("groupBy", () => {
-  describe("groups by keys named like Object.prototype properties", () => {
+  /** The null-prototype object `groupBy` returns, like `Object.groupBy`. */
+  function nullProto<T extends object>(record: T): T {
+    return Object.assign(Object.create(null), record);
+  }
+
+  /**
+   * Compares group by group: `toStrictEqual` reads `constructor`, which is a
+   * group here. The parallel flow groups items in the order they resolve, so
+   * the keys and the items in each group are compared sorted.
+   */
+  function expectSameGroups(
+    actual: Partial<Record<string, number[]>>,
+    expected: Partial<Record<string, number[]>>,
+  ) {
+    expect(Object.keys(actual).toSorted()).toStrictEqual(
+      Object.keys(expected).toSorted(),
+    );
+    for (const key of Object.keys(expected)) {
+      expect(actual[key]!.toSorted((a, b) => a - b)).toStrictEqual(
+        expected[key],
+      );
+    }
+  }
+
+  describe("works like Object.groupBy, with keys named like Object.prototype properties", () => {
     const keys = [
       "toString",
       "constructor",
@@ -12,21 +36,32 @@ describe("groupBy", () => {
       "valueOf",
       "__proto__",
     ];
-    createTestSets([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).modes.forEach(
-      ({ yielded, mode }) => {
-        test(mode, async () => {
-          const groups: Partial<Record<string, number[]>> = await (
-            yielded as IYieldedGroupBy<number, IYieldedFlow>
-          ).groupBy((n) => keys[n % keys.length]!);
-          expect(Object.getPrototypeOf(groups)).toBe(Object.prototype);
-          expect(Object.keys(groups).toSorted()).toStrictEqual(keys.toSorted());
-          keys.forEach((key, i) => {
-            expect(Object.hasOwn(groups, key)).toBe(true);
-            expect(groups[key]!.toSorted()).toStrictEqual([i, i + 5]);
-          });
-        });
-      },
-    );
+    const items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const keySelector = (n: number) => keys[n % keys.length]!;
+    createTestSets(items).modes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const groups = await (
+          yielded as IYieldedGroupBy<number, IYieldedFlow>
+        ).groupBy(keySelector);
+        expect(Object.getPrototypeOf(groups)).toBeNull();
+        expectSameGroups(groups, Object.groupBy(items, keySelector));
+      });
+    });
+  });
+
+  describe("passes the item's index to keySelector", () => {
+    createTestSets([10, 20, 30]).modes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const indexes: number[] = [];
+        await (yielded as IYieldedGroupBy<number, IYieldedFlow>).groupBy(
+          (_next, index) => {
+            indexes.push(index);
+            return "all";
+          },
+        );
+        expect(indexes.toSorted()).toStrictEqual([0, 1, 2]);
+      });
+    });
   });
 
   describe("adds items to listed groups named like Object.prototype properties", () => {
@@ -35,11 +70,10 @@ describe("groupBy", () => {
         const groups = await (
           yielded as IYieldedGroupBy<string, IYieldedFlow>
         ).groupBy(() => "toString", ["toString", "__proto__"]);
+        expect(Object.getPrototypeOf(groups)).toBeNull();
         expect(groups.toString.toSorted()).toStrictEqual(["a", "b"]);
         expect(Object.hasOwn(groups, "__proto__")).toBe(true);
-        expect(
-          Object.getOwnPropertyDescriptor(groups, "__proto__")?.value,
-        ).toStrictEqual([]);
+        expect(groups.__proto__).toStrictEqual([]);
       });
     });
   });
@@ -65,37 +99,37 @@ describe("groupBy", () => {
       const groups = sync.groupBy(group123) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited", async () => {
       const groups = (await awaited.groupBy(group123)) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited delayed", async () => {
       const groups = (await awaitedDelayed.groupBy(group123)) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel", async () => {
       const groups = (await parallel.groupBy(group123)) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel delayed", async () => {
       const groups = (await parallelDelayed.groupBy(
         group123,
       )) satisfies Partial<Record<number, number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("mixed parallel", async () => {
       const groups = (await mixedParallel.groupBy(group123)) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
   });
   describe("with groups", () => {
@@ -118,40 +152,40 @@ describe("groupBy", () => {
       const groups = sync.groupBy(group123, g) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited", async () => {
       const groups = (await awaited.groupBy(group123, g)) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited delayed", async () => {
       const groups = (await awaitedDelayed.groupBy(
         group123,
         g,
       )) satisfies Partial<Record<number, number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel", async () => {
       const groups = (await parallel.groupBy(group123, g)) satisfies Partial<
         Record<number, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel delayed", async () => {
       const groups = (await parallelDelayed.groupBy(
         group123,
         g,
       )) satisfies Partial<Record<number, number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("mixed parallel", async () => {
       const groups = (await mixedParallel.groupBy(
         group123,
         g,
       )) satisfies Partial<Record<number, number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
   });
 
@@ -175,37 +209,37 @@ describe("groupBy", () => {
       const groups = sync.groupBy(evenOdd) satisfies Partial<
         Record<string, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited", async () => {
       const groups = (await awaited.groupBy(evenOdd)) satisfies Partial<
         Record<string, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited delayed", async () => {
       const groups = (await awaitedDelayed.groupBy(evenOdd)) satisfies Partial<
         Record<string, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel", async () => {
       const groups = (await parallel.groupBy(evenOdd)) satisfies Partial<
         Record<string, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel delayed", async () => {
       const groups = (await parallelDelayed.groupBy(evenOdd)) satisfies Partial<
         Record<string, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("mixed parallel", async () => {
       const groups = (await mixedParallel.groupBy(evenOdd)) satisfies Partial<
         Record<string, number[]>
       >;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
   });
 
@@ -230,7 +264,7 @@ describe("groupBy", () => {
         number[]
       > &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited", async () => {
       const groups = (await awaited.groupBy(evenOdd, g)) satisfies Record<
@@ -238,7 +272,7 @@ describe("groupBy", () => {
         number[]
       > &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("awaited delayed", async () => {
       const groups = (await awaitedDelayed.groupBy(
@@ -246,7 +280,7 @@ describe("groupBy", () => {
         g,
       )) satisfies Record<"even" | "other", number[]> &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel", async () => {
       const groups = (await parallel.groupBy(evenOdd, g)) satisfies Record<
@@ -254,7 +288,7 @@ describe("groupBy", () => {
         number[]
       > &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("parallel delayed", async () => {
       const groups = (await parallelDelayed.groupBy(
@@ -262,7 +296,7 @@ describe("groupBy", () => {
         g,
       )) satisfies Record<"even" | "other", number[]> &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
     test("mixed parallel", async () => {
       const groups = (await mixedParallel.groupBy(evenOdd, g)) satisfies Record<
@@ -270,7 +304,7 @@ describe("groupBy", () => {
         number[]
       > &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
   });
 
@@ -286,7 +320,7 @@ describe("groupBy", () => {
         "other",
       ]) satisfies Record<"even" | "other", number[]> &
         Partial<Record<"odd", number[]>>;
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
   });
 
@@ -297,7 +331,7 @@ describe("groupBy", () => {
     };
     test("chainable", () => {
       const groups = Yielded.from([1, 2, 3, 4]).groupBy(evenOdd);
-      expect(groups).toStrictEqual(expected);
+      expect(groups).toStrictEqual(nullProto(expected));
     });
   });
 
@@ -319,7 +353,7 @@ describe("groupBy", () => {
       await (fromResolvedPromises.groupBy(evenOdd) satisfies Promise<
         Partial<ExpectedReturnType> | undefined
       >),
-    ).toStrictEqual({ odd: [1, 3], even: [2] });
+    ).toStrictEqual(nullProto({ odd: [1, 3], even: [2] }));
   });
 
   test("from promises", async () => {
@@ -327,18 +361,18 @@ describe("groupBy", () => {
       (await fromPromises.awaited().groupBy(evenOdd)) satisfies
         | Partial<ExpectedReturnType>
         | undefined,
-    ).toStrictEqual({ odd: [1, 3], even: [2] });
+    ).toStrictEqual(nullProto({ odd: [1, 3], even: [2] }));
   });
 
   test("from array", () => {
     expect(
       fromArray.groupBy(evenOdd) satisfies Partial<ExpectedReturnType> | void,
-    ).toStrictEqual({ odd: [1, 3], even: [2] });
+    ).toStrictEqual(nullProto({ odd: [1, 3], even: [2] }));
   });
 
   test("from empty", () => {
     expect(
       empty.groupBy(evenOdd) satisfies Partial<ExpectedReturnType> | void,
-    ).toStrictEqual({});
+    ).toStrictEqual(nullProto({}));
   });
 });

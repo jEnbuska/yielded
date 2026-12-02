@@ -145,12 +145,12 @@ export class YieldedResolver<T>
   }
 
   groupBy<TKey extends PropertyKey, const TGroups extends PropertyKey>(
-    keySelector: (next: T) => TKey,
+    keySelector: (next: T, index: number) => TKey,
     groups: TGroups[],
   ): Record<TGroups, T[]> & Partial<Record<Exclude<TKey, TGroups>, T[]>>;
 
   groupBy<TKey extends PropertyKey>(
-    keySelector: (next: T) => TKey,
+    keySelector: (next: T, index: number) => TKey,
     groups?: undefined,
   ): Partial<Record<TKey, T[]>>;
 

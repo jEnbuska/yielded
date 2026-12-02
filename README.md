@@ -281,7 +281,7 @@ Yielded.from([1, 1, 2, 2, 1])
 
 #### `groupBy(keySelector, groups?)`
 
-Group all values by the result of the key selector function.
+Group all values by the result of the key selector function, like [`Object.groupBy`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/groupBy): the key selector gets each value and its index, and the result is a null-prototype object, so any key works, `"toString"` and `"__proto__"` included. Keys listed in `groups` are always in the result, with an empty array if no value has them.
 
 ```typescript
 Yielded.from([
