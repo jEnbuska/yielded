@@ -9,11 +9,6 @@ export interface IYieldedToReversed<T, TFlow extends IYieldedFlow> {
    * Returns the items produced by the generator in reverse order
    * as a new array.
    *
-   * Items are inserted into the result incrementally as they are
-   * produced by the generator, so the reversal happens **one item
-   * at a time** rather than by collecting all items first and
-   * reversing afterward.
-   *
    * The generator is fully consumed before the final array is returned.
    * @example
    * ```ts
@@ -27,9 +22,9 @@ export interface IYieldedToReversed<T, TFlow extends IYieldedFlow> {
 export function toReversedSync<T>(generator: IYieldedSyncGenerator<T>): T[] {
   const arr: T[] = [];
   for (const next of generator) {
-    arr.unshift(next);
+    arr.push(next);
   }
-  return arr;
+  return arr.reverse();
 }
 
 export async function toReversedAsync<T>(
@@ -37,9 +32,9 @@ export async function toReversedAsync<T>(
 ): Promise<T[]> {
   const arr: T[] = [];
   for await (const next of generator) {
-    arr.unshift(next);
+    arr.push(next);
   }
-  return arr;
+  return arr.reverse();
 }
 
 export function toReversedParallel<T>(): IParallelResolverSubConfig<T, T[]> {
@@ -47,10 +42,10 @@ export function toReversedParallel<T>(): IParallelResolverSubConfig<T, T[]> {
   return {
     name: "toReversed",
     onNext(value) {
-      arr.unshift(value);
+      arr.push(value);
     },
     onDone(resolve) {
-      resolve(arr);
+      resolve(arr.reverse());
     },
   };
 }

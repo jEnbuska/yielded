@@ -32,9 +32,9 @@ export function* reversedSync<T>(
 ): IYieldedSyncGenerator<T> {
   const acc: T[] = [];
   for (const next of generator) {
-    acc.unshift(next);
+    acc.push(next);
   }
-  yield* acc;
+  yield* acc.reverse();
 }
 
 export async function* reversedAsync<T>(
@@ -42,7 +42,7 @@ export async function* reversedAsync<T>(
 ): IYieldedAsyncGenerator<T> {
   const acc: T[] = [];
   for await (const next of generator) {
-    acc.unshift(next);
+    acc.push(next);
   }
-  yield* acc;
+  yield* acc.reverse();
 }
