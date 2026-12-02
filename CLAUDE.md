@@ -65,7 +65,8 @@ Vulnerabilities are reported privately, through the repository's [Report a vulne
 - Bugs are labeled `bug`, and each has a minimal reproduction, the expected and the actual result. Its fix comes with a regression test that fails without it.
 - Split a ticket as CONTRIBUTING.md's "Opening a pull request" says: pieces that can't be built on their own become sub-issues (`gh issue create --parent <N>`), and work that can becomes a separate ticket.
 - One session handles one ticket. Never give a session a group of tickets; the one exception is two tickets so tightly coupled that one PR closes both, which stay with that PR's session.
-- The Planning session (the one that writes tickets) starts ticket sessions. A ticket session may start a session only for a sub-issue of its own ticket, in its own worktree on its own branch. For any other work it finds, it writes a ticket or tells the Planning session, which starts a session for it.
+- The Planning session (the one that writes tickets) starts ticket sessions. A ticket session may start a session only for a sub-issue of its own ticket, or when the user chose that (next rule), each in its own worktree on its own branch. For any other work it finds, it writes a ticket or tells the Planning session, which starts a session for it.
+- When the user asks a ticket session to start a session, or says something that would make it start one, the ticket session first asks the user which session should start it: itself, as its own child session, or the Planning session, its parent. It skips the question only when the user already said which. The new session still gets a ticket of its own first.
 - Session titles are `#<TICKET_NUMBER> (PR #<PR_NUMBER>) <description>`, for example `#40 (PR #139) One count rule for every flow`. Until the PR exists the title is `#<TICKET_NUMBER> <description>`, and the session renames itself as soon as its PR is open.
 
 ## Branches, commits and PRs

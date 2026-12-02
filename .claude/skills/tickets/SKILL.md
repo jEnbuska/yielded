@@ -5,7 +5,7 @@ description: Steps and gh commands for writing, splitting and handing out ticket
 
 # Tickets and the sessions that work them
 
-The Planning session writes the tickets and starts one session per ticket. A ticket session uses this skill only to start a session for a sub-issue of its own ticket.
+The Planning session writes the tickets and starts one session per ticket. A ticket session uses this skill only to start a session of its own: one for a sub-issue of its ticket, or one the user, when asked as the root's "Tickets and sessions" says, chose to have it start as its child.
 
 The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, commits and PRs" and "Security vulnerabilities", and in CONTRIBUTING.md's "Opening a pull request". This skill has the steps and commands for following them. Where the two seem to differ, `CLAUDE.md` wins.
 
