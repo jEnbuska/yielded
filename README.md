@@ -213,7 +213,7 @@ Yielded.from([1, 2, 3, 4, 5]).dropLast(2).toArray();
 // => [1, 2, 3]
 ```
 
-#### [`takeWhile(predicate)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/takeWhile)
+#### `takeWhile(predicate)`
 
 Take values while the predicate returns true, stop at the first false.
 
