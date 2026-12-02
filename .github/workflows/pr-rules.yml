@@ -6,7 +6,15 @@ name: PR rules
 
 on:
   pull_request_target:
-    types: [opened, edited, reopened, synchronize]
+    # ready_for_review and converted_to_draft rerun the check, so a
+    # reproduction PR (below) fails it as soon as it stops being a draft.
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
     branches: [main, dev]
 
 permissions:
@@ -30,6 +38,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           # A fork can have a branch with any name, so the name alone proves nothing.
@@ -51,6 +60,26 @@ jobs:
               hotfix/*)
                 echo "Hotfix branch, no linked issue needed"
                 exit 0
+                ;;
+              # A bug's reproduction PR holds only its failing tests and is
+              # never merged, so it says Reproduces #N instead of closing the
+              # issue, and passes only while it's a draft.
+              *-repro)
+                if [ "$DRAFT" != true ]; then
+                  echo "::error::A reproduction PR (a *-repro branch) stays a draft: it's never merged. Convert it back to a draft."
+                  exit 1
+                fi
+                bugs=$(printf '%s\n' "$PR_BODY" | grep -ioP '\breproduces\s+#\K\d+' | sort -u || true)
+                for bug in $bugs; do
+                  # The issues API also returns PRs, which have a pull_request field.
+                  open_bug=$(gh api "repos/$GITHUB_REPOSITORY/issues/$bug" --jq 'select(.pull_request == null and .state == "open") | any(.labels[]; .name == "bug")' || true)
+                  if [ "$open_bug" = true ]; then
+                    echo "Draft reproduction PR for open bug #$bug"
+                    exit 0
+                  fi
+                done
+                echo "::error::A reproduction PR (a *-repro branch) must be a draft whose body says Reproduces #N for an open issue labeled bug."
+                exit 1
                 ;;
             esac
             # Dependabot's version updates (.github/dependabot.yml) can't link
@@ -76,5 +105,5 @@ jobs:
               exit 0
             fi
           done
-          echo "::error::PRs into dev must link an open issue with Closes #N, Fixes #N or Resolves #N, or come from a hotfix/* branch in this repository or from Dependabot."
+          echo "::error::PRs into dev must link an open issue with Closes #N, Fixes #N or Resolves #N, or come from a hotfix/* branch in this repository or from Dependabot. A bug's reproduction PR is a draft from a *-repro branch in this repository that says Reproduces #N."
           exit 1

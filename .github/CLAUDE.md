@@ -29,6 +29,7 @@ What runs when:
 - Pass PR and issue data (body, title, branch names) to scripts through `env:`, never as `${{ }}` inside `run:`.
 - Pin actions to a commit SHA with the version in a comment.
 - `pr-rules.yml` uses `pull_request_target`, so its code comes from `dev` and a PR can't change the check that judges it. It must never check out or run the PR's code.
+- `pr-rules.yml` lets a bug's reproduction PR through without `Closes #N`: a draft from a `*-repro` branch in this repository whose body says `Reproduces #N` for an open issue labeled `bug`. It reruns on `ready_for_review` and `converted_to_draft`, so a reproduction PR fails it, and can't merge, once it's marked ready. Keep the draft check: a reproduction PR is never merged.
 
 ## Repository settings
 
