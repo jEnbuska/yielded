@@ -100,7 +100,7 @@ export class AsyncYielded<T>
   }
 
   dropLast(count: number) {
-    count = toCount("drop", count);
+    count = toCount("dropLast", count);
     return this.#next(dropLastAsync, count);
   }
 
@@ -110,7 +110,7 @@ export class AsyncYielded<T>
   }
 
   takeLast(count: number) {
-    count = toCount("take", count);
+    count = toCount("takeLast", count);
     return this.#next(takeLastAsync, count);
   }
 
