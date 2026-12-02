@@ -5,5 +5,6 @@ export interface IParallelYieldedResolver<T> extends ISharedYieldedResolver<
   T,
   "parallel"
 > {
+  [Symbol.asyncDispose](): Promise<void>;
   [Symbol.asyncIterator](): IYieldedGenerator<T, "parallel">;
 }

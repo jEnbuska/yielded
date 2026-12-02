@@ -37,7 +37,7 @@ export class YieldedResolver<T>
   }
 
   [Symbol.dispose]() {
-    this.generator[Symbol.dispose]?.();
+    this.return();
   }
 
   next(): IteratorResult<T, void | undefined> {
