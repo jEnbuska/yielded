@@ -64,7 +64,7 @@ git merge-base --is-ancestor origin/<base> HEAD   # must succeed
 git log --oneline origin/<base>..HEAD             # only the PR's own commits
 ```
 
-Then run the checks from the root's "Commands", and push with `git push --force-with-lease`, never `--force`.
+Then run the checks from the root's "Commands", and push with `git push --force-with-lease`, never `--force`. Run it exactly like that, on its own, with no `cd`, `&&`, pipe, `2>&1` or refspec: `.claude/settings.json` lets that command run without a prompt, and the hook `scripts/guard-force-push.mts` checks it first. The hook denies the push unless the branch is the current one, isn't `dev` or `main`, has an open PR, and has `origin/<base>` as an ancestor after it fetches the base, and its message says which check failed. Fix that and push again; don't rephrase the push to get around it.
 
 When the user updates the PR's branch on GitHub ("Update with rebase", or the `rebase-prs` skill), the next `git push --force-with-lease` is rejected. Never force it. Put the local commits on top of the rebased branch and push again:
 

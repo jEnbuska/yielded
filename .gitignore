@@ -7,5 +7,6 @@ coverage
 *.log
 *.tgz
 .claude/*
-# Project skills are shared; worktrees and local settings aren't
+# Project skills and settings are shared; worktrees and local settings aren't
 !.claude/skills/
+!.claude/settings.json

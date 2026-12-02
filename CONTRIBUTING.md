@@ -88,7 +88,7 @@ Each merge leaves every other open PR behind. Whoever opened a PR, or the Claude
 
 The maintainer reviews PRs on GitHub. Answer every comment on your PR on GitHub, in that comment's thread, so the PR records what was asked and what came of it. Reviews and plain PR comments have no threads, so answer them with a PR comment that quotes them. When the answer is about code, link the commit or a permalink to the line, not a branch, which moves.
 
-Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR: it answers that PR's comments, keeps that PR's branch up to date with its base, and force-pushes only that branch, never another PR's. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
+Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR: it answers that PR's comments, keeps that PR's branch up to date with its base, and force-pushes only that branch, never another PR's. The committed [`.claude/settings.json`](.claude/settings.json) lets a session run a plain `git push --force-with-lease` without asking, and its hook, [`scripts/guard-force-push.mts`](scripts/guard-force-push.mts), denies any force-push other than that one, of the session's own PR branch once it's rebased onto its base. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Reporting a security vulnerability
 
@@ -127,12 +127,13 @@ The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/iss
 
 ## Where the rules are enforced
 
-| Rule                                | Defined in                                                                                             | Enforced by                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                               | GitHub, with no bypass for admins                            |
-| Checks pass, branch up to date      | The same rulesets, as required checks and code scanning rule                                           | GitHub, with no bypass for admins                            |
-| Rebase only, no merge commits       | Repository merge settings and the same rulesets                                                        | GitHub                                                       |
-| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                       | GitHub, as the required `PR rules` check                     |
-| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                         | GitHub, as nobody else has write access                      |
-| Only the owner publishes            | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing | The workflow's owner check and npm                           |
-| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                        | GitHub, which refuses a push that contains a detected secret |
+| Rule                                | Defined in                                                                                                  | Enforced by                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                                    | GitHub, with no bypass for admins                            |
+| Sessions force-push only their PR   | [`.claude/settings.json`](.claude/settings.json) and [`guard-force-push.mts`](scripts/guard-force-push.mts) | Claude Code, which runs the hook before every `git` command  |
+| Checks pass, branch up to date      | The same rulesets, as required checks and code scanning rule                                                | GitHub, with no bypass for admins                            |
+| Rebase only, no merge commits       | Repository merge settings and the same rulesets                                                             | GitHub                                                       |
+| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                            | GitHub, as the required `PR rules` check                     |
+| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                              | GitHub, as nobody else has write access                      |
+| Only the owner publishes            | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing      | The workflow's owner check and npm                           |
+| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                             | GitHub, which refuses a push that contains a detected secret |
