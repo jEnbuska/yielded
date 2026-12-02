@@ -161,14 +161,14 @@ export class ParallelYieldedResolver<T>
   }
 
   groupBy<TKey extends PropertyKey, const TGroups extends PropertyKey>(
-    keySelector: (next: T) => Promise<TKey> | TKey,
+    keySelector: (next: T, index: number) => Promise<TKey> | TKey,
     groups: TGroups[],
   ): Promise<
     Record<TGroups, T[]> & Partial<Record<Exclude<TKey, TGroups>, T[]>>
   >;
 
   groupBy<TKey extends PropertyKey>(
-    keySelector: (next: T) => Promise<TKey> | TKey,
+    keySelector: (next: T, index: number) => Promise<TKey> | TKey,
     groups?: undefined,
   ): Promise<Partial<Record<TKey, T[]>>>;
 
