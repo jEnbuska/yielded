@@ -1,29 +1,26 @@
-import type {
-  IMaybeAsync,
-  INextYielded,
-  IYieldedFlow,
-} from "../../general/types.ts";
+import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import { toSortedAsync, toSortedSync } from "../../resolvers/apply/toSorted.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
-import type { ICallbackReturn } from "../types.ts";
 
 export interface IYieldedSorted<
   T,
   TFlow extends Exclude<IYieldedFlow, "parallel">,
 > {
   /**
-   * Sorts the items produced by the generator according to the provided
-   * comparison function, then yields them one by one to the next operation
-   * in the pipeline in sorted order.
+   * Sorts the items produced by the generator, then yields them one by one to
+   * the next operation in the pipeline in sorted order.
    *
-   * The operator **buffers all items internally** and sorts them incrementally
-   * as they arrive. **No items are yielded downstream until the upstream
-   * generator is fully consumed**.
+   * The operator **buffers all items internally**. **No items are yielded
+   * downstream until the upstream generator is fully consumed**; then they
+   * are sorted once, with `Array.prototype.sort`: O(n log n) comparisons, and
+   * stable. As with `Array.prototype.toSorted`, items are compared as strings
+   * when no `compareFn` is given, and `undefined` items always come last and
+   * are never passed to `compareFn`.
    *
-   * Without `compareFn`, items are compared as strings. As with
-   * `Array.prototype.toSorted`, `undefined` items always come last and are
-   * never passed to `compareFn`.
+   * `compareFn` must return a number, in every flow. To sort by a value that
+   * has to be awaited, await it in a `map` first, then sort with a
+   * `compareFn` that returns a number.
    *
    * @example
    * ```ts
@@ -37,9 +34,7 @@ export interface IYieldedSorted<
    *   .toArray() satisfies string[] // ['apple', 'banana', 'cherry']
    * ```
    */
-  sorted(
-    compareFn?: (a: T, b: T) => ICallbackReturn<number, TFlow>,
-  ): INextYielded<T, TFlow>;
+  sorted(compareFn?: (a: T, b: T) => number): INextYielded<T, TFlow>;
 }
 
 export function* sortedSync<T>(
@@ -51,7 +46,7 @@ export function* sortedSync<T>(
 
 export async function* sortedAsync<T = never>(
   generator: IYieldedAsyncGenerator<T>,
-  compareFn?: (a: T, b: T) => IMaybeAsync<number>,
+  compareFn?: (a: T, b: T) => number,
 ): IYieldedAsyncGenerator<T> {
   yield* await toSortedAsync(generator, compareFn);
 }

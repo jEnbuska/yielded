@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { IYieldedFlow } from "../../src/general/types.ts";
 import { Yielded } from "../../src/index.ts";
-import type { IYieldedToSorted } from "../../src/resolvers/apply/toSorted.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
 import { sleep } from "../utils/sleep.ts";
 
@@ -22,20 +20,125 @@ describe("toSorted", () => {
     });
   });
 
-  describe("puts undefined last without passing it to the comparator", () => {
-    createTestSets([3, undefined, 1, 2]).modes.forEach(({ yielded, mode }) => {
+  describe("sorts like Array.prototype.toSorted", () => {
+    const items = Array.from({ length: 200 }, () =>
+      Math.floor(Math.random() * 100),
+    );
+    createTestSets(items).modes.forEach(({ yielded, mode }) => {
+      test(`${mode} with compare`, async () => {
+        expect(await yielded.toSorted((a, z) => a - z)).toStrictEqual(
+          items.toSorted((a, z) => a - z),
+        );
+      });
+    });
+    createTestSets(items).modes.forEach(({ yielded, mode }) => {
+      test(`${mode} without compare`, async () => {
+        expect(await yielded.toSorted()).toStrictEqual(items.toSorted());
+      });
+    });
+  });
+
+  describe("keeps the order of equal items", () => {
+    const items = Array.from({ length: 100 }, (_, index) => ({
+      key: index % 3,
+      index,
+    }));
+    createTestSets(items).orderedModes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        const sorted = await yielded.toSorted((a, z) => a.key - z.key);
+        expect(sorted).toStrictEqual(items.toSorted((a, z) => a.key - z.key));
+      });
+    });
+  });
+
+  describe("puts undefined last without passing it to compare", () => {
+    const items = [3, undefined, 1, undefined, 2];
+    createTestSets(items).modes.forEach(({ yielded, mode }) => {
       test(mode, async () => {
         const compared: unknown[] = [];
-        const arr = await (
-          yielded as IYieldedToSorted<number | undefined, IYieldedFlow>
-        ).toSorted((a, b) => {
-          compared.push(a, b);
-          return a! - b!;
+        const sorted = await yielded.toSorted((a, z) => {
+          compared.push(a, z);
+          return a! - z!;
         });
-        expect(arr).toStrictEqual([1, 2, 3, undefined]);
+        expect(sorted).toStrictEqual([1, 2, 3, undefined, undefined]);
         expect(compared).not.toContain(undefined);
       });
     });
+  });
+
+  describe("calls compare only once the whole source has been read", () => {
+    const flows = [
+      ["sync", (it: Iterable<number>) => Yielded.from(it)],
+      ["async", (it: Iterable<number>) => Yielded.from(it).awaited()],
+      ["parallel", (it: Iterable<number>) => Yielded.from(it).parallel(2)],
+    ] as const;
+    flows.forEach(([mode, create]) => {
+      test(mode, async () => {
+        let done = false;
+        function* source() {
+          yield* [3, 1, 2];
+          done = true;
+        }
+        const doneWhenCompared: boolean[] = [];
+        await create(source()).toSorted((a, z) => {
+          doneWhenCompared.push(done);
+          return a - z;
+        });
+        expect(doneWhenCompared.length).toBeGreaterThan(0);
+        expect(doneWhenCompared.every(Boolean)).toBe(true);
+      });
+    });
+  });
+
+  // #212: async toSorted used to keep comparing while reading, so a throwing
+  // compare didn't stop the source, and its error could go unhandled
+  describe("rejects with the error of a throwing compare or source", () => {
+    const flows = [
+      ["sync", (it: Iterable<number>) => Yielded.from(it)],
+      ["async", (it: Iterable<number>) => Yielded.from(it).awaited()],
+      ["parallel", (it: Iterable<number>) => Yielded.from(it).parallel(2)],
+    ] as const;
+    flows.forEach(([mode, create]) => {
+      test(`${mode}: compare's error, after the source has been read`, async () => {
+        const pulled: number[] = [];
+        function* source() {
+          for (const item of [3, 1, 2]) {
+            pulled.push(item);
+            yield item;
+          }
+        }
+        await expect(async () =>
+          create(source()).toSorted(() => {
+            throw new Error("compare boom");
+          }),
+        ).rejects.toThrow("compare boom");
+        expect(pulled).toStrictEqual([3, 1, 2]);
+      });
+      test(`${mode}: the source's error, without calling compare`, async () => {
+        function* source() {
+          yield* [3, 1, 2];
+          throw new Error("source boom");
+        }
+        let compared = false;
+        await expect(async () =>
+          create(source()).toSorted((a, z) => {
+            compared = true;
+            return a - z;
+          }),
+        ).rejects.toThrow("source boom");
+        expect(compared).toBe(false);
+      });
+    });
+  });
+
+  test("takes a compare that returns a number, not a Promise, in every flow", () => {
+    const asyncCompare = async (a: number, z: number) => a - z;
+    // @ts-expect-error compare must return a number
+    void Yielded.from([1]).awaited().toSorted(asyncCompare);
+    // @ts-expect-error compare must return a number
+    void Yielded.from([1]).parallel(1).toSorted(asyncCompare);
+    // @ts-expect-error compare must return a number
+    void Yielded.from([1]).awaited().sorted(asyncCompare).toArray();
   });
 
   describe("toSorted numbers", () => {
