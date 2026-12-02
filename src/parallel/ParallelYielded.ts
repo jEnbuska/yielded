@@ -97,7 +97,7 @@ export class ParallelYielded<T>
   }
 
   dropLast(count: number) {
-    count = toCount("dropLast", count);
+    count = toCount("drop", count);
     return this.#next(dropLastParallel<T>, count);
   }
 
@@ -114,7 +114,7 @@ export class ParallelYielded<T>
   }
 
   takeLast(count: number) {
-    count = toCount("takeLast", count);
+    count = toCount("take", count);
     return this.#next(takeLastParallel<T>, count);
   }
 

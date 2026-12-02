@@ -151,12 +151,12 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   dropLast(count: number) {
-    count = toCount("dropLast", count);
+    count = toCount("drop", count);
     return this.#next(dropLastSync, count);
   }
 
   takeLast(count: number) {
-    count = toCount("takeLast", count);
+    count = toCount("take", count);
     return this.#next(takeLastSync, count);
   }
 
