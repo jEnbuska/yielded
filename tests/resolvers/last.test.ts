@@ -94,13 +94,24 @@ describe("last", () => {
   describe("types", () => {
     const { sync, awaited, parallel } = createTestSets<number>([]);
 
+    // `Yielded.from` returns the `IYielded` interface, but the exported class
+    // is a public type too, typed by its own overloads.
+    test("Yielded class", () => {
+      expectTypeOf((y: Yielded<number>) => y.last()).returns.toEqualTypeOf<
+        number | undefined
+      >();
+      expectTypeOf((y: Yielded<number>) =>
+        y.last(0),
+      ).returns.toEqualTypeOf<number>();
+    });
+
     test("sync", () => {
       expectTypeOf(() => sync.last()).returns.toEqualTypeOf<
         number | undefined
       >();
       expectTypeOf(() => sync.last(0)).returns.toEqualTypeOf<number>();
       expectTypeOf(() => sync.last("none")).returns.toEqualTypeOf<
-        number | string
+        number | "none"
       >();
       expectTypeOf(() => sync.last(null)).returns.toEqualTypeOf<
         number | null
