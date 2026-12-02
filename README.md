@@ -451,7 +451,7 @@ Yielded.from([1, 2, 3]).reduce((max, n) => Math.max(max, n));
 
 #### [`forEach(callback)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/forEach)
 
-Execute a function for each value.
+Execute a function for each value. As with the native `Iterator.prototype.forEach`, the callback returns nothing: in the async and parallel flows, a Promise it returns is not awaited and its rejection is not caught. A callback that throws stops `forEach`, which throws or rejects with its error. To await async work for each value, use `map` in an `awaited()` or `parallel()` pipeline, followed by [`consume`](#consume): `.map(async (n) => { await save(n); return n; }).consume()`.
 
 ```typescript
 Yielded.from([1, 2, 3]).forEach((n, index) => console.log(`${index}: ${n}`));
