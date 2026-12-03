@@ -47,6 +47,3 @@ export interface ISharedYieldedOperations<T, TFlow extends IYieldedFlow>
     IYieldedTap<T, TFlow>,
     IYieldedToSet<T, TFlow>,
     IYieldedMapPairwise<T, TFlow> {}
-
-/** The step before this one: disposing a step disposes its parent too. */
-export type IDisposableParent = Disposable | undefined;

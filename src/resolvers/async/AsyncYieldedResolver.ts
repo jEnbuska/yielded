@@ -1,6 +1,6 @@
 import type { IMaybeAsync } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IDisposableParent } from "../../generators/types.ts";
+import type { IDisposableParent } from "../ResolversDisposableParent.ts";
 import { consumeAsync } from "../apply/consume.ts";
 import { countAsync } from "../apply/count.ts";
 import { everyAsync } from "../apply/every.ts";

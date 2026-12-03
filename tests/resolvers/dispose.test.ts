@@ -72,12 +72,32 @@ describe("dispose", () => {
     expect(log).toStrictEqual(["finally"]);
   });
 
-  test("awaited: await using closes the source through a step that hasn't started", async () => {
-    const { log, async } = createSources();
-    const source = Yielded.from(async());
+  test("async source: await using waits for the source's cleanup through a step that hasn't started", async () => {
+    const log: string[] = [];
+    async function* slowCleanup() {
+      try {
+        yield 1;
+        yield 2;
+      } finally {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        log.push("finally");
+      }
+    }
+    const source = Yielded.from(slowCleanup());
     expect(await source.next()).toStrictEqual({ done: false, value: 1 });
     {
       await using _yielded = source.map((x) => x);
+    }
+    log.push("disposed");
+    expect(log).toStrictEqual(["finally", "disposed"]);
+  });
+
+  test("awaited: await using closes the sync steps through a step that hasn't started", async () => {
+    const { log, sync } = createSources();
+    const source = Yielded.from(sync());
+    expect(source.next()).toStrictEqual({ done: false, value: 1 });
+    {
+      await using _yielded = source.awaited();
     }
     expect(log).toStrictEqual(["finally"]);
   });

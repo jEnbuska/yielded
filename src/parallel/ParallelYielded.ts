@@ -24,7 +24,7 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { IDisposableParent } from "../generators/types.ts";
+import type { IDisposableParent } from "../resolvers/ResolversDisposableParent.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 

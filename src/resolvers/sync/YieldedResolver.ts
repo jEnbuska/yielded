@@ -1,5 +1,5 @@
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import type { IDisposableParent } from "../../generators/types.ts";
+import type { IDisposableParent } from "../ResolversDisposableParent.ts";
 import { consumeSync } from "../apply/consume.ts";
 import { countSync } from "../apply/count.ts";
 import { firstSync } from "../apply/first.ts";

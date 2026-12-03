@@ -18,7 +18,7 @@ import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type { IDisposableParent } from "../generators/types.ts";
+import type { IDisposableParent } from "../resolvers/ResolversDisposableParent.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
