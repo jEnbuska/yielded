@@ -10,11 +10,9 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 
 /**
  * The base of every resolver: it holds the pipeline's last step and its
- * source, which every step of the pipeline shares, with the signal given to
- * `Yielded.from`. A resolver closes the pipeline once it settles, and throws
- * the signal's reason if the signal aborts before then:
- * `SyncResolversDisposableParent` and `AsyncResolversDisposableParent` do
- * that for their flows.
+ * source, which every step of the pipeline shares. A resolver closes the
+ * pipeline once it settles: `SyncResolversDisposableParent` and
+ * `AsyncResolversDisposableParent` do that for their flows.
  */
 export class ResolversDisposableParent<
   T extends IteratorObject<any> | AsyncGenerator<any>,
@@ -26,11 +24,6 @@ export class ResolversDisposableParent<
   constructor(generator: T, source?: IYieldedSource) {
     this.generator = generator;
     this.source = source;
-  }
-
-  /** The signal given to `Yielded.from`. */
-  protected get signal(): AbortSignal | undefined {
-    return this.source?.signal;
   }
 
   /**
@@ -54,12 +47,5 @@ export class ResolversDisposableParent<
     } finally {
       await this.source?.return();
     }
-  }
-
-  /** Closes the pipeline and throws the signal's reason if it's aborted. */
-  protected throwIfAborted(): void {
-    if (!this.signal?.aborted) return;
-    this.dispose();
-    throw this.signal.reason;
   }
 }

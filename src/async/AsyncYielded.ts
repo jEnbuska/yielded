@@ -1,4 +1,4 @@
-import type { IMaybeAsync } from "../general/types.ts";
+import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { batchAsync } from "../generators/apply/batch.ts";
 import { chunkByAsync } from "../generators/apply/chunkBy.ts";
@@ -126,8 +126,12 @@ export class AsyncYielded<T>
     return this.#next(sortedAsync, ...args);
   }
 
-  parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
+  parallel(
+    parallelCount: number,
+    options?: IYieldedSignalOptions,
+  ): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
+    this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
       parallel(this.generator, parallelCount),
       parallelCount,

@@ -146,10 +146,12 @@ describe("first", () => {
       Promise<number | string>
     >();
 
-    const signalled = Yielded.from<number>([], {
+    const signalled = Yielded.from(Promise.resolve<number[]>([]), {
       signal: new AbortController().signal,
     });
-    expectTypeOf(signalled.first()).toEqualTypeOf<number | undefined>();
-    expectTypeOf(signalled.first(0)).toEqualTypeOf<number>();
+    expectTypeOf(signalled.first()).toEqualTypeOf<
+      Promise<number | undefined>
+    >();
+    expectTypeOf(signalled.first(0)).toEqualTypeOf<Promise<number>>();
   });
 });

@@ -4,12 +4,44 @@ import type { IYieldedSyncGenerator } from "./sync/types.ts";
 const done = { done: true, value: undefined } as const;
 
 /**
+ * The pipeline's signal. Its source holds it, so every step of the pipeline
+ * shares it. It's given once: to `Yielded.from` for an async source, or to
+ * `awaited()` or `parallel()`. The source and the resolvers read it when they
+ * run, not when they're built, so a signal given after the first steps still
+ * stops them.
+ */
+class PipelineSignal {
+  #signal?: AbortSignal;
+
+  get signal(): AbortSignal | undefined {
+    return this.#signal;
+  }
+
+  /**
+   * Gives the pipeline `signal`. `method` names the method it was given to,
+   * for the error. Throws a `TypeError` if the pipeline already has a signal,
+   * even the same one. `undefined` gives no signal.
+   */
+  set(signal: AbortSignal | undefined, method: string): void {
+    if (signal === undefined) return;
+    if (this.#signal) {
+      throw new TypeError(
+        `${method}: the pipeline already has a signal. Give a pipeline one signal only, to Yielded.from for an async source, or to one awaited() or parallel()`,
+      );
+    }
+    this.#signal = signal;
+  }
+}
+
+/**
  * A pipeline's source, which `Yielded.from` makes: the first step of the
- * pipeline, shared by every step after it, with the signal given to `from`.
+ * pipeline, shared by every step after it, with the pipeline's signal.
  *
  * Once the signal has aborted, it stops: it closes the source's iterator and
  * ends, so no step reads from the source after the abort. It doesn't throw:
- * the resolver does (see ResolversDisposableParent).
+ * the resolver does (see AsyncResolversDisposableParent). A sync source has a
+ * signal only once `awaited()` or `parallel()` gives it one: the sync steps
+ * before them stop at its abort this way.
  *
  * It isn't a generator, because a generator that hasn't started doesn't
  * close what it wraps when it's returned. `return()` closes the source's
@@ -20,16 +52,25 @@ export class SyncSource<T>
   extends Iterator<T, void, void>
   implements IYieldedSyncGenerator<T>
 {
-  readonly signal?: AbortSignal;
-
   readonly #iterator: Iterator<T>;
+
+  readonly #signal = new PipelineSignal();
 
   #closed = false;
 
-  constructor(iterable: Iterable<T>, signal: AbortSignal | undefined) {
+  constructor(iterable: Iterable<T>) {
     super();
     this.#iterator = iterable[Symbol.iterator]();
-    this.signal = signal;
+  }
+
+  /** The pipeline's signal, if it has one yet. */
+  get signal(): AbortSignal | undefined {
+    return this.#signal.signal;
+  }
+
+  /** Gives the pipeline its signal: see `PipelineSignal.set`. */
+  setSignal(signal: AbortSignal | undefined, method: string): void {
+    this.#signal.set(signal, method);
   }
 
   next(): IteratorResult<T, void> {
@@ -63,16 +104,26 @@ export class SyncSource<T>
  * iterator is closed, including one called while another is closing it.
  */
 export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
-  readonly signal?: AbortSignal;
-
   readonly #iterator: AsyncIterator<T>;
+
+  readonly #signal = new PipelineSignal();
 
   /** Settles once the source's iterator is closed, or once it ended. */
   #closed?: Promise<unknown>;
 
   constructor(iterable: AsyncIterable<T>, signal: AbortSignal | undefined) {
     this.#iterator = iterable[Symbol.asyncIterator]();
-    this.signal = signal;
+    this.#signal.set(signal, "Yielded.from");
+  }
+
+  /** The pipeline's signal, if it has one yet. */
+  get signal(): AbortSignal | undefined {
+    return this.#signal.signal;
+  }
+
+  /** Gives the pipeline its signal: see `PipelineSignal.set`. */
+  setSignal(signal: AbortSignal | undefined, method: string): void {
+    this.#signal.set(signal, method);
   }
 
   [Symbol.asyncIterator]() {
