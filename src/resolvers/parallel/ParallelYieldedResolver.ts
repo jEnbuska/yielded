@@ -58,9 +58,9 @@ export class ParallelYieldedResolver<T>
     cb: (...args: TArgs) => IParallelResolverSubConfig<T, TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    return this.resolveAsync(() =>
+    return this.resolveAsync((generator) =>
       ParallelGeneratorResolver.run({
-        generator: this.generator,
+        generator,
         parallel: this._parallel,
         ...cb(...args),
       }),
