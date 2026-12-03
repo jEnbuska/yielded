@@ -8,9 +8,9 @@ import {
  * The async and parallel flows' resolvers. The pipeline's signal is given to
  * `Yielded.from` for an async source, or to `awaited()` or `parallel()`, and
  * the source holds it. They reject with the signal's reason as soon as the
- * signal aborts, without waiting for the items in
- * progress, and close the pipeline from a later microtask, when no sync
- * generator of it can be running. The source stops reading once the signal
+ * signal aborts, without waiting for the items in progress, and close the
+ * pipeline from a later microtask, when no sync generator of it can be
+ * running. The source stops reading once the signal
  * aborts, but never throws: the resolver does.
  */
 export class AsyncResolversDisposableParent<

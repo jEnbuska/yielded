@@ -40,10 +40,10 @@ These are the first versions with the native Iterator helpers, which the library
 
 No special TypeScript `lib` settings are needed specifically for this package. The table below shows what standard configs already cover everything:
 
-| Environment                | Recommended `lib`            | Notes                                                               |
-| -------------------------- | ---------------------------- | ------------------------------------------------------------------- |
-| Node.js                    | `["ES2022"]` or `["ESNext"]` | `AbortSignal` (for `from`'s `signal`) is included via `@types/node` |
-| Browser (React, Vue, etc.) | `["ES2022", "DOM"]`          | Standard browser config; `AbortSignal` comes from the `DOM` lib     |
+| Environment                | Recommended `lib`            | Notes                                                                 |
+| -------------------------- | ---------------------------- | --------------------------------------------------------------------- |
+| Node.js                    | `["ES2022"]` or `["ESNext"]` | `AbortSignal` (for the `signal` option) is included via `@types/node` |
+| Browser (React, Vue, etc.) | `["ES2022", "DOM"]`          | Standard browser config; `AbortSignal` comes from the `DOM` lib       |
 
 > **`DOM.Iterable` is NOT required by `@jenbuska/yielded`.**  
 > You may see it in the `examples/react-vite` project — that is standard boilerplate for Vite browser apps (it adds `Symbol.iterator` support to DOM APIs such as `NodeList` and `HTMLCollection`) and has nothing to do with this library's types. Include it in your own config if your application code iterates over DOM collections directly.
@@ -108,18 +108,25 @@ Yielded.from(asyncGenerator());
 // From promises
 Yielded.from(Promise.resolve([1, 2, 3]));
 
-// With an AbortSignal for the whole pipeline (see "Cancellation")
-Yielded.from([1, 2, 3], { signal: controller.signal });
+// From an async source, with an AbortSignal for the whole pipeline (see
+// "Cancellation")
+Yielded.from(asyncGenerator(), { signal: controller.signal });
 ```
 
 ### Cancellation
 
-`Yielded.from(source, { signal })` takes an `AbortSignal` for the whole pipeline. Every operator, `awaited()` and `parallel(n)` after `from` carries it, in every flow.
+An `AbortSignal` stops a pipeline where it waits: on an async source, after `awaited()` and after `parallel(n)`. Give it to one of them, and it covers the whole pipeline, the steps before it included:
+
+- `Yielded.from(source, { signal })`, for an async source: an async iterable or async generator, or a `Promise` of one or of an iterable;
+- `awaited({ signal })`;
+- `parallel(count, { signal })`.
+
+A pipeline that stays sync has no signal: nothing else runs while it runs, so stop it on a condition with `takeWhile`, `find` or `take`. `Yielded.from` with a sync source takes no options, and a signal there throws a `TypeError`. A pipeline has one signal at most: giving it a second one, even the same one, throws a `TypeError` when `awaited()` or `parallel()` is called. `{ signal: undefined }` gives no signal.
 
 ```typescript
 const controller = new AbortController();
-const promise = Yielded.from(hugeDataset, { signal: controller.signal })
-  .parallel(10)
+const promise = Yielded.from(hugeDataset)
+  .parallel(10, { signal: controller.signal })
   .map(async (item) => await processItem(item))
   .toArray();
 
@@ -135,10 +142,10 @@ try {
 }
 ```
 
-- If the signal aborts before the resolver settles, the resolver throws the signal's `reason`, as `fetch` does: an `AbortError` `DOMException`, unless you passed one to `abort(reason)`. Every step of the pipeline is closed, the source included (its `finally` blocks run).
-- The sync flow reads nothing more from the source, and throws once the item in progress has gone through the steps, without handing it to the resolver. The async and parallel flows reject right away, without waiting for the items in progress.
-- A signal that is already aborted when the resolver starts throws before anything is read from the source.
-- Iterating with `for...of` or `for await` throws the same way.
+- If the signal aborts before the resolver settles, the resolver rejects with the signal's `reason` right away, without waiting for the items in progress, as `fetch` does: an `AbortError` `DOMException`, unless you passed one to `abort(reason)`. Every step of the pipeline is closed, the source and the steps before `awaited()` or `parallel()` included (its `finally` blocks run).
+- The source reads nothing more, also when a sync callback before `awaited()` or `parallel()` is the one that aborts.
+- A signal that is already aborted when the resolver starts rejects before anything is read from the source.
+- Iterating with `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
 - The signal isn't passed to your callbacks: give it to the work they do yourself, such as `fetch(url, { signal })`.
 
@@ -334,11 +341,11 @@ Yielded.from([
 
 ### Async and Parallel Operations
 
-#### `parallel(concurrency)`
+#### `parallel(concurrency, options?)`
 
 Process async operations with limited concurrency. Returns a `ParallelYielded` instance.
 
-**Note:** `concurrency` must be an integer between 1 and 50 (inclusive).
+**Note:** `concurrency` must be an integer between 1 and 50 (inclusive). `options.signal` is an `AbortSignal` for the whole pipeline (see [Cancellation](#cancellation)).
 
 ```typescript
 await Yielded.from([1, 2, 3, 4, 5])
@@ -352,9 +359,9 @@ await Yielded.from([1, 2, 3, 4, 5])
 // => [2, 4, 6, 8, 10]
 ```
 
-#### `awaited()`
+#### `awaited(options?)`
 
-Convert parallel or async operations back to sequential async processing.
+Convert parallel or async operations back to sequential async processing. `options.signal` is an `AbortSignal` for the whole pipeline (see [Cancellation](#cancellation)).
 
 ```typescript
 Yielded.from([Promise.resolve(1), Promise.resolve(2)])
