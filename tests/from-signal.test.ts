@@ -243,8 +243,8 @@ describe("Yielded.from(source, { signal })", () => {
         expect(state.closed).toBe(true);
       });
 
-      // The sync flow can't be interrupted, so the item being processed
-      // still arrives. The async flows reject as soon as the signal aborts.
+      // No flow hands the loop the item whose callback aborted: the
+      // resolver checks the signal after every read.
       test("iterating throws the signal's reason", async () => {
         const { signal, state, yielded } = abortingPipeline(tail);
         const seen: number[] = [];
@@ -257,7 +257,7 @@ describe("Yielded.from(source, { signal })", () => {
         });
         expect(uncaught).toEqual([]);
         expect(error).toBe(signal.reason);
-        expect(seen).toEqual(tail === "sync" ? [1, 2] : [1]);
+        expect(seen).toEqual([1]);
         expect(state.read).toEqual([1, 2]);
         expect(state.closed).toBe(true);
       });
