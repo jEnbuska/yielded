@@ -21,6 +21,10 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
    * 1. **With `initialValue`**
    *    The accumulator is initialized to the provided `initialValue`. This
    *    overload always returns a resolved value of type `TOut`.
+   *    `initialValue` is a plain value in every flow, as in the native
+   *    `reduce`: it is not awaited, so `await` a Promise before passing it.
+   *    In the async and parallel flows, the reducer may return a Promise,
+   *    which is awaited before the next call.
    *
    * 2. **Without `initialValue`**
    *    The first item of the generator is used as the initial accumulator.
@@ -54,7 +58,7 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
       next: T,
       index: number,
     ) => ICallbackReturn<TOut, TFlow>,
-    initialValue: TFlow extends "sync" ? TOut : Promise<TOut> | TOut,
+    initialValue: TOut,
   ): IResolverReturn<TOut, TFlow>;
   reduce(
     reducer: (acc: T, next: T, index: number) => ICallbackReturn<T, TFlow>,
@@ -68,7 +72,7 @@ export async function reduceAsync<T>(
 export async function reduceAsync<T, TOut>(
   generator: IYieldedAsyncGenerator<T>,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
-  initialValue: IMaybeAsync<TOut>,
+  initialValue: TOut,
 ): Promise<TOut>;
 export async function reduceAsync(
   generator: IYieldedAsyncGenerator,
@@ -78,7 +82,7 @@ export async function reduceAsync(
   let acc: unknown;
   let index = 0;
   if (rest.length) {
-    acc = await rest[0];
+    acc = rest[0];
   } else {
     const first = await generator.next();
     if (first.done) {
@@ -100,7 +104,7 @@ export function reduceParallel<T>(
 ): IParallelResolverSubConfig<T, T>;
 export function reduceParallel<T, TOut>(
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
-  initialValue: IMaybeAsync<TOut>,
+  initialValue: TOut,
 ): IParallelResolverSubConfig<T, TOut>;
 export function reduceParallel(
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
@@ -116,7 +120,7 @@ export function reduceParallel(
         index++;
         return;
       }
-      acc = await reducer(await acc, value, index++);
+      acc = await reducer(acc, value, index++);
     }),
     async onDone(resolve) {
       if (!isEmptySlot(acc)) {

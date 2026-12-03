@@ -430,6 +430,8 @@ Yielded.from([1, 2, 3]).toReversed();
 
 Reduce all values to a single value.
 
+`initialValue` is a plain value in every flow, as in the native `reduce`: it isn't awaited, so `await` a Promise before passing it. In the async and parallel flows the reducer may return a Promise.
+
 **Note:** Without `initialValue`, throws a `TypeError` if the iterator is empty.
 
 ```typescript
