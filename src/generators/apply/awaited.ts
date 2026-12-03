@@ -44,7 +44,6 @@ export async function* syncToAwaited<T>(
 export async function* parallelToAwaited<T>(
   generator: IYieldedParallelGenerator<T>,
   parallel: number,
-  signal?: AbortSignal,
 ): IYieldedAsyncGenerator<Awaited<T>> {
   let done = false;
   const buffer: T[] = [];
@@ -53,7 +52,6 @@ export async function* parallelToAwaited<T>(
   void ParallelGeneratorResolver.run<T, void>({
     name: "consume",
     generator,
-    signal,
     parallel,
     async onNext(value) {
       buffer.push(value);

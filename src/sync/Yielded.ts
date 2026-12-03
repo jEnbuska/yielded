@@ -30,6 +30,33 @@ import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
 import type { IYielded } from "./types.ts";
 
+/**
+ * A pipeline's source. Before it reads the next item, it throws the signal's
+ * reason if the signal has aborted, which closes every step on its way to the
+ * resolver. In the sync flow, that's the only abort check while the pipeline
+ * runs (see `resolveSync` in ResolversDisposableParent.ts).
+ */
+function* abortableSource<T>(
+  iterable: Iterable<T>,
+  signal: AbortSignal | undefined,
+): IYieldedSyncGenerator<T> {
+  for (const next of iterable) {
+    yield next;
+    signal?.throwIfAborted();
+  }
+}
+
+/** The async flow's `abortableSource`. */
+async function* abortableAsyncSource<T>(
+  iterable: AsyncIterable<T>,
+  signal: AbortSignal,
+): AsyncGenerator<T, void, undefined> {
+  for await (const next of iterable) {
+    yield next;
+    signal.throwIfAborted();
+  }
+}
+
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     parent: IDisposableParent,
@@ -61,23 +88,31 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * See {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/from}
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: every
-   * operator, `awaited()` and `parallel(n)` after `from` carries it. Aborting
-   * it stops the pipeline: the resolver settles with what it has so far, as if
-   * the source had ended, and the source is closed (its `finally` blocks run).
-   * A signal that is already aborted when the resolver starts reads nothing.
-   * Once the resolver settles, the pipeline no longer listens to the signal.
-   * The signal isn't passed to the callbacks.
+   * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
+   * aborts before the resolver settles, the resolver throws the signal's
+   * `reason`, as `fetch` does (an `AbortError` `DOMException`, unless
+   * `abort(reason)` was given one), and every step of the pipeline is closed,
+   * the source included (its `finally` blocks run). The sync flow stops
+   * before it reads the next item; the async and parallel flows reject right
+   * away. A signal that is already aborted when the resolver starts throws
+   * before anything is read. Iterating with `for...of` or `for await` throws
+   * the same way. Once the resolver settles, the pipeline no longer listens to
+   * the signal. The signal isn't passed to the callbacks.
    *
    * @example
    * Yielded<number>.from([1,2,3])
    * @example
    * ```ts
    * const controller = new AbortController();
-   * Yielded.from([1, 2, 3, 4, 5], { signal: controller.signal })
-   *   .map((n) => n * 10)
-   *   .forEach((n) => {
-   *     if (n === 20) controller.abort();
-   *   }); // sees 10 and 20, then stops
+   * try {
+   *   Yielded.from([1, 2, 3, 4, 5], { signal: controller.signal })
+   *     .map((n) => n * 10)
+   *     .forEach((n) => {
+   *       if (n === 20) controller.abort();
+   *     }); // sees 10 and 20, then throws
+   * } catch (error) {
+   *   error === controller.signal.reason; // true: an AbortError
+   * }
    * ```
    * */
   static from<T>(
@@ -88,12 +123,16 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   /** Creates AsyncYielded from a Promise of an array
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: every
-   * operator, `awaited()` and `parallel(n)` after `from` carries it. Aborting
-   * it stops the pipeline: the resolver settles with what it has so far, as if
-   * the source had ended, and the source is closed (its `finally` blocks run).
-   * A signal that is already aborted when the resolver starts reads nothing.
-   * Once the resolver settles, the pipeline no longer listens to the signal.
-   * The signal isn't passed to the callbacks.
+   * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
+   * aborts before the resolver settles, the resolver throws the signal's
+   * `reason`, as `fetch` does (an `AbortError` `DOMException`, unless
+   * `abort(reason)` was given one), and every step of the pipeline is closed,
+   * the source included (its `finally` blocks run). The sync flow stops
+   * before it reads the next item; the async and parallel flows reject right
+   * away. A signal that is already aborted when the resolver starts throws
+   * before anything is read. Iterating with `for...of` or `for await` throws
+   * the same way. Once the resolver settles, the pipeline no longer listens to
+   * the signal. The signal isn't passed to the callbacks.
    *
    * @example
    * Yielded<number>.from(Promise.resolve([1,2,3]))
@@ -106,12 +145,16 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   /** Creates AsyncYielded from any AsyncIterable
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: every
-   * operator, `awaited()` and `parallel(n)` after `from` carries it. Aborting
-   * it stops the pipeline: the resolver settles with what it has so far, as if
-   * the source had ended, and the source is closed (its `finally` blocks run).
-   * A signal that is already aborted when the resolver starts reads nothing.
-   * Once the resolver settles, the pipeline no longer listens to the signal.
-   * The signal isn't passed to the callbacks.
+   * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
+   * aborts before the resolver settles, the resolver throws the signal's
+   * `reason`, as `fetch` does (an `AbortError` `DOMException`, unless
+   * `abort(reason)` was given one), and every step of the pipeline is closed,
+   * the source included (its `finally` blocks run). The sync flow stops
+   * before it reads the next item; the async and parallel flows reject right
+   * away. A signal that is already aborted when the resolver starts throws
+   * before anything is read. Iterating with `for...of` or `for await` throws
+   * the same way. Once the resolver settles, the pipeline no longer listens to
+   * the signal. The signal isn't passed to the callbacks.
    *
    * @example
    * Yielded.from(asyncGeneratorFunction())
@@ -122,7 +165,8 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *   .parallel(10)
    *   .map(async (item) => await processItem(item))
    *   .toArray();
-   * // controller.abort() stops the pipeline and closes the source
+   * // controller.abort() rejects it with controller.signal.reason, and closes
+   * // the pipeline, the source included
    * ```
    * */
   static from<T>(
@@ -136,15 +180,15 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      return new AsyncYielded<unknown>(undefined, iterable, signal) as any;
+      return new AsyncYielded<unknown>(
+        undefined,
+        signal ? abortableAsyncSource(iterable, signal) : iterable,
+        signal,
+      ) as any;
     }
     return new Yielded<unknown>(
       undefined,
-      (function* () {
-        for (const next of iterable[Symbol.iterator]()) {
-          yield next;
-        }
-      })(),
+      abortableSource(iterable, signal),
       signal,
     ) as any;
   }

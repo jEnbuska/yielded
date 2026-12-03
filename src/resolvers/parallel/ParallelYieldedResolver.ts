@@ -46,20 +46,8 @@ export class ParallelYieldedResolver<T>
     this._parallel = parallel;
   }
 
-  async *[Symbol.asyncIterator]() {
-    const removeAbortListener = this.listenToSignal();
-    const generator = parallelToAwaited(
-      this.generator,
-      this._parallel,
-      this.signal,
-    );
-    try {
-      for await (const next of generator) {
-        yield next;
-      }
-    } finally {
-      removeAbortListener();
-    }
+  [Symbol.asyncIterator]() {
+    return this.iterateAsync(parallelToAwaited(this.generator, this._parallel));
   }
 
   async [Symbol.asyncDispose]() {
@@ -70,18 +58,13 @@ export class ParallelYieldedResolver<T>
     cb: (...args: TArgs) => IParallelResolverSubConfig<T, TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    const removeAbortListener = this.listenToSignal();
-    try {
-      return await ParallelGeneratorResolver.run({
+    return this.resolveAsync(() =>
+      ParallelGeneratorResolver.run({
         generator: this.generator,
-        signal: this.signal,
         parallel: this._parallel,
         ...cb(...args),
-      });
-    } finally {
-      removeAbortListener();
-      this.generator[Symbol.dispose]();
-    }
+      }),
+    );
   }
 
   forEach(...args: Parameters<IAsyncYieldedResolver<T>["forEach"]>) {

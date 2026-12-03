@@ -24,49 +24,24 @@ describe("minBy", () => {
     });
   });
 
+  // An abort makes every resolver throw the signal's reason; the tests in
+  // tests/from-signal.test.ts cover it for each resolver.
   describe("with aborted signal", () => {
+    const reason = new Error("aborted");
     const controller = new AbortController();
-    controller.abort();
+    controller.abort(reason);
     const { modes } = createTestSets([2, 1, 3, 5, 4], {
       signal: controller.signal,
     });
     modes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
-        async function apply(): Promise<number> {
-          return yielded.minBy(modulo4);
-        }
-        await expect(apply()).rejects.toThrowError(TypeError);
+        await expect((async () => yielded.minBy(modulo4))()).rejects.toBe(
+          reason,
+        );
+        await expect(
+          (async () => (yielded.minBy as any)(modulo4, "0"))(),
+        ).rejects.toBe(reason);
       });
-    });
-  });
-
-  describe("with aborted signal and default", () => {
-    const controller = new AbortController();
-    controller.abort();
-    const { sync, awaited, parallel, parallelDelayed, mixedParallel } =
-      createTestSets([2, 1, 3, 5, 4], { signal: controller.signal });
-    test("sync", () => {
-      expect(sync.minBy(modulo4, "0") satisfies number | string).toBe("0");
-    });
-    test("awaited", async () => {
-      expect(
-        (await awaited.minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-    test("parallel", async () => {
-      expect(
-        (await parallel.minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-    test("parallelDelayed", async () => {
-      expect(
-        (await parallel.minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
-    });
-    test("mixedParallel", async () => {
-      expect(
-        (await parallel.minBy(modulo4, "0")) satisfies number | string,
-      ).toBe("0");
     });
   });
 
@@ -74,16 +49,19 @@ describe("minBy", () => {
     const modes = createTestSets([]).modes.map(({ mode }) => mode);
     modes.forEach((mode) => {
       test(mode, async () => {
+        const reason = new Error("aborted");
         const controller = new AbortController();
         const { yielded } = createTestSets([2, 1, 3, 5, 4], {
           signal: controller.signal,
         }).modes.find((set) => set.mode === mode)!;
-        const result = (await yielded
-          .tap((_, index) => {
-            if (index === 2) controller.abort();
-          })
-          .minBy(modulo4)) satisfies number | undefined;
-        expect(result).not.toBeUndefined();
+        await expect(
+          (async () =>
+            yielded
+              .tap((_, index) => {
+                if (index === 2) controller.abort(reason);
+              })
+              .minBy(modulo4))(),
+        ).rejects.toBe(reason);
       });
     });
   });

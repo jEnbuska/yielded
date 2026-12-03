@@ -34,16 +34,8 @@ export class AsyncYieldedResolver<T>
     super(parent, generator, signal);
   }
 
-  async *[Symbol.asyncIterator]() {
-    const removeAbortListener = this.listenToSignal();
-    try {
-      for await (const next of this.generator) {
-        yield next;
-      }
-    } finally {
-      removeAbortListener();
-      this.generator[Symbol.dispose]();
-    }
+  [Symbol.asyncIterator]() {
+    return this.iterateAsync(this.generator);
   }
 
   next() {
@@ -66,13 +58,7 @@ export class AsyncYieldedResolver<T>
     cb: (...args: [IYieldedAsyncGenerator<T>, ...TArgs]) => Promise<TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    const removeAbortListener = this.listenToSignal();
-    try {
-      return await cb(this.generator, ...args);
-    } finally {
-      removeAbortListener();
-      this.generator[Symbol.dispose]();
-    }
+    return this.resolveAsync(() => cb(this.generator, ...args));
   }
 
   forEach(...args: Parameters<IAsyncYieldedResolver<T>["forEach"]>) {

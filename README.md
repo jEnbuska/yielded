@@ -123,12 +123,22 @@ const promise = Yielded.from(hugeDataset, { signal: controller.signal })
   .map(async (item) => await processItem(item))
   .toArray();
 
-// Later: stops the pipeline and closes the source
+// Later: rejects the promise with controller.signal.reason, and closes the
+// pipeline and its source
 controller.abort();
+
+try {
+  await promise;
+} catch (error) {
+  if (error !== controller.signal.reason) throw error;
+  // aborted
+}
 ```
 
-- Aborting stops the pipeline: the resolver settles with what it has so far, as if the source had ended, and the source is closed (its `finally` blocks run).
-- A signal that is already aborted when the resolver starts reads nothing from the source.
+- If the signal aborts before the resolver settles, the resolver throws the signal's `reason`, as `fetch` does: an `AbortError` `DOMException`, unless you passed one to `abort(reason)`. Every step of the pipeline is closed, the source included (its `finally` blocks run).
+- The sync flow stops before it reads the next item. The async and parallel flows reject right away, without waiting for the items in progress.
+- A signal that is already aborted when the resolver starts throws before anything is read from the source.
+- Iterating with `for...of` or `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
 - The signal isn't passed to your callbacks: give it to the work they do yourself, such as `fetch(url, { signal })`.
 

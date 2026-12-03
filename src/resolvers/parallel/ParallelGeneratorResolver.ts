@@ -20,7 +20,6 @@ type IParallelResolversArguments<T, TReturn> = {
   parallel: number;
   onNext?: OnNext<T, TReturn>;
   onDone?: OnDone<TReturn>;
-  signal?: AbortSignal;
   name: IParallelResolverName;
 };
 
@@ -52,33 +51,18 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   #running = 0;
 
-  #removeAbortListener = () => {};
-
   private constructor(
     _name: IParallelResolverName,
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     onNext?: OnNext<T, TReturn>,
     onDone?: OnDone<TReturn>,
-    signal?: AbortSignal,
   ) {
     assertIsValidParallel(parallel);
     this.#parallel = parallel;
     this.#generator = generator;
     this.#onNext = onNext;
     this.#onDone = onDone;
-    if (signal) {
-      const onAbort = () => {
-        onDone?.(this.#resolve);
-        this.#state = "resolved";
-      };
-      signal.addEventListener("abort", onAbort, { once: true });
-      this.#removeAbortListener = () =>
-        signal.removeEventListener("abort", onAbort);
-    }
-    if (signal?.aborted) {
-      this.#state = "depleted";
-    }
   }
 
   #reject = (error: any) => {
@@ -103,14 +87,13 @@ export class ParallelGeneratorResolver<T, TReturn> {
   static run<T, TReturn = T>(
     options: IParallelResolversArguments<T, TReturn>,
   ): Disposable & Promise<TReturn> {
-    const { generator, parallel, onNext, onDone, signal, name } = options;
+    const { generator, parallel, onNext, onDone, name } = options;
     const resolver = new ParallelGeneratorResolver<T, TReturn>(
       name,
       generator,
       parallel,
       onNext,
       onDone,
-      signal,
     );
     return Object.assign(resolver.run(), {
       [Symbol.dispose]() {
@@ -142,8 +125,6 @@ export class ParallelGeneratorResolver<T, TReturn> {
       }
     } catch (error) {
       this.#reject(error);
-    } finally {
-      this.#removeAbortListener();
     }
     return this.#resolvable.promise;
   }

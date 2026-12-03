@@ -26,16 +26,8 @@ export class YieldedResolver<T>
     super(parent, generator, signal);
   }
 
-  *[Symbol.iterator]() {
-    const removeAbortListener = this.listenToSignal();
-    try {
-      for (const next of this.generator) {
-        yield next;
-      }
-    } finally {
-      removeAbortListener();
-      this.generator[Symbol.dispose]();
-    }
+  [Symbol.iterator]() {
+    return this.iterateSync(this.generator);
   }
 
   [Symbol.dispose]() {
@@ -59,13 +51,7 @@ export class YieldedResolver<T>
     cb: (...args: [IYieldedSyncGenerator<T>, ...TArgs]) => TReturn,
     ...args: TArgs
   ): TReturn {
-    const removeAbortListener = this.listenToSignal();
-    try {
-      return cb(this.generator, ...args);
-    } finally {
-      removeAbortListener();
-      this.generator[Symbol.dispose]();
-    }
+    return this.resolveSync(() => cb(this.generator, ...args));
   }
 
   forEach(callback: (next: T, index: number) => unknown): void {
