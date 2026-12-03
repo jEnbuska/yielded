@@ -1,6 +1,6 @@
 ---
 name: tickets
-description: Steps and gh commands for writing, splitting and handing out tickets in this repository, and for starting one Claude Code session per ticket. Use when writing or updating a ticket, splitting one into sub-issues or separate tickets, starting a session for a ticket, handing a PR over to another session, or after the user merges a PR, to close or update tickets and start sessions for follow-ups.
+description: Steps and gh commands for writing, splitting and handing out tickets in this repository, and for starting one Claude Code session per ticket. Use when writing or updating a ticket, splitting one into sub-issues or separate tickets, starting a session for a ticket, handing a PR over to another session, or after the user merges a PR, to close or update tickets, start sessions for follow-ups and remove its worktree.
 ---
 
 # Tickets and the sessions that work them
@@ -52,7 +52,27 @@ One session per ticket, as the root says. Before starting one:
 1. Check that nobody is working the ticket: it has `todo`, not `in progress`, and no open PR closes it: `gh issue view <N> --json labels,closedByPullRequestsReferences`. In the Claude desktop app, `list_sessions` with `linked: true` shows the sessions already started.
 2. Check that the ticket's body has everything in section 1, and fix it first if not.
 
-Start the session in its own worktree, cut from an up-to-date `dev`. Bring the local `dev` up to `origin/dev` first with `git fetch origin dev:dev`, which only fast-forwards, and cut the worktree from it: in the Claude desktop app, `start_session` with `use_worktree: true` and `source_branch: "dev"`, which takes a local branch. Claude Code loads `.claude/settings.json` and `CLAUDE.md` when a session starts, so a worktree from an old `dev` starts without the latest rules or the force-push permission and hook, and doesn't get them by rebasing later.
+Start the session in its own worktree, named after its branch and cut from an up-to-date `dev`. Create the worktree yourself, then start the session in it:
+
+1. From the main checkout (the first folder `git worktree list` shows), create the worktree on a new branch from `origin/dev`. The folder name is the branch name:
+
+   ```bash
+   git fetch origin
+   git worktree add .claude/worktrees/<N>-<name> -b <N>-<name> origin/dev
+   ```
+
+2. Start the session in that folder: in the Claude desktop app, `start_session` with `cwd` set to the worktree's absolute path and `use_worktree: false`. The session works in that folder as it is, on that branch.
+
+Don't let the app make the worktree (`start_session` with `use_worktree: true`). The app gives its worktrees random names, such as `.claude/worktrees/amazing-lehmann-0e2888`, and gives a freed folder to the next session once one is archived, so a folder doesn't tell which ticket it belongs to, and one folder ends up holding several tickets' sessions in turn.
+
+The worktree is cut from `origin/dev` right after the fetch because Claude Code loads `.claude/settings.json` and `CLAUDE.md` when a session starts. A worktree from an old `dev` starts without the latest rules or the force-push permission and hook, and doesn't get them by rebasing later.
+
+**For a bug**, the worktree is named after the fix branch, `<N>-<name>`, but starts on no branch, because the session makes both branches in it: first `<N>-repro`, then `<N>-<name>` on top of it, as the `pull-requests` skill's section 9 says.
+
+```bash
+git fetch origin
+git worktree add --detach .claude/worktrees/<N>-<name> origin/dev
+```
 
 Title the session `#<N> <description>` (the root's pattern before the PR exists). The session renames itself to `#<N> (PR #<PR>) <description>` once its PR is open, as the `pull-requests` skill says.
 
@@ -60,7 +80,7 @@ The brief is the only context the session has. Point to the rules rather than re
 
 - **The ticket**: its number and repository, and `gh issue view <N>` to read it. Say that the session handles only this ticket.
 - **The maintainer's decisions** that matter for it, in their words, if the ticket doesn't already quote them.
-- **The branch**: `<N>-<name>`, from `origin/dev`, or for a bug on top of `<N>-repro`.
+- **The worktree and branch**: the folder you made and its branch, `<N>-<name>`. Say that the session works and pushes from there, and doesn't create another worktree. For a bug, say that the folder starts on no branch, and that the session makes `<N>-repro` and then `<N>-<name>` in it.
 - **For a bug, the reproduction PR first**: a draft from `<N>-repro` with only the failing tests and `Reproduces #N`, then the fix PR on `<N>-<name>` on top of it, as the root's "Branches, commits and PRs" and the `pull-requests` skill's section 9 say. The session owns both, and closes the reproduction PR after the fix merges.
 - **The rules to follow**: the root `CLAUDE.md`, and the `pull-requests` skill for the PR. Name an area's `CLAUDE.md` if the ticket is in it. Say whether a `changes/<ticket>.md` entry is needed.
 - **Done when**: the ticket's own, plus the PR's: the checks from the root's "Commands" pass, the PR is marked ready once CI is green, its comments are answered, and after the merge the ticket is closed.
@@ -74,6 +94,7 @@ Work ticket #38 in jEnbuska/yielded (`gh issue view 38`). This session handles o
 The maintainer decided: "<their words>".
 
 - Follow the root CLAUDE.md and src/CLAUDE.md, and the `pull-requests` skill for the PR. Users notice this change, so add `changes/38.md`.
+- You're in `.claude/worktrees/38-sync-reduce`, a worktree cut from `origin/dev` on no branch. Work and push from here. Don't create another worktree.
 - It's a bug: first the draft reproduction PR from `38-repro`, cut from `origin/dev`, with only the failing test and `Reproduces #38`; then the fix PR from `38-sync-reduce`, built on top of it.
 - Done when: the ticket's "Done when" holds, the checks from CLAUDE.md's "Commands" pass, CI is green and the PR is marked ready, every review comment is answered, and after the merge #38 is closed and the reproduction PR closed with its branch deleted.
 ```
@@ -83,7 +104,22 @@ The maintainer decided: "<their words>".
 When the session that made a PR can't carry on with it (it was archived, or its context ran out), start one session to take it over. Never let two sessions push to the same branch.
 
 1. Stop or archive the old session first, if it's still running.
-2. Start the new session in a worktree of the PR's branch, not a new branch from `dev`, so it pushes to the same PR. Bring the local branch up to the pushed one first (`git fetch origin <branch>:<branch>`), If the branch is behind `dev`, the new session rebases it, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
+2. Give the new session a worktree of the PR's branch, named after it, `.claude/worktrees/<branch>`, not a new branch from `dev`, so it pushes to the same PR. For a bug, that's the fix branch, and the session switches to `<N>-repro` in the same folder when it needs to. `git worktree list` shows where the branch is checked out. Work from the main checkout:
+   - **The old worktree is still there**, under that name: take it over if `git -C .claude/worktrees/<branch> status --short --branch` shows the branch with no changes and nothing ahead of `origin/<branch>`. Bring it up to the pushed branch with `git fetch origin`, then `git -C .claude/worktrees/<branch> merge --ff-only origin/<branch>`.
+   - **No worktree has the branch**: create one and bring it up to the pushed branch:
+
+     ```bash
+     git fetch origin
+     git worktree add .claude/worktrees/<branch> <branch>
+     git -C .claude/worktrees/<branch> merge --ff-only origin/<branch>
+     ```
+
+     If there's no local branch yet, `git worktree add` makes one from `origin/<branch>`.
+
+   - **Anything else**, such as uncommitted or unpushed work in the old worktree, or the branch checked out in an app-made worktree with a random name: ask the user before removing or changing it. Git won't check out one branch in two worktrees.
+
+   Then start the session with `cwd` on that folder and `use_worktree: false`, as in section 3. If the branch is behind `dev`, the new session rebases it, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
+
 3. Title it with the PR from the start: `#<N> (PR #<PR>) <description>`.
 4. The brief has what section 3 lists, plus the PR's number and branch (for a bug, both PRs and both branches), what's done and what's left (the PR body should say), and any review comments still unanswered. The new session reads the PR body and comments first (`gh pr view <PR> --comments`).
 
@@ -93,5 +129,12 @@ When the session that made a PR can't carry on with it (it was archived, or its 
 2. Close a parent issue once its last sub-issue is closed and nothing in its own scope is left.
 3. Update the tickets the merge changed: one whose scope the PR covered in part, one that now needs a different approach, or one that waited for this PR ("Needs #N merged first"). Edit their bodies, as section 1 says.
 4. Start sessions for the follow-ups: the sub-issues and tickets the PR moved its undone work to, and the tickets that were waiting for it (section 3).
+5. Remove the PR's worktree once its session is archived and the PR is merged (for a bug, once the reproduction PR is closed too). The app doesn't remove worktrees it didn't create, so they stay until removed by hand. From the main checkout:
+
+   ```bash
+   git worktree remove .claude/worktrees/<branch>
+   ```
+
+   `git worktree remove` refuses a worktree with modified or untracked files. Don't add `--force`: look at what's left, and ask the user if it isn't plainly throwaway.
 
 Don't rebase other PRs that fell behind: the user or each PR's own session catches them up, as the root says.
