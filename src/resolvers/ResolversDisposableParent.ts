@@ -44,17 +44,20 @@ export class ResolversDisposableParent<
   }
 
   /**
-   * Runs a sync resolver. The sync flow adds no abort listener: the abort
+   * Runs a sync resolver: `resolver(generator, ...args)`. The sync flow adds no abort listener: the abort
    * fires from inside one of the pipeline's own callbacks, while generators
    * are running, and `return()` on a running generator throws (#173).
    * Instead, the source that `Yielded.from` makes throws the signal's reason
    * before it reads the next item, and this checks the signal once more when
    * the resolver has finished, for an abort after the last item was read.
    */
-  protected resolveSync<TReturn>(run: () => TReturn): TReturn {
+  protected resolveSync<TArgs extends any[], TReturn>(
+    resolver: (generator: T, ...args: TArgs) => TReturn,
+    ...args: TArgs
+  ): TReturn {
     this.throwIfAborted();
     try {
-      const result = run();
+      const result = resolver(this.generator, ...args);
       this.signal?.throwIfAborted();
       return result;
     } finally {
@@ -77,18 +80,20 @@ export class ResolversDisposableParent<
   }
 
   /**
-   * Runs an async or parallel resolver. It rejects with the signal's reason
+   * Runs an async or parallel resolver: `resolver(generator, ...args)`. It
+   * rejects with the signal's reason
    * as soon as the signal aborts, without waiting for the item in progress,
    * and closes the pipeline from a later microtask, when no sync generator
    * of it can be running.
    */
-  protected async resolveAsync<TReturn>(
-    run: () => Promise<TReturn>,
+  protected async resolveAsync<TArgs extends any[], TReturn>(
+    resolver: (generator: T, ...args: TArgs) => Promise<TReturn>,
+    ...args: TArgs
   ): Promise<TReturn> {
     this.throwIfAborted();
     const aborted = this.#whenAborted();
     try {
-      const running = run();
+      const running = resolver(this.generator, ...args);
       if (!aborted) return await running;
       // Once the abort wins, the run's own outcome has nowhere to go.
       running.catch(() => {});
