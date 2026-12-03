@@ -22,15 +22,15 @@ export class AsyncResolversDisposableParent<
     ...args: TArgs
   ): Promise<TReturn> {
     this.throwIfAborted();
-    const aborted = this.#whenAborted();
+    const abortListener = this.#listenForAbort();
     try {
       const running = resolver(this.generator, ...args);
-      if (!aborted) return await running;
+      if (!abortListener) return await running;
       // Once the abort wins, the run's own outcome has nowhere to go.
       running.catch(() => {});
-      return await Promise.race([running, aborted.promise]);
+      return await Promise.race([running, abortListener.promise]);
     } finally {
-      aborted?.stop();
+      abortListener?.stop();
       this.generator[Symbol.dispose]();
     }
   }
@@ -43,15 +43,15 @@ export class AsyncResolversDisposableParent<
     source: AsyncIterator<TItem>,
   ): AsyncGenerator<TItem, void, undefined> {
     this.throwIfAborted();
-    const aborted = this.#whenAborted();
+    const abortListener = this.#listenForAbort();
     try {
       while (true) {
         this.signal?.throwIfAborted();
         const pending = source.next();
         let result: IteratorResult<TItem>;
-        if (aborted) {
+        if (abortListener) {
           pending.catch(() => {});
-          result = await Promise.race([pending, aborted.promise]);
+          result = await Promise.race([pending, abortListener.promise]);
         } else {
           result = await pending;
         }
@@ -59,21 +59,24 @@ export class AsyncResolversDisposableParent<
         yield result.value;
       }
     } finally {
-      aborted?.stop();
+      abortListener?.stop();
       close(source);
       this.generator[Symbol.dispose]();
     }
   }
 
-  /** A promise that rejects with the signal's reason once it aborts. */
-  #whenAborted() {
+  /**
+   * Listens for the signal's abort: `promise` rejects with its reason, and
+   * `stop()` removes the listener once the run ends.
+   */
+  #listenForAbort() {
     const { signal } = this;
     if (!signal) return undefined;
     const { promise, reject } = Promise.withResolvers<never>();
     // It's only ever raced: don't report it as unhandled when nothing waits.
     promise.catch(() => {});
     const onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
+    signal.addEventListener("abort", onAbort);
     return {
       promise,
       stop: () => signal.removeEventListener("abort", onAbort),
