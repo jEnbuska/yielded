@@ -40,10 +40,10 @@ These are the first versions with the native Iterator helpers, which the library
 
 No special TypeScript `lib` settings are needed specifically for this package. The table below shows what standard configs already cover everything:
 
-| Environment                | Recommended `lib`            | Notes                                                           |
-| -------------------------- | ---------------------------- | --------------------------------------------------------------- |
-| Node.js                    | `["ES2022"]` or `["ESNext"]` | `AbortSignal` (for `withSignal`) is included via `@types/node`  |
-| Browser (React, Vue, etc.) | `["ES2022", "DOM"]`          | Standard browser config; `AbortSignal` comes from the `DOM` lib |
+| Environment                | Recommended `lib`            | Notes                                                               |
+| -------------------------- | ---------------------------- | ------------------------------------------------------------------- |
+| Node.js                    | `["ES2022"]` or `["ESNext"]` | `AbortSignal` (for `from`'s `signal`) is included via `@types/node` |
+| Browser (React, Vue, etc.) | `["ES2022", "DOM"]`          | Standard browser config; `AbortSignal` comes from the `DOM` lib     |
 
 > **`DOM.Iterable` is NOT required by `@jenbuska/yielded`.**  
 > You may see it in the `examples/react-vite` project — that is standard boilerplate for Vite browser apps (it adds `Symbol.iterator` support to DOM APIs such as `NodeList` and `HTMLCollection`) and has nothing to do with this library's types. Include it in your own config if your application code iterates over DOM collections directly.
@@ -107,7 +107,30 @@ Yielded.from(asyncGenerator());
 
 // From promises
 Yielded.from(Promise.resolve([1, 2, 3]));
+
+// With an AbortSignal for the whole pipeline (see "Cancellation")
+Yielded.from([1, 2, 3], { signal: controller.signal });
 ```
+
+### Cancellation
+
+`Yielded.from(source, { signal })` takes an `AbortSignal` for the whole pipeline. Every operator, `awaited()` and `parallel(n)` after `from` carries it, in every flow.
+
+```typescript
+const controller = new AbortController();
+const promise = Yielded.from(hugeDataset, { signal: controller.signal })
+  .parallel(10)
+  .map(async (item) => await processItem(item))
+  .toArray();
+
+// Later: stops the pipeline and closes the source
+controller.abort();
+```
+
+- Aborting stops the pipeline: the resolver settles with what it has so far, as if the source had ended, and the source is closed (its `finally` blocks run).
+- A signal that is already aborted when the resolver starts reads nothing from the source.
+- Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
+- The signal isn't passed to your callbacks: give it to the work they do yourself, such as `fetch(url, { signal })`.
 
 ## API Reference
 
@@ -370,22 +393,6 @@ Yielded.from([1, 2, 3])
 // => [1, 10, 2, 20, 3, 30]
 ```
 
-#### `withSignal(signal)`
-
-Attach an AbortSignal to cancel async operations.
-
-```typescript
-const controller = new AbortController();
-const promise = Yielded.from(hugeDataset)
-  .parallel(10)
-  .map(async (item) => await processItem(item))
-  .withSignal(controller.signal)
-  .toArray();
-
-// Later: cancel the operation
-controller.abort();
-```
-
 ### Terminal Operations (Resolvers)
 
 These operations consume the iterator and return a final result:
@@ -599,7 +606,7 @@ async function getCustomersForOrganization(
   const { page, pageSize, sortBy, sortDirection } = pagination;
 
   return (
-    Yielded.from(getContractors(organizationId))
+    Yielded.from(getContractors(organizationId), { signal })
       // Allow up to 5 concurrent API calls
       .parallel(5)
       .flatMap(async (contractor) => {
@@ -618,7 +625,6 @@ async function getCustomersForOrganization(
       .sorted(createComparator({ sortBy, sortDirection }))
       .drop(page * pageSize)
       .take(pageSize)
-      .withSignal(signal)
       .toArray()
   );
 }
