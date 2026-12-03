@@ -1,3 +1,5 @@
+import type { IYieldedSource } from "../generators/source.ts";
+
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
 export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
   const result = iterator.return?.();
@@ -7,51 +9,50 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 }
 
 /**
- * The base of every resolver: it holds the pipeline's last generator, linked
- * to the steps before it, and the signal given to `Yielded.from`. A resolver
- * closes the whole pipeline once it settles, and throws the signal's reason
- * if the signal aborts before then: `SyncResolversDisposableParent` and
- * `AsyncResolversDisposableParent` do that for their flows.
+ * The base of every resolver: it holds the pipeline's last step and its
+ * source, which every step of the pipeline shares, with the signal given to
+ * `Yielded.from`. A resolver closes the pipeline once it settles, and throws
+ * the signal's reason if the signal aborts before then:
+ * `SyncResolversDisposableParent` and `AsyncResolversDisposableParent` do
+ * that for their flows.
  */
-/** The step before this one: disposing a step disposes its parent too. */
-export type IDisposableParent = ResolversDisposableParent<any> | undefined;
-
 export class ResolversDisposableParent<
   T extends IteratorObject<any> | AsyncGenerator<any>,
 > {
   protected readonly generator: T;
 
-  /** The signal given to `Yielded.from`, carried through every step. */
-  protected readonly signal?: AbortSignal;
+  protected readonly source?: IYieldedSource;
 
-  readonly #parent: IDisposableParent;
-
-  constructor(parent: IDisposableParent, generator: T, signal?: AbortSignal) {
-    this.#parent = parent;
+  constructor(generator: T, source?: IYieldedSource) {
     this.generator = generator;
-    this.signal = signal;
+    this.source = source;
+  }
+
+  /** The signal given to `Yielded.from`. */
+  protected get signal(): AbortSignal | undefined {
+    return this.source?.signal;
   }
 
   /**
-   * Closes this step, then every step before it, up to the source, without
-   * waiting for any of them: a generator that hasn't started doesn't close
-   * its upstream when it's returned, so each one is returned on its own.
+   * Closes the pipeline without waiting: its last step, which closes every
+   * step before it that has started, and its source, for when one of them
+   * hasn't. A generator that hasn't started doesn't close what it reads.
    */
   protected dispose(): void {
     close(this.generator);
-    this.#parent?.dispose();
+    if (this.source) close(this.source);
   }
 
   /**
-   * Like `dispose()`, but waits for each step's `return()` before it moves
-   * to the step before it, so a source's async cleanup has finished when
-   * it settles.
+   * Like `dispose()`, but it waits for the last step's `return()`, then for
+   * the source's, so the source's async cleanup has finished when it
+   * settles.
    */
   protected async disposeAsync(): Promise<void> {
     try {
       await this.generator.return?.(undefined);
     } finally {
-      await this.#parent?.disposeAsync();
+      await this.source?.return();
     }
   }
 

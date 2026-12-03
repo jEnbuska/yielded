@@ -1,6 +1,6 @@
 import type { IMaybeAsync } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IDisposableParent } from "../ResolversDisposableParent.ts";
+import type { IYieldedSource } from "../../generators/source.ts";
 import { consumeAsync } from "../apply/consume.ts";
 import { countAsync } from "../apply/count.ts";
 import { everyAsync } from "../apply/every.ts";
@@ -27,11 +27,10 @@ export class AsyncYieldedResolver<T>
   implements IAsyncYieldedResolver<T>
 {
   protected constructor(
-    parent: IDisposableParent,
     generator: IYieldedAsyncGenerator<T>,
-    signal?: AbortSignal,
+    source?: IYieldedSource,
   ) {
-    super(parent, generator, signal);
+    super(generator, source);
   }
 
   [Symbol.asyncIterator]() {

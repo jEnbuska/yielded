@@ -18,54 +18,38 @@ export class AsyncResolversDisposableParent<
     return this.disposeAsync();
   }
 
-  /** Runs `resolver` over `iterate()`, and closes the pipeline. */
-  protected resolve<TArgs extends any[], TReturn>(
+  /**
+   * Runs `resolver` over the pipeline, read with `pull()`, and closes the
+   * pipeline once it settles. It rejects with the signal's reason as soon as
+   * the signal aborts, also while the resolver waits for one of its own
+   * callbacks. Reads may overlap: the parallel flow's resolvers make several
+   * at a time.
+   */
+  protected async resolve<TArgs extends any[], TReturn>(
     resolver: (
       generator: IYieldedAsyncGenerator<T>,
       ...args: TArgs
     ) => Promise<TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    return this.abortable(() =>
-      resolver(this.iterate(this.generator), ...args),
-    );
-  }
-
-  /**
-   * Runs `run`, but rejects with the signal's reason as soon as the signal
-   * aborts, and closes the pipeline once it settles.
-   */
-  protected async abortable<TReturn>(
-    run: () => Promise<TReturn>,
-  ): Promise<TReturn> {
-    this.throwIfAborted();
-    const abortListener = this.#listenForAbort();
     try {
-      const running = run();
-      if (!abortListener) return await running;
-      // Once the abort wins, the run's own outcome has nowhere to go.
-      running.catch(() => {});
-      return await Promise.race([running, abortListener.promise]);
+      return await this.#abortable(() =>
+        resolver(this.#pulled(this.generator), ...args),
+      );
     } finally {
-      abortListener?.stop();
       this.dispose();
     }
   }
 
   /**
-   * Iterates `source`, the end of the pipeline, and closes it and the
-   * pipeline once the iteration ends.
+   * Iterates `source`, the end of the pipeline, with `pull()`, and closes it
+   * and the pipeline once the iteration ends.
    */
   protected async *iterate<TItem>(
-    source: AsyncIterator<TItem>,
+    source: IYieldedAsyncGenerator<TItem>,
   ): AsyncGenerator<TItem, void, undefined> {
-    this.throwIfAborted();
     try {
-      while (true) {
-        const result = await this.pull(source);
-        if (result.done) return;
-        yield result.value;
-      }
+      yield* this.#pulled(source);
     } finally {
       close(source);
       this.dispose();
@@ -73,20 +57,46 @@ export class AsyncResolversDisposableParent<
   }
 
   /**
-   * `source.next()`, but it rejects with the signal's reason as soon as the
-   * signal aborts, and closes the pipeline then.
+   * `source.next()`, but it rejects with the signal's reason, and closes the
+   * pipeline, as soon as the signal aborts.
    */
-  protected async pull<TItem>(
+  protected pull<TItem>(
     source: AsyncIterator<TItem>,
   ): Promise<IteratorResult<TItem>> {
+    return this.#abortable(() => source.next());
+  }
+
+  /** `source`, with every `next()` made with `pull()`. */
+  #pulled<TItem>(
+    source: IYieldedAsyncGenerator<TItem>,
+  ): IYieldedAsyncGenerator<TItem> {
+    return {
+      next: () => this.pull(source),
+      return: (value) => source.return(value),
+      throw: (error) => source.throw(error),
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      async [Symbol.asyncDispose]() {
+        await source.return(undefined);
+      },
+    };
+  }
+
+  /**
+   * Runs `run`, but rejects with the signal's reason, and closes the
+   * pipeline, if the signal aborts before it starts, while it runs or by the
+   * time it settles.
+   */
+  async #abortable<TReturn>(run: () => Promise<TReturn>): Promise<TReturn> {
     this.throwIfAborted();
     const abortListener = this.#listenForAbort();
-    const pending = source.next();
-    if (!abortListener) return pending;
-    // Once the abort wins, the read's own outcome has nowhere to go.
-    pending.catch(() => {});
+    if (!abortListener) return run();
     try {
-      const result = await Promise.race([pending, abortListener.promise]);
+      const running = run();
+      // Once the abort wins, the run's own outcome has nowhere to go.
+      running.catch(() => {});
+      const result = await Promise.race([running, abortListener.promise]);
       this.throwIfAborted();
       return result;
     } catch (error) {

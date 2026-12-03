@@ -1,5 +1,6 @@
 import type { IAsyncYielded } from "../../async/types.ts";
 import { ParallelGeneratorResolver } from "../../resolvers/parallel/ParallelGeneratorResolver.ts";
+import { close } from "../../resolvers/ResolversDisposableParent.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
@@ -67,13 +68,20 @@ export async function* parallelToAwaited<T>(
     },
   });
 
-  while (true) {
-    while (buffer.length) {
-      yield buffer.shift()!;
-      producerResolves.shift()?.();
+  try {
+    while (true) {
+      while (buffer.length) {
+        yield buffer.shift()!;
+        producerResolves.shift()?.();
+      }
+      if (done) return;
+      await consumerResolvable.promise;
+      consumerResolvable = Promise.withResolvers<void>();
     }
-    if (done) return;
-    await consumerResolvable.promise;
-    consumerResolvable = Promise.withResolvers<void>();
+  } finally {
+    // Returned before the end: close what it reads, as a `for await` would,
+    // and let go of the items waiting for this consumer.
+    close(generator);
+    for (const resolve of producerResolves.splice(0)) resolve();
   }
 }
