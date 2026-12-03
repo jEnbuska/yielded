@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
 import { createTestSets } from "../utils/createTestSets.ts";
 describe("maxBy", () => {
   const modulo4 = (n: number) => n % 4;
@@ -96,5 +96,40 @@ describe("maxBy", () => {
         | undefined;
       expect(result).toBe(3);
     });
+  });
+
+  describe("empty with 0 as default returns 0", () => {
+    createTestSets<number>([]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        // The union of the three classes can't pick an overload.
+        const withDefault = yielded as {
+          maxBy(selector: typeof modulo4, defaultValue: number): unknown;
+        };
+        expect(await withDefault.maxBy(modulo4, 0)).toBe(0);
+      });
+    });
+  });
+
+  // Only the types are checked: the callbacks are never called, so no
+  // pipeline is consumed.
+  test("types", () => {
+    const { sync, awaited, parallel } = createTestSets<number>([]);
+    const none: string = "none";
+    expectTypeOf(() => sync.maxBy(modulo4)).returns.toEqualTypeOf<number>();
+    expectTypeOf(() => sync.maxBy(modulo4, none)).returns.toEqualTypeOf<
+      number | string
+    >();
+    expectTypeOf(() => awaited.maxBy(modulo4)).returns.toEqualTypeOf<
+      Promise<number>
+    >();
+    expectTypeOf(() => awaited.maxBy(modulo4, none)).returns.toEqualTypeOf<
+      Promise<number | string>
+    >();
+    expectTypeOf(() => parallel.maxBy(modulo4)).returns.toEqualTypeOf<
+      Promise<number>
+    >();
+    expectTypeOf(() => parallel.maxBy(modulo4, none)).returns.toEqualTypeOf<
+      Promise<number | string>
+    >();
   });
 });
