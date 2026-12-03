@@ -101,13 +101,13 @@ Don't run `rebase-prs` or rebase other PRs that fell behind: the user or each PR
 
 A bug fix comes in two PRs, both this session's own: a draft reproduction PR with only the failing tests, and the fix PR on top of it. The rules are in the root's "Branches, commits and PRs". Bug PRs opened before them (#227) keep going as they are.
 
+The session has a worktree for each branch, both named after their branch (the `tickets` skill, section 3): it starts in `.claude/worktrees/<N>-repro`, and creates `.claude/worktrees/<N>-<name>` beside it for the fix. It goes between them with `cd`, never `git switch`, and keeps each branch in its own folder. The commands below start in the folder named before each block. In the Claude desktop app, add the fix worktree to the session's folders once it's made (`request_directory` with its absolute path): a `cd` into a folder outside them doesn't last past the command, and the force-push hook checks the branch of the folder the session is in.
+
 ### The reproduction PR
 
-It replaces section 1's empty "Start" commit: it's the first draft PR the bug's session opens.
+It replaces section 1's empty "Start" commit: it's the first draft PR the bug's session opens. In `.claude/worktrees/<N>-repro`, on `<N>-repro`, cut from `origin/dev`:
 
 ```bash
-git fetch origin
-git switch -c <N>-repro origin/dev
 # add only the failing tests, then commit them
 git push -u origin <N>-repro
 gh pr create --draft --base dev --title "<N>-repro: failing test for <bug>" --body-file <file>
@@ -120,8 +120,13 @@ gh pr create --draft --base dev --title "<N>-repro: failing test for <bug>" --bo
 
 ### The fix PR
 
+Create the fix worktree from the pushed reproduction. In `.claude/worktrees/<N>-repro`:
+
 ```bash
-git switch -c <N>-<name> <N>-repro
+git fetch origin
+git worktree add ../<N>-<name> -b <N>-<name> origin/<N>-repro
+cd ../<N>-<name>
+pnpm install --frozen-lockfile
 # fix the bug and commit
 git push -u origin <N>-<name>
 gh pr create --draft --base dev --title "<N>-<name>" --body-file <file>
@@ -134,29 +139,30 @@ gh pr create --draft --base dev --title "<N>-<name>" --body-file <file>
 
 ### Changing the tests
 
-A new or changed test for the bug goes on `<N>-repro` first, and the fix branch is rebased onto it:
+A new or changed test for the bug goes on `<N>-repro` first, in its worktree, and the fix branch is then rebased onto it. Both worktrees share one repository, so the fix worktree sees the new `<N>-repro` commit without a fetch. In `.claude/worktrees/<N>-<name>`:
 
 ```bash
-git switch <N>-repro
+cd ../<N>-repro
 # change the tests, commit, git push
-git switch <N>-<name>
+cd ../<N>-<name>
 git rebase <N>-repro
 git push --force-with-lease
 ```
 
 ### Keeping both up to date
 
-When `dev` moves, rebase the fix branch onto it with `--update-refs`, which moves `<N>-repro` along with it, then force-push each branch from that branch, as section 6 says:
+When `dev` moves, rebase `<N>-repro` onto it in its worktree, then move the fix branch's own commits onto the rebased `<N>-repro`. Until it's pushed, `origin/<N>-repro` is still the old reproduction, so it marks where the fix's own commits start. Then force-push each branch from its own worktree, as section 6 says. In `.claude/worktrees/<N>-<name>`:
 
 ```bash
+cd ../<N>-repro
 git fetch origin
-git switch <N>-<name>
-git rebase --update-refs origin/dev
+git rebase origin/dev
+cd ../<N>-<name>
+git rebase --onto <N>-repro origin/<N>-repro
 # run the checks on the fix branch, then
 git push --force-with-lease
-git switch <N>-repro
+cd ../<N>-repro
 git push --force-with-lease
-git switch <N>-<name>
 ```
 
 If `<N>-repro` has a commit the fix branch hasn't got yet, rebase the fix branch onto it first ("Changing the tests").
