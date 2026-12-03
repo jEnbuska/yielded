@@ -83,7 +83,7 @@ export class ParallelYieldedResolver<T>
 
   reduce<TOut>(
     reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
-    initialValue: IMaybeAsync<TOut>,
+    initialValue: TOut,
   ): Promise<TOut>;
 
   reduce(reducer: (acc: T, next: T, index: number) => T): Promise<T>;
