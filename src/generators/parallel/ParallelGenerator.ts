@@ -291,7 +291,9 @@ export class ParallelGenerator<
             await iterable.next(),
           );
           if (next.done) continue;
-          this.#buffer.unshift(iterable);
+          // To the back, as in #getNextFromBuffer: once the source is done, the
+          // inner iterables keep taking turns instead of draining one by one.
+          this.#buffer.push(iterable);
           break;
         }
         resolve();
