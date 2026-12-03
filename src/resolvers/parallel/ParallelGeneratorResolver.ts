@@ -52,6 +52,8 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   #running = 0;
 
+  #removeAbortListener = () => {};
+
   private constructor(
     _name: IParallelResolverName,
     generator: IYieldedParallelGenerator<T>,
@@ -65,10 +67,15 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#generator = generator;
     this.#onNext = onNext;
     this.#onDone = onDone;
-    signal?.addEventListener("abort", () => {
-      onDone?.(this.#resolve);
-      this.#state = "resolved";
-    });
+    if (signal) {
+      const onAbort = () => {
+        onDone?.(this.#resolve);
+        this.#state = "resolved";
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.#removeAbortListener = () =>
+        signal.removeEventListener("abort", onAbort);
+    }
     if (signal?.aborted) {
       this.#state = "depleted";
     }
@@ -135,6 +142,8 @@ export class ParallelGeneratorResolver<T, TReturn> {
       }
     } catch (error) {
       this.#reject(error);
+    } finally {
+      this.#removeAbortListener();
     }
     return this.#resolvable.promise;
   }

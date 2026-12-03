@@ -107,6 +107,7 @@ describe("ParallelGenerator", () => {
           },
         }),
         5,
+        undefined,
       ).toArray();
 
       const expected = inputTemplate
@@ -136,6 +137,7 @@ describe("ParallelGenerator", () => {
           },
         }),
         3,
+        undefined,
       ).toArray();
       expect(array).toStrictEqual([3, 2, 4, 1, 5]);
     });
@@ -160,6 +162,7 @@ describe("ParallelGenerator", () => {
           },
         }),
         2,
+        undefined,
       ).toArray();
       expect(array).toStrictEqual([2, 3, 4, 1, 5]);
     });

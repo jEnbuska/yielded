@@ -25,13 +25,15 @@ describe("minBy", () => {
   });
 
   describe("with aborted signal", () => {
-    const { modes } = createTestSets([2, 1, 3, 5, 4]);
+    const controller = new AbortController();
+    controller.abort();
+    const { modes } = createTestSets([2, 1, 3, 5, 4], {
+      signal: controller.signal,
+    });
     modes.forEach(({ mode, yielded }) => {
-      const controller = new AbortController();
-      controller.abort();
       test(mode, async () => {
         async function apply(): Promise<number> {
-          return yielded.withSignal(controller.signal).minBy(modulo4);
+          return yielded.minBy(modulo4);
         }
         await expect(apply()).rejects.toThrowError(TypeError);
       });
@@ -39,57 +41,47 @@ describe("minBy", () => {
   });
 
   describe("with aborted signal and default", () => {
-    const { sync, awaited, parallel, parallelDelayed, mixedParallel } =
-      createTestSets([2, 1, 3, 5, 4]);
     const controller = new AbortController();
     controller.abort();
+    const { sync, awaited, parallel, parallelDelayed, mixedParallel } =
+      createTestSets([2, 1, 3, 5, 4], { signal: controller.signal });
     test("sync", () => {
-      expect(
-        sync.withSignal(controller.signal).minBy(modulo4, "0") satisfies
-          | number
-          | string,
-      ).toBe("0");
+      expect(sync.minBy(modulo4, "0") satisfies number | string).toBe("0");
     });
     test("awaited", async () => {
       expect(
-        (await awaited
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
+        (await awaited.minBy(modulo4, "0")) satisfies number | string,
       ).toBe("0");
     });
     test("parallel", async () => {
       expect(
-        (await parallel
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
+        (await parallel.minBy(modulo4, "0")) satisfies number | string,
       ).toBe("0");
     });
     test("parallelDelayed", async () => {
       expect(
-        (await parallel
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
+        (await parallel.minBy(modulo4, "0")) satisfies number | string,
       ).toBe("0");
     });
     test("mixedParallel", async () => {
       expect(
-        (await parallel
-          .withSignal(controller.signal)
-          .minBy(modulo4, "0")) satisfies number | string,
+        (await parallel.minBy(modulo4, "0")) satisfies number | string,
       ).toBe("0");
     });
   });
 
   describe("with signal aborted during run", () => {
-    const { modes } = createTestSets([2, 1, 3, 5, 4]);
-    modes.forEach(({ mode, yielded }) => {
-      const controller = new AbortController();
+    const modes = createTestSets([]).modes.map(({ mode }) => mode);
+    modes.forEach((mode) => {
       test(mode, async () => {
+        const controller = new AbortController();
+        const { yielded } = createTestSets([2, 1, 3, 5, 4], {
+          signal: controller.signal,
+        }).modes.find((set) => set.mode === mode)!;
         const result = (await yielded
           .tap((_, index) => {
             if (index === 2) controller.abort();
           })
-          .withSignal(controller.signal)
           .minBy(modulo4)) satisfies number | undefined;
         expect(result).not.toBeUndefined();
       });

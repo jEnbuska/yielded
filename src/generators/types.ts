@@ -1,6 +1,5 @@
 import type { IYieldedFlow } from "../general/types.ts";
 import type { IYieldedToSet } from "../resolvers/apply/toSet.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
 import type { IYieldedBatch } from "./apply/batch.ts";
 import type { IYieldedChunkBy } from "./apply/chunkBy.ts";
 import type { IYieldedDrop } from "./apply/drop.ts";
@@ -47,9 +46,7 @@ export interface ISharedYieldedOperations<T, TFlow extends IYieldedFlow>
     IYieldedFlat<T, TFlow>,
     IYieldedTap<T, TFlow>,
     IYieldedToSet<T, TFlow>,
-    IYieldedMapPairwise<T, TFlow> {
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, TFlow>;
-}
+    IYieldedMapPairwise<T, TFlow> {}
 
 export type IDisposableParent =
   | (Disposable & (IteratorObject<any> | AsyncGenerator<any>))

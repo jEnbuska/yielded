@@ -2,42 +2,47 @@ import { expect } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { delay } from "./delay.ts";
 
+/** The options the test sets pass to `Yielded.from`. */
+type IFromOptions = { signal?: AbortSignal };
+
 export type TestSetMode =
   | "sync"
   | `async${string}`
   | `${string}parallel${string}`;
 
-const createAwaitedDelayed = <T>(array: T[]) =>
-  Yielded.from(array)
+const createAwaitedDelayed = <T>(array: T[], options?: IFromOptions) =>
+  Yielded.from(array, options)
     .awaited()
     .map((it) => delay(it, 1));
-const createAwaited = <T>(array: T[]) => Yielded.from(array).awaited();
-const createParallel = <T>(array: T[]) => Yielded.from(array).parallel(2);
-const createParallelDelayed = <T>(array: T[]) =>
-  Yielded.from(array)
+const createAwaited = <T>(array: T[], options?: IFromOptions) =>
+  Yielded.from(array, options).awaited();
+const createParallel = <T>(array: T[], options?: IFromOptions) =>
+  Yielded.from(array, options).parallel(2);
+const createParallelDelayed = <T>(array: T[], options?: IFromOptions) =>
+  Yielded.from(array, options)
     .parallel(3)
     .map((it) => delay(it, 1));
-const createMixedParallel = <T>(array: T[]) =>
-  Yielded.from(array)
+const createMixedParallel = <T>(array: T[], options?: IFromOptions) =>
+  Yielded.from(array, options)
     .map((it) => Promise.resolve(it))
     .awaited()
     .map((it) => it)
     .parallel(3)
     .map((it) => delay(it, 1));
 
-const createParallel50 = <T>(array: T[]) =>
-  Yielded.from(array)
+const createParallel50 = <T>(array: T[], options?: IFromOptions) =>
+  Yielded.from(array, options)
     .map((it) => Promise.resolve(it))
     .parallel(50)
     .map((it) => delay(it, 1));
-export function createTestSets<T>(array: T[]) {
-  const awaitedDelayed = createAwaitedDelayed(array);
-  const awaited = createAwaited(array);
-  const sync = Yielded.from(array);
-  const parallel = createParallel(array);
-  const parallelDelayed = createParallelDelayed(array);
-  const mixedParallel = createMixedParallel(array);
-  const parallel50 = createParallel50(array);
+export function createTestSets<T>(array: T[], options?: IFromOptions) {
+  const awaitedDelayed = createAwaitedDelayed(array, options);
+  const awaited = createAwaited(array, options);
+  const sync = Yielded.from(array, options);
+  const parallel = createParallel(array, options);
+  const parallelDelayed = createParallelDelayed(array, options);
+  const mixedParallel = createMixedParallel(array, options);
+  const parallel50 = createParallel50(array, options);
 
   const nonOrdered = [
     { mode: "parallel", yielded: parallel },
@@ -67,9 +72,11 @@ export function createTestSets<T>(array: T[]) {
     parallelDelayed,
     mixedParallel,
     empty: Yielded.from<T>([]),
-    fromArray: Yielded.from(array),
-    fromPromises: Yielded.from(array).map((next) => Promise.resolve(next)),
-    fromResolvedPromises: Yielded.from(array)
+    fromArray: Yielded.from(array, options),
+    fromPromises: Yielded.from(array, options).map((next) =>
+      Promise.resolve(next),
+    ),
+    fromResolvedPromises: Yielded.from(array, options)
       .map((next) => Promise.resolve(next))
       .awaited()
       .map((next) => Promise.resolve(next)),
