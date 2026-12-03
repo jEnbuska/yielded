@@ -183,6 +183,65 @@ describe("Yielded.from(source, { signal })", () => {
     });
   });
 
+  // #173: an abort from a callback upstream of the last operator used to make
+  // the abort listener call return() on a generator that was still running.
+  // That threw an uncaught 'Generator is already running' from the listener,
+  // and the pipeline kept going.
+  describe("sync, abort from a callback upstream of the last operator", () => {
+    /**
+     * Runs `run` and returns what it gave and the errors thrown outside it.
+     * Node reports an error thrown by an abort listener as an uncaught
+     * exception on a later tick, so this waits for one macrotask before it
+     * stops listening.
+     */
+    async function withUncaught<T>(run: () => T) {
+      const uncaught: unknown[] = [];
+      const onUncaught = (error: unknown) => uncaught.push(error);
+      process.on("uncaughtException", onUncaught);
+      try {
+        const result = run();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return { result, uncaught };
+      } finally {
+        process.off("uncaughtException", onUncaught);
+      }
+    }
+
+    function abortingPipeline() {
+      const controller = new AbortController();
+      const { state, generator } = trackedSource(4);
+      const yielded = Yielded.from(generator(), { signal: controller.signal })
+        .map((x) => {
+          if (x === 2) controller.abort();
+          return x;
+        })
+        .filter(() => true);
+      return { state, yielded };
+    }
+
+    test("toArray", async () => {
+      const { state, yielded } = abortingPipeline();
+      const { result, uncaught } = await withUncaught(() => yielded.toArray());
+      expect(uncaught).toEqual([]);
+      expect(result).toEqual([1, 2]);
+      expect(state.read).toEqual([1, 2]);
+      expect(state.closed).toBe(true);
+    });
+
+    test("for...of", async () => {
+      const { state, yielded } = abortingPipeline();
+      const { result, uncaught } = await withUncaught(() => {
+        const seen: number[] = [];
+        for (const x of yielded) seen.push(x);
+        return seen;
+      });
+      expect(uncaught).toEqual([]);
+      expect(result).toEqual([1, 2]);
+      expect(state.read).toEqual([1, 2]);
+      expect(state.closed).toBe(true);
+    });
+  });
+
   describe("abort before iteration", () => {
     test("reads nothing from the source", async () => {
       const sync = trackedSource(3);
