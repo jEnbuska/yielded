@@ -424,9 +424,7 @@ describe("Yielded.from(source, { signal })", () => {
         expect(listeners(signal)).toHaveLength(0);
       });
 
-      // Breaking out of a parallel pipeline's loop doesn't stop its
-      // resolver yet (#175), so only the full iteration is tested there.
-      test.each(mode.includes("parallel") ? [false] : [false, true])(
+      test.each([false, true])(
         "iterating, breaking out: %s",
         async (breakOut) => {
           const { signal } = new AbortController();
