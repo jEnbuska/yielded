@@ -47,25 +47,38 @@ export class AsyncResolversDisposableParent<
     source: AsyncIterator<TItem>,
   ): AsyncGenerator<TItem, void, undefined> {
     this.throwIfAborted();
-    const abortListener = this.#listenForAbort();
     try {
       while (true) {
-        this.signal?.throwIfAborted();
-        const pending = source.next();
-        let result: IteratorResult<TItem>;
-        if (abortListener) {
-          pending.catch(() => {});
-          result = await Promise.race([pending, abortListener.promise]);
-        } else {
-          result = await pending;
-        }
+        const result = await this.pull(source);
         if (result.done) return;
         yield result.value;
       }
     } finally {
-      abortListener?.stop();
       close(source);
       this.dispose();
+    }
+  }
+
+  /**
+   * `source.next()`, but it rejects with the signal's reason as soon as the
+   * signal aborts, and closes the pipeline then.
+   */
+  protected async pull<TItem>(
+    source: AsyncIterator<TItem>,
+  ): Promise<IteratorResult<TItem>> {
+    this.throwIfAborted();
+    const abortListener = this.#listenForAbort();
+    const pending = source.next();
+    if (!abortListener) return pending;
+    // Once the abort wins, the read's own outcome has nowhere to go.
+    pending.catch(() => {});
+    try {
+      return await Promise.race([pending, abortListener.promise]);
+    } catch (error) {
+      if (this.signal?.aborted) this.dispose();
+      throw error;
+    } finally {
+      abortListener.stop();
     }
   }
 

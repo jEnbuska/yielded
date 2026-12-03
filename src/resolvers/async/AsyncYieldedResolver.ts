@@ -39,7 +39,7 @@ export class AsyncYieldedResolver<T>
   }
 
   next() {
-    return this.generator.next();
+    return this.pull(this.generator);
   }
 
   return() {

@@ -122,4 +122,80 @@ describe("dispose", () => {
     await yielded[Symbol.asyncDispose]();
     expect(log).toStrictEqual(["finally"]);
   });
+
+  describe("a source that's an iterator itself is closed once", () => {
+    function customSource() {
+      const state = { returns: 0 };
+      let i = 0;
+      const next = () =>
+        i < 3
+          ? { done: false as const, value: ++i }
+          : { done: true as const, value: undefined };
+      const close = () => {
+        state.returns++;
+        return { done: true as const, value: undefined };
+      };
+      return {
+        state,
+        sync: {
+          [Symbol.iterator]() {
+            return this;
+          },
+          next,
+          return: close,
+        },
+        async: {
+          [Symbol.asyncIterator]() {
+            return this;
+          },
+          next: async () => next(),
+          return: async () => close(),
+        },
+      };
+    }
+    const { signal } = new AbortController();
+
+    test.each([undefined, signal])("sync, never read, signal: %s", (signal) => {
+      const { state, sync } = customSource();
+      {
+        using _yielded = Yielded.from(sync, { signal }).map((x) => x);
+      }
+      expect(state.returns).toBe(1);
+    });
+
+    test.each([undefined, signal])("sync, take(1), signal: %s", (signal) => {
+      const { state, sync } = customSource();
+      Yielded.from(sync, { signal }).take(1).toArray();
+      expect(state.returns).toBe(1);
+    });
+
+    test.each([undefined, signal])(
+      "sync, read to the end, signal: %s",
+      (signal) => {
+        const { state, sync } = customSource();
+        Yielded.from(sync, { signal }).toArray();
+        expect(state.returns).toBe(0);
+      },
+    );
+
+    test.each([undefined, signal])(
+      "async, never read, signal: %s",
+      async (signal) => {
+        const { state, async } = customSource();
+        {
+          await using _yielded = Yielded.from(async, { signal }).map((x) => x);
+        }
+        expect(state.returns).toBe(1);
+      },
+    );
+
+    test.each([undefined, signal])(
+      "async, take(1), signal: %s",
+      async (signal) => {
+        const { state, async } = customSource();
+        await Yielded.from(async, { signal }).take(1).toArray();
+        expect(state.returns).toBe(1);
+      },
+    );
+  });
 });
