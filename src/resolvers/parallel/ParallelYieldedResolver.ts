@@ -50,10 +50,6 @@ export class ParallelYieldedResolver<T>
     return this.iterate(parallelToAwaited(this.generator, this._parallel));
   }
 
-  async [Symbol.asyncDispose]() {
-    await this.generator.return();
-  }
-
   async #apply<TReturn, TArgs extends any[]>(
     cb: (...args: TArgs) => IParallelResolverSubConfig<T, TReturn>,
     ...args: TArgs

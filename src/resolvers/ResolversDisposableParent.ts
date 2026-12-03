@@ -18,28 +18,33 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 export class ResolversDisposableParent<
   T extends IteratorObject<any> | AsyncGenerator<any>,
 > {
-  protected readonly generator: Disposable & T;
+  protected readonly generator: T;
 
   /** The signal given to `Yielded.from`, carried through every step. */
   protected readonly signal?: AbortSignal;
 
+  readonly #parent: IDisposableParent;
+
   constructor(parent: IDisposableParent, generator: T, signal?: AbortSignal) {
+    this.#parent = parent;
+    this.generator = generator;
     this.signal = signal;
-    // Disposing a step closes it, then every step before it, up to the
-    // source: a generator that hasn't started doesn't close its upstream
-    // when it's returned, so each one is returned on its own.
-    this.generator = Object.assign(generator, {
-      [Symbol.dispose]() {
-        close(generator);
-        parent?.[Symbol.dispose]();
-      },
-    });
+  }
+
+  /**
+   * Closes this step, then every step before it, up to the source: a
+   * generator that hasn't started doesn't close its upstream when it's
+   * returned, so each one is returned on its own.
+   */
+  [Symbol.dispose](): void {
+    close(this.generator);
+    this.#parent?.[Symbol.dispose]();
   }
 
   /** Closes the pipeline and throws the signal's reason if it's aborted. */
   protected throwIfAborted(): void {
     if (!this.signal?.aborted) return;
-    this.generator[Symbol.dispose]();
+    this[Symbol.dispose]();
     throw this.signal.reason;
   }
 }

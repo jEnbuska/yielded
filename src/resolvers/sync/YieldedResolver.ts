@@ -30,10 +30,6 @@ export class YieldedResolver<T>
     return this.iterate();
   }
 
-  [Symbol.dispose]() {
-    this.return();
-  }
-
   next(): IteratorResult<T, void | undefined> {
     return this.generator.next();
   }

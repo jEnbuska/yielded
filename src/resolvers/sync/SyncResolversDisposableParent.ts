@@ -25,7 +25,7 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
       this.signal?.throwIfAborted();
       return result;
     } finally {
-      this.generator[Symbol.dispose]();
+      this[Symbol.dispose]();
     }
   }
 
@@ -37,7 +37,7 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
         yield next;
       }
     } finally {
-      this.generator[Symbol.dispose]();
+      this[Symbol.dispose]();
     }
   }
 }

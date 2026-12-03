@@ -13,6 +13,12 @@ import {
 export class AsyncResolversDisposableParent<
   T,
 > extends ResolversDisposableParent<IYieldedAsyncGenerator<T>> {
+  /** Returns the last step, waiting for it, then closes the pipeline. */
+  async [Symbol.asyncDispose](): Promise<void> {
+    await this.generator.return();
+    this[Symbol.dispose]();
+  }
+
   /** Runs `resolver(generator, ...args)`, and closes the pipeline. */
   protected async resolve<TArgs extends any[], TReturn>(
     resolver: (
@@ -31,7 +37,7 @@ export class AsyncResolversDisposableParent<
       return await Promise.race([running, abortListener.promise]);
     } finally {
       abortListener?.stop();
-      this.generator[Symbol.dispose]();
+      this[Symbol.dispose]();
     }
   }
 
@@ -61,7 +67,7 @@ export class AsyncResolversDisposableParent<
     } finally {
       abortListener?.stop();
       close(source);
-      this.generator[Symbol.dispose]();
+      this[Symbol.dispose]();
     }
   }
 
