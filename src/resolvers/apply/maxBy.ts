@@ -72,7 +72,13 @@ export function handleMaxBySync(
     throw new TypeError(createGeneratorEmptyMsg("Yielded", method));
   }
   let current = first.value;
-  let currentMax = callback(current, index++);
+  let currentMax: number;
+  try {
+    currentMax = callback(current, index++);
+  } catch (error) {
+    generator.return?.();
+    throw error;
+  }
   for (const next of generator) {
     const value = callback(next, index++);
     if (value > currentMax) {
@@ -113,7 +119,13 @@ export async function handleMaxByAsync(
   }
   let index = 0;
   let acc = first.value;
-  let max = await callback(acc, index++);
+  let max: number;
+  try {
+    max = await callback(acc, index++);
+  } catch (error) {
+    await generator.return();
+    throw error;
+  }
   for await (const next of generator) {
     const numb = await callback(next, index++);
     if (numb > max) {
