@@ -9,7 +9,6 @@ import {
 import type { IResolverReturn, ISharedYieldedResolver } from "../types.ts";
 import { createGeneratorEmptyMsg } from "./utils/createGeneratorEmptyMsg.ts";
 import { getEmptySlot, isEmptySlot } from "./utils/emptySlot.ts";
-import { memoize } from "./utils/memoize.ts";
 
 export interface IYieldedMaxBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -144,25 +143,16 @@ export function handleMaxByParallel(
   callback: (next: unknown, index: number) => IMaybeAsync<number>,
   rest: unknown[],
 ): IParallelResolverSubConfig<unknown, unknown> {
-  let acc: { item: unknown | symbol; value: number | symbol } = {
+  let acc: { item: unknown | symbol; value: number } = {
     item: getEmptySlot(),
-    value: getEmptySlot(),
+    value: -Infinity,
   };
-  const getAccValue = memoize(callback);
   let index = 0;
   return {
     name,
     async onNext(value) {
-      if (isEmptySlot(acc.item)) {
-        acc.item = value;
-        return;
-      }
-      if (isEmptySlot(acc.value)) {
-        acc.value = await getAccValue(acc.item, 0);
-        index++;
-      }
       const numb = await callback(value, index++);
-      if (numb > acc.value) {
+      if (isEmptySlot(acc.item) || numb > acc.value) {
         acc = { value: numb, item: value };
       }
     },
