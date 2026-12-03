@@ -29,8 +29,8 @@ export type IYieldedIterableSource<
 
 /** The options `Yielded.from` takes as its second argument. */
 export type IYieldedFromOptions = {
-  /** Stops the whole pipeline when aborted: the resolver settles with what it
-   * has so far, and the source is closed. Every operator, `awaited()` and
-   * `parallel(n)` after `from` carries it. */
+  /** Stops the whole pipeline when aborted: the resolver throws the signal's
+   * `reason`, and every step is closed, the source included. Every operator,
+   * `awaited()` and `parallel(n)` after `from` carries it. */
   signal?: AbortSignal;
 };
