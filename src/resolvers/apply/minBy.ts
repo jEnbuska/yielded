@@ -13,25 +13,34 @@ import {
 export interface IYieldedMinBy<T, TFlow extends IYieldedFlow> {
   /**
    * Returns the item produced by the generator for which the selector
-   * returns the **the lowest numeric value**.
+   * returns the **lowest numeric value**.
    *
    * Iterates through all items, applying the `selector` to each one and
-   * keeping the item with the minimum returned number. If the generator
-   * produces no items, `undefined` is returned.
+   * keeping the item with the minimum returned number. The generator is
+   * fully consumed. Of items with the same value, the first one is kept. In
+   * the parallel flow the selectors run concurrently, so that is the one
+   * whose selector finished first.
+   *
+   * If the generator produces no items, `defaultValue` is returned. Without
+   * a `defaultValue`, it throws a `TypeError`.
    *
    * @example
    * ```ts
-   * Yielded.from([2,1,3,4])
-   *  .minBy(n => n) satisfies number // 1
+   * Yielded.from([2, 1, 3, 4])
+   *   .minBy(n => n) satisfies number // 1
    * ```
    * ```ts
    * Yielded.from<number>([])
-   *  .minBy(n => n) satisfies number // throw TypeError
-   *  ```
+   *   .minBy(n => n) satisfies number // throws TypeError
+   * ```
    * ```ts
    * Yielded.from<number>([])
-   *  .minBy(n => n, undefined) satisfies number | undefined // undefined
-   *  ```
+   *   .minBy(n => n, 0) satisfies number // 0
+   * ```
+   * ```ts
+   * Yielded.from<number>([])
+   *   .minBy(n => n, undefined) satisfies number | undefined // undefined
+   * ```
    */
   minBy(
     selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,

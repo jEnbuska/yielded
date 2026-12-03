@@ -13,25 +13,34 @@ import { getEmptySlot, isEmptySlot } from "./utils/emptySlot.ts";
 export interface IYieldedMaxBy<T, TFlow extends IYieldedFlow> {
   /**
    * Returns the item produced by the generator for which the selector
-   * returns the **the highest numeric value**.
+   * returns the **highest numeric value**.
    *
    * Iterates through all items, applying the `selector` to each one and
-   * keeping the item with the maximum returned number. If the generator
-   * produces no items, `undefined` is returned.
+   * keeping the item with the maximum returned number. The generator is
+   * fully consumed. Of items with the same value, the first one is kept. In
+   * the parallel flow the selectors run concurrently, so that is the one
+   * whose selector finished first.
+   *
+   * If the generator produces no items, `defaultValue` is returned. Without
+   * a `defaultValue`, it throws a `TypeError`.
    *
    * @example
    * ```ts
-   * Yielded.from([2,1,3,4])
-   *  .maxBy(n => n) satisfies number | undefined // 4
+   * Yielded.from([2, 1, 3, 4])
+   *   .maxBy(n => n) satisfies number // 4
    * ```
    * ```ts
    * Yielded.from<number>([])
-   *  .maxBy(n => n) satisfies number // throw TypeError
-   *  ```
+   *   .maxBy(n => n) satisfies number // throws TypeError
+   * ```
    * ```ts
    * Yielded.from<number>([])
-   *  .maxBy(n => n, undefined) satisfies number | undefined // undefined
-   *  ```
+   *   .maxBy(n => n, 0) satisfies number // 0
+   * ```
+   * ```ts
+   * Yielded.from<number>([])
+   *   .maxBy(n => n, undefined) satisfies number | undefined // undefined
+   * ```
    */
   maxBy(
     selector: (next: T) => ICallbackReturn<number, TFlow>,
