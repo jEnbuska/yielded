@@ -64,11 +64,11 @@ export class ResolversDisposableParent<
 
   /** Iterates `source`, the end of a sync pipeline, as `resolveSync` resolves one. */
   protected *iterateSync<TItem>(
-    source: Iterator<TItem>,
+    source: Iterable<TItem>,
   ): Generator<TItem, void, undefined> {
     this.throwIfAborted();
     try {
-      for (const next of { [Symbol.iterator]: () => source }) {
+      for (const next of source) {
         yield next;
       }
     } finally {
