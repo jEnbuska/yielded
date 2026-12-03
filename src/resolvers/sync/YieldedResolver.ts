@@ -27,11 +27,13 @@ export class YieldedResolver<T>
   }
 
   *[Symbol.iterator]() {
+    const removeAbortListener = this.listenToSignal();
     try {
       for (const next of this.generator) {
         yield next;
       }
     } finally {
+      removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }
@@ -57,9 +59,11 @@ export class YieldedResolver<T>
     cb: (...args: [IYieldedSyncGenerator<T>, ...TArgs]) => TReturn,
     ...args: TArgs
   ): TReturn {
+    const removeAbortListener = this.listenToSignal();
     try {
       return cb(this.generator, ...args);
     } finally {
+      removeAbortListener();
       this.generator[Symbol.dispose]();
     }
   }

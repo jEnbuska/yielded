@@ -26,3 +26,11 @@ export type IYieldedIterableSource<
     | Iterator<IMaybeAsync<T>, undefined | void, undefined | void>
     | AsyncIterable<IMaybeAsync<T>, void | undefined, void | undefined>
     | AsyncIterator<IMaybeAsync<T>, void | undefined, void | undefined>;
+
+/** The options `Yielded.from` takes as its second argument. */
+export type IYieldedFromOptions = {
+  /** Stops the whole pipeline when aborted: the resolver settles with what it
+   * has so far, and the source is closed. Every operator, `awaited()` and
+   * `parallel(n)` after `from` carries it. */
+  signal?: AbortSignal;
+};

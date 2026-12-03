@@ -1,6 +1,6 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync } from "../general/types.ts";
+import type { IMaybeAsync, IYieldedFromOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
 import { batchSync } from "../generators/apply/batch.ts";
@@ -28,15 +28,15 @@ import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
 import type { IYielded } from "./types.ts";
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     parent: IDisposableParent,
     generator: IYieldedSyncGenerator<T>,
+    signal: AbortSignal | undefined,
   ) {
-    super(parent, generator);
+    super(parent, generator, signal);
   }
 
   static #extractIterable(source: any): any {
@@ -60,31 +60,83 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * See {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/from}
    *
+   * `options.signal` is an `AbortSignal` for the whole pipeline: every
+   * operator, `awaited()` and `parallel(n)` after `from` carries it. Aborting
+   * it stops the pipeline: the resolver settles with what it has so far, as if
+   * the source had ended, and the source is closed (its `finally` blocks run).
+   * A signal that is already aborted when the resolver starts reads nothing.
+   * Once the resolver settles, the pipeline no longer listens to the signal.
+   * The signal isn't passed to the callbacks.
+   *
    * @example
    * Yielded<number>.from([1,2,3])
+   * @example
+   * ```ts
+   * const controller = new AbortController();
+   * Yielded.from([1, 2, 3, 4, 5], { signal: controller.signal })
+   *   .map((n) => n * 10)
+   *   .forEach((n) => {
+   *     if (n === 20) controller.abort();
+   *   }); // sees 10 and 20, then stops
+   * ```
    * */
-  static from<T>(iterable: Iterable<T, unknown, unknown>): IYielded<T>;
+  static from<T>(
+    iterable: Iterable<T, unknown, unknown>,
+    options?: IYieldedFromOptions,
+  ): IYielded<T>;
 
   /** Creates AsyncYielded from a Promise of an array
+   *
+   * `options.signal` is an `AbortSignal` for the whole pipeline: every
+   * operator, `awaited()` and `parallel(n)` after `from` carries it. Aborting
+   * it stops the pipeline: the resolver settles with what it has so far, as if
+   * the source had ended, and the source is closed (its `finally` blocks run).
+   * A signal that is already aborted when the resolver starts reads nothing.
+   * Once the resolver settles, the pipeline no longer listens to the signal.
+   * The signal isn't passed to the callbacks.
+   *
    * @example
    * Yielded<number>.from(Promise.resolve([1,2,3]))
    */
-  static from<T>(promise: Promise<Iterable<T>>): IAsyncYielded<T>;
+  static from<T>(
+    promise: Promise<Iterable<T>>,
+    options?: IYieldedFromOptions,
+  ): IAsyncYielded<T>;
 
   /** Creates AsyncYielded from any AsyncIterable
+   *
+   * `options.signal` is an `AbortSignal` for the whole pipeline: every
+   * operator, `awaited()` and `parallel(n)` after `from` carries it. Aborting
+   * it stops the pipeline: the resolver settles with what it has so far, as if
+   * the source had ended, and the source is closed (its `finally` blocks run).
+   * A signal that is already aborted when the resolver starts reads nothing.
+   * Once the resolver settles, the pipeline no longer listens to the signal.
+   * The signal isn't passed to the callbacks.
+   *
    * @example
    * Yielded.from(asyncGeneratorFunction())
+   * @example
+   * ```ts
+   * const controller = new AbortController();
+   * const result = await Yielded.from(hugeDataset, { signal: controller.signal })
+   *   .parallel(10)
+   *   .map(async (item) => await processItem(item))
+   *   .toArray();
+   * // controller.abort() stops the pipeline and closes the source
+   * ```
    * */
   static from<T>(
     asyncIterable: IMaybeAsync<
       AsyncIterable<T, unknown, unknown> | AsyncGenerator<T, unknown, unknown>
     >,
+    options?: IYieldedFromOptions,
   ): IAsyncYielded<T>;
 
-  static from(source: any) {
+  static from(source: any, options?: IYieldedFromOptions) {
+    const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      return new AsyncYielded<unknown>(undefined, iterable) as any;
+      return new AsyncYielded<unknown>(undefined, iterable, signal) as any;
     }
     return new Yielded<unknown>(
       undefined,
@@ -93,6 +145,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
           yield next;
         }
       })(),
+      signal,
     ) as any;
   }
 
@@ -103,7 +156,11 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     ) => IYieldedSyncGenerator<TNext>,
     ...args: TArgs
   ): IYielded<TNext> {
-    return new Yielded<TNext>(this.generator, next(this.generator, ...args));
+    return new Yielded<TNext>(
+      this.generator,
+      next(this.generator, ...args),
+      this.signal,
+    );
   }
 
   filter<TOut extends T>(
@@ -172,6 +229,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     return new AsyncYielded<Awaited<T>>(
       this.generator,
       syncToAwaited(this.generator),
+      this.signal,
     );
   }
 
@@ -189,6 +247,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
       this.generator,
       parallel(this.generator, count),
       count,
+      this.signal,
     );
   }
 
@@ -202,9 +261,5 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   chunkBy(...args: Parameters<IYielded<T>["chunkBy"]>) {
     return this.#next(chunkBySync, ...args);
-  }
-
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, "sync"> {
-    return new YieldedResolver<T>(this.parent, this.generator, signal);
   }
 }

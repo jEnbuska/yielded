@@ -26,7 +26,6 @@ import type {
 } from "../generators/parallel/types.ts";
 import type { IDisposableParent } from "../generators/types.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
 import type { IParallelYielded } from "./types.ts";
 
 export class ParallelYielded<T>
@@ -37,8 +36,9 @@ export class ParallelYielded<T>
     parent: IDisposableParent,
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
+    signal: AbortSignal | undefined,
   ) {
-    super(parent, generator, parallel);
+    super(parent, generator, parallel, signal);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -54,6 +54,7 @@ export class ParallelYielded<T>
       this.generator,
       nextGenerator,
       this._parallel,
+      this.signal,
     );
   }
 
@@ -110,6 +111,7 @@ export class ParallelYielded<T>
       this.generator,
       getEmptyAsyncGenerator<T>(),
       this._parallel,
+      this.signal,
     );
   }
 
@@ -130,6 +132,7 @@ export class ParallelYielded<T>
     return new AsyncYielded<Awaited<T>>(
       this.generator,
       parallelToAwaited(this.generator, this._parallel),
+      this.signal,
     );
   }
 
@@ -139,19 +142,11 @@ export class ParallelYielded<T>
       this.generator,
       parallelUpdate(this.generator, this._parallel, count),
       count,
+      this.signal,
     );
   }
 
   mapPairwise<TOut>(mapper: (previous: T, next: T) => IMaybeAsync<TOut>) {
     return this.#next(mapPairwiseParallel, mapper);
-  }
-
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, "parallel"> {
-    return new ParallelYieldedResolver<T>(
-      this.parent,
-      this.generator,
-      this._parallel,
-      signal,
-    );
   }
 }

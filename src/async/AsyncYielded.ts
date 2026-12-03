@@ -23,7 +23,6 @@ import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { AsyncYieldedResolver } from "../resolvers/async/AsyncYieldedResolver.ts";
-import type { ISharedYieldedResolver } from "../resolvers/types.ts";
 import type { IAsyncYielded } from "./types.ts";
 
 export class AsyncYielded<T>
@@ -33,8 +32,9 @@ export class AsyncYielded<T>
   public constructor(
     parent: IDisposableParent,
     generator: IYieldedAsyncGenerator<T>,
+    signal: AbortSignal | undefined,
   ) {
-    super(parent, generator);
+    super(parent, generator, signal);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -47,6 +47,7 @@ export class AsyncYielded<T>
     return new AsyncYielded<TNext>(
       this.generator,
       next(this.generator, ...args),
+      this.signal,
     );
   }
 
@@ -136,14 +137,11 @@ export class AsyncYielded<T>
       this.generator,
       parallel(this.generator, parallelCount),
       parallelCount,
+      this.signal,
     );
   }
 
   mapPairwise<TOut>(mapper: (previous: T, next: T) => IMaybeAsync<TOut>) {
     return this.#next(mapPairwiseAsync, mapper);
-  }
-
-  withSignal(signal?: AbortSignal): ISharedYieldedResolver<T, "async"> {
-    return new AsyncYieldedResolver<T>(this.parent, this.generator, signal);
   }
 }
