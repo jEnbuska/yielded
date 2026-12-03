@@ -50,10 +50,6 @@ export class AsyncYieldedResolver<T>
     return this.generator.throw(error);
   }
 
-  async [Symbol.asyncDispose]() {
-    await this.return();
-  }
-
   forEach(...args: Parameters<IAsyncYieldedResolver<T>["forEach"]>) {
     return this.resolve(forEachAsync, ...args);
   }

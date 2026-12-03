@@ -200,11 +200,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     ) => IYieldedSyncGenerator<TNext>,
     ...args: TArgs
   ): IYielded<TNext> {
-    return new Yielded<TNext>(
-      this.generator,
-      next(this.generator, ...args),
-      this.signal,
-    );
+    return new Yielded<TNext>(this, next(this.generator, ...args), this.signal);
   }
 
   filter<TOut extends T>(
@@ -271,7 +267,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
-      this.generator,
+      this,
       syncToAwaited(this.generator),
       this.signal,
     );
@@ -288,7 +284,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded<Awaited<T>>(
-      this.generator,
+      this,
       parallel(this.generator, count),
       count,
       this.signal,

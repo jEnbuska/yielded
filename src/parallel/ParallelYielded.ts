@@ -51,7 +51,7 @@ export class ParallelYielded<T>
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
-      this.generator,
+      this,
       nextGenerator,
       this._parallel,
       this.signal,
@@ -108,7 +108,7 @@ export class ParallelYielded<T>
       return this.#next(takeParallel<T>, count);
     }
     return new ParallelYielded(
-      this.generator,
+      this,
       getEmptyAsyncGenerator<T>(),
       this._parallel,
       this.signal,
@@ -130,7 +130,7 @@ export class ParallelYielded<T>
 
   awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
-      this.generator,
+      this,
       parallelToAwaited(this.generator, this._parallel),
       this.signal,
     );
@@ -139,7 +139,7 @@ export class ParallelYielded<T>
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded(
-      this.generator,
+      this,
       parallelUpdate(this.generator, this._parallel, count),
       count,
       this.signal,

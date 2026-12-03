@@ -43,6 +43,16 @@ describe("dispose", () => {
     expect(log).toStrictEqual(["finally"]);
   });
 
+  test("sync: using closes the source through a step that hasn't started", () => {
+    const { log, sync } = createSources();
+    const source = Yielded.from(sync());
+    expect(source.next()).toStrictEqual({ done: false, value: 1 });
+    {
+      using _yielded = source.map((x) => x);
+    }
+    expect(log).toStrictEqual(["finally"]);
+  });
+
   test("async source: Symbol.asyncDispose closes the source", async () => {
     const { log, async } = createSources();
     const yielded = Yielded.from(async()).map((x) => x);
@@ -58,6 +68,16 @@ describe("dispose", () => {
         .awaited()
         .map((x) => x);
       await yielded.next();
+    }
+    expect(log).toStrictEqual(["finally"]);
+  });
+
+  test("awaited: await using closes the source through a step that hasn't started", async () => {
+    const { log, async } = createSources();
+    const source = Yielded.from(async());
+    expect(await source.next()).toStrictEqual({ done: false, value: 1 });
+    {
+      await using _yielded = source.map((x) => x);
     }
     expect(log).toStrictEqual(["finally"]);
   });

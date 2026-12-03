@@ -48,6 +48,5 @@ export interface ISharedYieldedOperations<T, TFlow extends IYieldedFlow>
     IYieldedToSet<T, TFlow>,
     IYieldedMapPairwise<T, TFlow> {}
 
-export type IDisposableParent =
-  | (Disposable & (IteratorObject<any> | AsyncGenerator<any>))
-  | undefined;
+/** The step before this one: disposing a step disposes its parent too. */
+export type IDisposableParent = Disposable | undefined;

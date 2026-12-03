@@ -43,8 +43,7 @@ export type IYieldedParallel<T> = {
 };
 
 export function parallel<T>(
-  generator: (IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>) &
-    Disposable,
+  generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
   count: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
@@ -55,7 +54,7 @@ export function parallel<T>(
 }
 
 export function parallelUpdate<T>(
-  generator: IYieldedParallelGenerator<T> & Disposable,
+  generator: IYieldedParallelGenerator<T>,
   currentParallel: number,
   nextParallel: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
