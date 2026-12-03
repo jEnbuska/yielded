@@ -80,26 +80,17 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#resolvable.resolve(value);
   };
 
-  protected dispose() {
-    this.#state = "rejected";
-  }
-
   static run<T, TReturn = T>(
     options: IParallelResolversArguments<T, TReturn>,
-  ): Disposable & Promise<TReturn> {
+  ): Promise<TReturn> {
     const { generator, parallel, onNext, onDone, name } = options;
-    const resolver = new ParallelGeneratorResolver<T, TReturn>(
+    return new ParallelGeneratorResolver<T, TReturn>(
       name,
       generator,
       parallel,
       onNext,
       onDone,
-    );
-    return Object.assign(resolver.run(), {
-      [Symbol.dispose]() {
-        resolver.dispose();
-      },
-    });
+    ).run();
   }
 
   protected async run(): Promise<TReturn> {
