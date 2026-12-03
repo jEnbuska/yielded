@@ -155,26 +155,45 @@ describe("dispose", () => {
     }
     const { signal } = new AbortController();
 
-    test.each([undefined, signal])("sync, never read, signal: %s", (signal) => {
+    test("sync, never read", () => {
       const { state, sync } = customSource();
       {
-        using _yielded = Yielded.from(sync, { signal }).map((x) => x);
+        using _yielded = Yielded.from(sync).map((x) => x);
       }
       expect(state.returns).toBe(1);
     });
 
-    test.each([undefined, signal])("sync, take(1), signal: %s", (signal) => {
+    test("sync, take(1)", () => {
       const { state, sync } = customSource();
-      Yielded.from(sync, { signal }).take(1).toArray();
+      Yielded.from(sync).take(1).toArray();
       expect(state.returns).toBe(1);
     });
 
+    test("sync, read to the end", () => {
+      const { state, sync } = customSource();
+      Yielded.from(sync).toArray();
+      expect(state.returns).toBe(0);
+    });
+
     test.each([undefined, signal])(
-      "sync, read to the end, signal: %s",
-      (signal) => {
+      "sync, then awaited, never read, signal: %s",
+      async (signal) => {
         const { state, sync } = customSource();
-        Yielded.from(sync, { signal }).toArray();
-        expect(state.returns).toBe(0);
+        {
+          await using _yielded = Yielded.from(sync)
+            .map((x) => x)
+            .awaited({ signal });
+        }
+        expect(state.returns).toBe(1);
+      },
+    );
+
+    test.each([undefined, signal])(
+      "sync, then parallel, take(1), signal: %s",
+      async (signal) => {
+        const { state, sync } = customSource();
+        await Yielded.from(sync).parallel(1, { signal }).take(1).toArray();
+        expect(state.returns).toBe(1);
       },
     );
 

@@ -1,4 +1,5 @@
 import type { IAsyncYielded } from "../../async/types.ts";
+import type { IYieldedSignalOptions } from "../../general/types.ts";
 import { ParallelGeneratorResolver } from "../../resolvers/parallel/ParallelGeneratorResolver.ts";
 import { close } from "../../resolvers/ResolversDisposableParent.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
@@ -13,6 +14,23 @@ export interface IYieldedAwaited<T> {
    *
    * This ensures that downstream operations always receive resolved values in the same order,
    * allowing you to safely work with Promises in a chain of generator operations.
+   *
+   * `options.signal` is an `AbortSignal` for the whole pipeline: the steps
+   * before `awaited()`, the source included, and every step after it. If it
+   * aborts before the resolver settles, the resolver rejects with the
+   * signal's `reason` right away, as `fetch` does (an `AbortError`
+   * `DOMException`, unless `abort(reason)` was given one), and every step of
+   * the pipeline is closed, the source included (its `finally` blocks run).
+   * The source reads nothing more, also when a sync callback before
+   * `awaited()` is the one that aborts. A signal that is already aborted when
+   * the resolver starts rejects before anything is read. Iterating with
+   * `for await` throws the same way. Once the resolver settles, the pipeline
+   * no longer listens to the signal. The signal isn't passed to the
+   * callbacks.
+   *
+   * A pipeline has one signal: if it already has one, from `Yielded.from`, an
+   * earlier `awaited()` or a `parallel()`, passing another, even the same
+   * one, throws a `TypeError`. `{ signal: undefined }` gives no signal.
    *
    * @example
    * ```ts
@@ -30,8 +48,16 @@ export interface IYieldedAwaited<T> {
    *  .awaited()
    *  .toArray() satisfies Promise<number[]> // Promise<[10, 50, 100, 200]>
    * ```
+   * ```ts
+   * const controller = new AbortController();
+   * const done = Yielded.from(urls)
+   *  .awaited({ signal: controller.signal })
+   *  .map(async (url) => (await fetch(url)).json())
+   *  .toArray();
+   * controller.abort(); // done rejects with controller.signal.reason
+   * ```
    */
-  awaited(): IAsyncYielded<Awaited<T>>;
+  awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>>;
 }
 
 export async function* syncToAwaited<T>(

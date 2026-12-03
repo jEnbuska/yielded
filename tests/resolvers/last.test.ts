@@ -119,13 +119,15 @@ describe("last", () => {
       expectTypeOf(() => sync.last(undefined)).returns.toEqualTypeOf<
         number | undefined
       >();
-      const signalled = Yielded.from<number>([], {
+      const signalled = Yielded.from(Promise.resolve<number[]>([]), {
         signal: new AbortController().signal,
       });
       expectTypeOf(() => signalled.last()).returns.toEqualTypeOf<
-        number | undefined
+        Promise<number | undefined>
       >();
-      expectTypeOf(() => signalled.last(0)).returns.toEqualTypeOf<number>();
+      expectTypeOf(() => signalled.last(0)).returns.toEqualTypeOf<
+        Promise<number>
+      >();
     });
 
     test("async", () => {

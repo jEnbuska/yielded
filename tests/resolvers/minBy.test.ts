@@ -25,15 +25,15 @@ describe("minBy", () => {
   });
 
   // An abort makes every resolver throw the signal's reason; the tests in
-  // tests/from-signal.test.ts cover it for each resolver.
+  // tests/signal.test.ts cover it for each resolver.
   describe("with aborted signal", () => {
     const reason = new Error("aborted");
     const controller = new AbortController();
     controller.abort(reason);
-    const { modes } = createTestSets([2, 1, 3, 5, 4], {
+    const { allAsyncModes } = createTestSets([2, 1, 3, 5, 4], {
       signal: controller.signal,
     });
-    modes.forEach(({ mode, yielded }) => {
+    allAsyncModes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         await expect((async () => yielded.minBy(modulo4))()).rejects.toBe(
           reason,
@@ -46,14 +46,14 @@ describe("minBy", () => {
   });
 
   describe("with signal aborted during run", () => {
-    const modes = createTestSets([]).modes.map(({ mode }) => mode);
+    const modes = createTestSets([]).allAsyncModes.map(({ mode }) => mode);
     modes.forEach((mode) => {
       test(mode, async () => {
         const reason = new Error("aborted");
         const controller = new AbortController();
         const { yielded } = createTestSets([2, 1, 3, 5, 4], {
           signal: controller.signal,
-        }).modes.find((set) => set.mode === mode)!;
+        }).allAsyncModes.find((set) => set.mode === mode)!;
         await expect(
           (async () =>
             yielded

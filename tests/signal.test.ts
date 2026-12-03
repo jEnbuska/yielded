@@ -3,11 +3,14 @@ import { describe, expect, expectTypeOf, test, vi } from "vitest";
 import { Yielded } from "../src/index.ts";
 import { createTestSets } from "./utils/createTestSets.ts";
 
-const modes = createTestSets([]).modes.map(({ mode }) => mode);
+const modes = createTestSets([]).allAsyncModes.map(({ mode }) => mode);
 
-/** The test set of `mode`, made with `Yielded.from(array, { signal })`. */
+/**
+ * The async or parallel test set of `mode`, with `signal` given to its first
+ * `awaited()` or `parallel()`.
+ */
 function create<T>(mode: string, array: T[], signal: AbortSignal) {
-  return createTestSets(array, { signal }).modes.find(
+  return createTestSets(array, { signal }).allAsyncModes.find(
     (set) => set.mode === mode,
   )!.yielded;
 }
@@ -64,7 +67,7 @@ function trackedSource(count: number) {
   return { state, generator, asyncGenerator };
 }
 
-describe("Yielded.from(source, { signal })", () => {
+describe("the pipeline's signal", () => {
   describe("abort during iteration", () => {
     modes.forEach((mode) => {
       test(mode, async () => {
@@ -87,7 +90,7 @@ describe("Yielded.from(source, { signal })", () => {
 
   // #159: with no operator after `from`, an abort during iteration used to be
   // ignored in the sync and async flows.
-  describe("abort during iteration, with no operator after from", () => {
+  describe("abort during iteration, with no operator after from, awaited() or parallel()", () => {
     let controller = new AbortController();
     const signal = () => {
       controller = new AbortController();
@@ -107,34 +110,6 @@ describe("Yielded.from(source, { signal })", () => {
       );
       return { seen, error };
     }
-
-    test("sync", async () => {
-      const { state, generator } = trackedSource(5);
-      const source = Yielded.from(generator(), { signal: signal() });
-      const { seen, error } = await abortOnTwo((f) => source.forEach(f));
-      expect(error).toBe(abortReason);
-      expect(seen).toEqual([1, 2]);
-      expect(state.read).toEqual([1, 2]);
-      expect(state.closed).toBe(true);
-    });
-
-    test("sync, from an array", async () => {
-      const source = Yielded.from([1, 2, 3, 4, 5], { signal: signal() });
-      const { seen, error } = await abortOnTwo((f) => source.forEach(f));
-      expect(error).toBe(abortReason);
-      expect(seen).toEqual([1, 2]);
-    });
-
-    test("sync, for...of", async () => {
-      const { state, generator } = trackedSource(5);
-      const source = Yielded.from(generator(), { signal: signal() });
-      const { seen, error } = await abortOnTwo((f) => {
-        for (const x of source) f(x);
-      });
-      expect(error).toBe(abortReason);
-      expect(seen).toEqual([1, 2]);
-      expect(state.closed).toBe(true);
-    });
 
     test("async", async () => {
       const { state, asyncGenerator } = trackedSource(5);
@@ -168,7 +143,7 @@ describe("Yielded.from(source, { signal })", () => {
 
     test("awaited", async () => {
       const { state, generator } = trackedSource(5);
-      const source = Yielded.from(generator(), { signal: signal() }).awaited();
+      const source = Yielded.from(generator()).awaited({ signal: signal() });
       const { seen, error } = await abortOnTwo((f) => source.forEach(f));
       expect(error).toBe(abortReason);
       expect(seen).toEqual([1, 2]);
@@ -177,9 +152,9 @@ describe("Yielded.from(source, { signal })", () => {
 
     test("parallel", async () => {
       const { state, generator } = trackedSource(5);
-      const source = Yielded.from(generator(), { signal: signal() }).parallel(
-        1,
-      );
+      const source = Yielded.from(generator()).parallel(1, {
+        signal: signal(),
+      });
       const { seen, error } = await abortOnTwo((f) => source.forEach(f));
       expect(error).toBe(abortReason);
       expect(seen).toEqual([1, 2]);
@@ -187,11 +162,11 @@ describe("Yielded.from(source, { signal })", () => {
     });
   });
 
-  // #173 (sync) and #254 (then awaited() or parallel(n)): an abort from a sync
-  // callback upstream of the last operator used to make an abort listener
-  // call return() on a generator that was still running. That threw an
-  // uncaught 'Generator is already running' from the listener, and the
-  // pipeline kept reading.
+  // #254: an abort from a sync callback before awaited() or parallel(n) used
+  // to make an abort listener call return() on a generator that was still
+  // running. That threw an uncaught 'Generator is already running' from the
+  // listener, and the pipeline kept reading. The signal is now given to
+  // awaited() or parallel(), after the sync steps it stops.
   describe("abort from a sync callback upstream of the last operator", () => {
     /**
      * Runs `run` and returns the error it threw and the errors thrown outside
@@ -217,24 +192,23 @@ describe("Yielded.from(source, { signal })", () => {
       }
     }
 
-    const tails = ["sync", "awaited", "parallel"] as const;
+    const tails = ["awaited", "parallel"] as const;
 
     function abortingPipeline(tail: (typeof tails)[number]) {
       const controller = new AbortController();
+      const { signal } = controller;
       const { state, generator } = trackedSource(4);
-      const sync = Yielded.from(generator(), { signal: controller.signal })
+      const sync = Yielded.from(generator())
         .map((x) => {
           if (x === 2) controller.abort();
           return x;
         })
         .filter(() => true);
       const yielded =
-        tail === "sync"
-          ? sync
-          : tail === "awaited"
-            ? sync.awaited()
-            : sync.parallel(1);
-      return { signal: controller.signal, state, yielded };
+        tail === "awaited"
+          ? sync.awaited({ signal })
+          : sync.parallel(1, { signal });
+      return { signal, state, yielded };
     }
 
     describe.each(tails)("%s", (tail) => {
@@ -253,11 +227,7 @@ describe("Yielded.from(source, { signal })", () => {
         const { signal, state, yielded } = abortingPipeline(tail);
         const seen: number[] = [];
         const { error, uncaught } = await withUncaught(async () => {
-          if (Symbol.asyncIterator in yielded) {
-            for await (const x of yielded) seen.push(x);
-          } else {
-            for (const x of yielded) seen.push(x);
-          }
+          for await (const x of yielded) seen.push(x);
         });
         expect(uncaught).toEqual([]);
         expect(error).toBe(signal.reason);
@@ -273,7 +243,9 @@ describe("Yielded.from(source, { signal })", () => {
       const sync = trackedSource(3);
       expect(
         await errorOf(() =>
-          Yielded.from(sync.generator(), { signal: abortedSignal() }).toArray(),
+          Yielded.from(sync.generator())
+            .awaited({ signal: abortedSignal() })
+            .toArray(),
         ),
       ).toBe(abortReason);
       expect(sync.state.read).toEqual([]);
@@ -291,8 +263,8 @@ describe("Yielded.from(source, { signal })", () => {
       const parallel = trackedSource(3);
       expect(
         await errorOf(() =>
-          Yielded.from(parallel.generator(), { signal: abortedSignal() })
-            .parallel(2)
+          Yielded.from(parallel.generator())
+            .parallel(2, { signal: abortedSignal() })
             .toArray(),
         ),
       ).toBe(abortReason);
@@ -303,11 +275,7 @@ describe("Yielded.from(source, { signal })", () => {
       createAbortedSet().forEach(({ yielded, mode, getTapped }) =>
         test(mode, async () => {
           const error = await errorOf(async () => {
-            if (Symbol.asyncIterator in yielded) {
-              for await (const _ of yielded);
-            } else {
-              for (const _ of yielded);
-            }
+            for await (const _ of yielded);
           });
           expect(error).toBe(abortReason);
           expect(getTapped()).toBe(0);
@@ -390,7 +358,7 @@ describe("Yielded.from(source, { signal })", () => {
 
     test("removes its abort listener once it settles", async () => {
       const { signal } = new AbortController();
-      const yielded = Yielded.from([1, 2], { signal }).awaited();
+      const yielded = Yielded.from([1, 2]).awaited({ signal });
       expect(await yielded.next()).toStrictEqual({ done: false, value: 1 });
       expect(getEventListeners(signal, "abort")).toHaveLength(0);
     });
@@ -404,21 +372,21 @@ describe("Yielded.from(source, { signal })", () => {
       const c = new AbortController();
       const signal = c.signal;
       for (let i = 0; i < 20; i++)
-        Yielded.from([1, 2], { signal })
+        await Yielded.from(Promise.resolve([1, 2]), { signal })
           .map((x) => x)
           .toArray();
       for (let i = 0; i < 5; i++)
-        await Yielded.from([1, 2], { signal }).awaited().toArray();
+        await Yielded.from([1, 2]).awaited({ signal }).toArray();
       for (let i = 0; i < 5; i++)
-        await Yielded.from([1, 2], { signal }).parallel(2).toArray();
+        await Yielded.from([1, 2]).parallel(2, { signal }).toArray();
       expect(listeners(signal)).toHaveLength(0);
     });
 
     test("building a pipeline adds no listener", () => {
       const { signal } = new AbortController();
-      Yielded.from([1, 2], { signal })
+      Yielded.from([1, 2])
         .map((x) => x)
-        .awaited()
+        .awaited({ signal })
         .parallel(2)
         .map((x) => x);
       expect(listeners(signal)).toHaveLength(0);
@@ -444,11 +412,7 @@ describe("Yielded.from(source, { signal })", () => {
         async (breakOut) => {
           const { signal } = new AbortController();
           const yielded = create(mode, [1, 2, 3], signal);
-          if (Symbol.asyncIterator in yielded) {
-            for await (const _ of yielded) if (breakOut) break;
-          } else {
-            for (const _ of yielded) if (breakOut) break;
-          }
+          for await (const _ of yielded) if (breakOut) break;
           expect(listeners(signal)).toHaveLength(0);
         },
       );
@@ -458,8 +422,8 @@ describe("Yielded.from(source, { signal })", () => {
       const controller = new AbortController();
       const { signal } = controller;
       await errorOf(() =>
-        Yielded.from([1, 2, 3], { signal })
-          .parallel(2)
+        Yielded.from([1, 2, 3])
+          .parallel(2, { signal })
           .forEach(() => controller.abort()),
       );
       expect(listeners(signal)).toHaveLength(0);
@@ -470,31 +434,192 @@ describe("Yielded.from(source, { signal })", () => {
       const fail = () => {
         throw new Error("boom");
       };
-      expect(() => Yielded.from([1], { signal }).map(fail).toArray()).toThrow(
-        "boom",
-      );
       await expect(
-        Yielded.from([1], { signal }).awaited().map(fail).toArray(),
+        Yielded.from(Promise.resolve([1]), { signal })
+          .map(fail)
+          .toArray(),
       ).rejects.toThrow("boom");
       await expect(
-        Yielded.from([1], { signal }).parallel(2).map(fail).toArray(),
+        Yielded.from([1]).awaited({ signal }).map(fail).toArray(),
+      ).rejects.toThrow("boom");
+      await expect(
+        Yielded.from([1]).parallel(2, { signal }).map(fail).toArray(),
       ).rejects.toThrow("boom");
       expect(listeners(signal)).toHaveLength(0);
     });
 
     test("parallel, then awaited", async () => {
       const { signal } = new AbortController();
-      await Yielded.from([1, 2, 3], { signal }).parallel(2).awaited().first();
-      await Yielded.from([1, 2, 3], { signal }).parallel(2).awaited().toArray();
+      await Yielded.from([1, 2, 3]).parallel(2, { signal }).awaited().first();
+      await Yielded.from([1, 2, 3]).parallel(2, { signal }).awaited().toArray();
       expect(listeners(signal)).toHaveLength(0);
+    });
+  });
+
+  describe("a signal given after the first steps", () => {
+    test("awaited() stops the sync steps and the source before it", async () => {
+      const controller = new AbortController();
+      const { state, generator } = trackedSource(5);
+      const seen: number[] = [];
+      const error = await errorOf(() =>
+        Yielded.from(generator())
+          .map((x) => x * 10)
+          .awaited({ signal: controller.signal })
+          .forEach((x) => {
+            seen.push(x);
+            if (x === 20) controller.abort(abortReason);
+          }),
+      );
+      expect(error).toBe(abortReason);
+      expect(seen).toEqual([10, 20]);
+      expect(state.read).toEqual([1, 2]);
+      expect(state.closed).toBe(true);
+    });
+
+    test("a later parallel() stops the steps before an earlier awaited()", async () => {
+      const controller = new AbortController();
+      const { state, asyncGenerator } = trackedSource(5);
+      const error = await errorOf(() =>
+        Yielded.from(asyncGenerator())
+          .map((x) => x)
+          .parallel(1)
+          .map((x) => x)
+          .awaited()
+          .parallel(2, { signal: controller.signal })
+          .forEach((x) => {
+            if (x === 2) controller.abort(abortReason);
+          }),
+      );
+      expect(error).toBe(abortReason);
+      expect(state.read).not.toContain(5);
+      await vi.waitFor(() => expect(state.closed).toBe(true));
+    });
+  });
+
+  describe("a sync source takes no signal", () => {
+    test("Yielded.from throws a TypeError", () => {
+      const { signal } = new AbortController();
+      const { state, generator } = trackedSource(3);
+      expect(() =>
+        // @ts-expect-error: the sync overload takes no options
+        Yielded.from(generator(), { signal }),
+      ).toThrow(
+        new TypeError(
+          "Yielded.from: a sync source takes no signal. Give it to awaited({ signal }) or parallel(count, { signal }) instead",
+        ),
+      );
+      expect(state.read).toEqual([]);
+      // @ts-expect-error: the sync overload takes no options
+      expect(() => Yielded.from([1], { signal })).toThrow(TypeError);
+    });
+
+    test("{ signal: undefined } gives no signal", () => {
+      // @ts-expect-error: the sync overload takes no options
+      expect(Yielded.from([1, 2], { signal: undefined }).toArray()).toEqual([
+        1, 2,
+      ]);
+    });
+  });
+
+  describe("one signal per pipeline", () => {
+    const message = (method: string) =>
+      new TypeError(
+        `${method}: the pipeline already has a signal. Give a pipeline one signal only, to Yielded.from for an async source, or to one awaited() or parallel()`,
+      );
+    const async = () =>
+      (async function* () {
+        yield 1;
+      })();
+
+    const combinations: Array<
+      [string, string, (first: AbortSignal, second: AbortSignal) => unknown]
+    > = [
+      [
+        "from, then parallel()",
+        "parallel",
+        (first, second) =>
+          Yielded.from(async(), { signal: first }).parallel(2, {
+            signal: second,
+          }),
+      ],
+      [
+        "from, then awaited() after parallel()",
+        "awaited",
+        (first, second) =>
+          Yielded.from(async(), { signal: first })
+            .parallel(2)
+            .awaited({ signal: second }),
+      ],
+      [
+        "awaited(), then parallel()",
+        "parallel",
+        (first, second) =>
+          Yielded.from([1])
+            .awaited({ signal: first })
+            .map((x) => x)
+            .parallel(2, { signal: second }),
+      ],
+      [
+        "parallel(), then parallel()",
+        "parallel",
+        (first, second) =>
+          Yielded.from([1])
+            .parallel(2, { signal: first })
+            .parallel(3, { signal: second }),
+      ],
+      [
+        "parallel(), then awaited()",
+        "awaited",
+        (first, second) =>
+          Yielded.from([1])
+            .parallel(2, { signal: first })
+            .awaited({ signal: second }),
+      ],
+      [
+        "parallel(), then an awaited() and a parallel() without one",
+        "parallel",
+        (first, second) =>
+          Yielded.from([1])
+            .parallel(2, { signal: first })
+            .awaited()
+            .parallel(2, { signal: second }),
+      ],
+    ];
+
+    describe.each(combinations)("%s", (_, method, build) => {
+      test("a second signal throws a TypeError when it's given", () => {
+        const first = new AbortController().signal;
+        const second = new AbortController().signal;
+        expect(() => build(first, second)).toThrow(message(method));
+      });
+
+      test("the same signal twice throws too", () => {
+        const { signal } = new AbortController();
+        expect(() => build(signal, signal)).toThrow(message(method));
+      });
+
+      test("{ signal: undefined } after a signal doesn't throw", () => {
+        const { signal } = new AbortController();
+        expect(() =>
+          build(signal, undefined as unknown as AbortSignal),
+        ).not.toThrow();
+      });
+    });
+
+    test("an invalid count throws its RangeError without giving the signal", async () => {
+      const controller = new AbortController();
+      const yielded = Yielded.from([1, 2]);
+      expect(() => yielded.parallel(0, { signal: controller.signal })).toThrow(
+        RangeError,
+      );
+      const parallel = yielded.parallel(2, { signal: controller.signal });
+      controller.abort(abortReason);
+      expect(await errorOf(() => parallel.toArray())).toBe(abortReason);
     });
   });
 
   test("types", () => {
     const { signal } = new AbortController();
-    expectTypeOf(Yielded.from([1], { signal }).toArray()).toEqualTypeOf<
-      number[]
-    >();
     expectTypeOf(
       Yielded.from(Promise.resolve([1]), { signal }).toArray(),
     ).toEqualTypeOf<Promise<number[]>>();
@@ -506,7 +631,38 @@ describe("Yielded.from(source, { signal })", () => {
         { signal },
       ).toArray(),
     ).toEqualTypeOf<Promise<number[]>>();
-    expectTypeOf(Yielded.from([1], {}).toArray()).toEqualTypeOf<number[]>();
+
+    // A sync source takes no options, not even empty ones. With a signal, it
+    // throws at runtime too.
+    expect(() =>
+      // @ts-expect-error
+      Yielded.from([1], { signal }),
+    ).toThrow(TypeError);
+    // @ts-expect-error
+    Yielded.from([1], {});
+
+    // awaited() and parallel() take them, in every flow that has them.
+    expectTypeOf(Yielded.from([1]).awaited({ signal }).toArray()).toEqualTypeOf<
+      Promise<number[]>
+    >();
+    expectTypeOf(
+      Yielded.from([1]).parallel(2, { signal }).toArray(),
+    ).toEqualTypeOf<Promise<number[]>>();
+    expectTypeOf(
+      Yielded.from([1]).awaited().parallel(2, { signal }).toArray(),
+    ).toEqualTypeOf<Promise<number[]>>();
+    expectTypeOf(
+      Yielded.from([1]).parallel(2).parallel(3, { signal }).toArray(),
+    ).toEqualTypeOf<Promise<number[]>>();
+    expectTypeOf(
+      Yielded.from([1]).parallel(2).awaited({ signal }).toArray(),
+    ).toEqualTypeOf<Promise<number[]>>();
+    expectTypeOf(Yielded.from([1]).awaited({}).toArray()).toEqualTypeOf<
+      Promise<number[]>
+    >();
+    expectTypeOf(Yielded.from([1]).parallel(2).toArray()).toEqualTypeOf<
+      Promise<number[]>
+    >();
 
     // withSignal is gone from every flow.
     expectTypeOf(Yielded.from([1])).not.toHaveProperty("withSignal");
