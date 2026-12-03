@@ -8,7 +8,8 @@ import {
  * The async and parallel flows' resolvers. They reject with the signal's
  * reason as soon as the signal aborts, without waiting for the items in
  * progress, and close the pipeline from a later microtask, when no sync
- * generator of it can be running.
+ * generator of it can be running. The source stops reading once the signal
+ * aborts, but never throws: the resolver does.
  */
 export class AsyncResolversDisposableParent<
   T,
@@ -17,18 +18,30 @@ export class AsyncResolversDisposableParent<
     return this.disposeAsync();
   }
 
-  /** Runs `resolver(generator, ...args)`, and closes the pipeline. */
-  protected async resolve<TArgs extends any[], TReturn>(
+  /** Runs `resolver` over `iterate()`, and closes the pipeline. */
+  protected resolve<TArgs extends any[], TReturn>(
     resolver: (
       generator: IYieldedAsyncGenerator<T>,
       ...args: TArgs
     ) => Promise<TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
+    return this.abortable(() =>
+      resolver(this.iterate(this.generator), ...args),
+    );
+  }
+
+  /**
+   * Runs `run`, but rejects with the signal's reason as soon as the signal
+   * aborts, and closes the pipeline once it settles.
+   */
+  protected async abortable<TReturn>(
+    run: () => Promise<TReturn>,
+  ): Promise<TReturn> {
     this.throwIfAborted();
     const abortListener = this.#listenForAbort();
     try {
-      const running = resolver(this.generator, ...args);
+      const running = run();
       if (!abortListener) return await running;
       // Once the abort wins, the run's own outcome has nowhere to go.
       running.catch(() => {});
@@ -73,7 +86,9 @@ export class AsyncResolversDisposableParent<
     // Once the abort wins, the read's own outcome has nowhere to go.
     pending.catch(() => {});
     try {
-      return await Promise.race([pending, abortListener.promise]);
+      const result = await Promise.race([pending, abortListener.promise]);
+      this.throwIfAborted();
+      return result;
     } catch (error) {
       if (this.signal?.aborted) this.dispose();
       throw error;

@@ -136,7 +136,7 @@ try {
 ```
 
 - If the signal aborts before the resolver settles, the resolver throws the signal's `reason`, as `fetch` does: an `AbortError` `DOMException`, unless you passed one to `abort(reason)`. Every step of the pipeline is closed, the source included (its `finally` blocks run).
-- The sync flow stops before it reads the next item. The async and parallel flows reject right away, without waiting for the items in progress.
+- The sync flow reads nothing more from the source, and throws once the item in progress has gone through the steps, without handing it to the resolver. The async and parallel flows reject right away, without waiting for the items in progress.
 - A signal that is already aborted when the resolver starts throws before anything is read from the source.
 - Iterating with `for...of` or `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.

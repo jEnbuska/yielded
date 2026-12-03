@@ -4,10 +4,10 @@ import type { IYieldedSyncGenerator } from "./sync/types.ts";
 const done = { done: true, value: undefined } as const;
 
 /**
- * A pipeline's source, which `Yielded.from` makes. Before every read, it
- * throws the signal's reason if the signal has aborted, which closes every
- * step on its way to the resolver. In the sync flow, that's the only abort
- * check while the pipeline runs (see SyncResolversDisposableParent).
+ * A pipeline's source, which `Yielded.from` makes. Once the signal has
+ * aborted, it stops: it closes the source's iterator and ends, so no step
+ * reads from the source after the abort. It doesn't throw: the resolver does
+ * (see ResolversDisposableParent).
  *
  * It isn't a generator, because a generator that hasn't started doesn't
  * close what it wraps when it's returned. `return()` closes the source's
@@ -32,10 +32,7 @@ export class SyncSource<T>
 
   next(): IteratorResult<T, void> {
     if (this.#closed) return done;
-    if (this.#signal?.aborted) {
-      this.return();
-      throw this.#signal.reason;
-    }
+    if (this.#signal?.aborted) return this.return();
     try {
       const result = this.#iterator.next();
       if (result.done) this.#closed = true;
@@ -78,10 +75,7 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
 
   async next(): Promise<IteratorResult<T, void>> {
     if (this.#closed) return done;
-    if (this.#signal?.aborted) {
-      await this.return();
-      throw this.#signal.reason;
-    }
+    if (this.#signal?.aborted) return this.return();
     try {
       const result = await this.#iterator.next();
       if (result.done) this.#closed = true;
