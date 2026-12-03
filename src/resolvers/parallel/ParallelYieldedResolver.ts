@@ -21,7 +21,7 @@ import { toReversedParallel } from "../apply/toReversed.ts";
 import { toSetParallel } from "../apply/toSet.ts";
 import { toSortedParallel } from "../apply/toSorted.ts";
 import type { IAsyncYieldedResolver } from "../async/types.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
+import { AsyncResolversDisposableParent } from "../async/AsyncResolversDisposableParent.ts";
 import type { IYieldedResolver } from "../sync/types.ts";
 import {
   type IParallelResolverSubConfig,
@@ -30,7 +30,7 @@ import {
 import type { IParallelYieldedResolver } from "./types.ts";
 
 export class ParallelYieldedResolver<T>
-  extends ResolversDisposableParent<IYieldedParallelGenerator<T>>
+  extends AsyncResolversDisposableParent<T>
   implements IParallelYieldedResolver<T>
 {
   protected _parallel: number;
@@ -47,7 +47,7 @@ export class ParallelYieldedResolver<T>
   }
 
   [Symbol.asyncIterator]() {
-    return this.iterateAsync(parallelToAwaited(this.generator, this._parallel));
+    return this.iterate(parallelToAwaited(this.generator, this._parallel));
   }
 
   async [Symbol.asyncDispose]() {
@@ -58,7 +58,7 @@ export class ParallelYieldedResolver<T>
     cb: (...args: TArgs) => IParallelResolverSubConfig<T, TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    return this.resolveAsync((generator) =>
+    return this.resolve((generator) =>
       ParallelGeneratorResolver.run({
         generator,
         parallel: this._parallel,

@@ -34,7 +34,7 @@ import type { IYielded } from "./types.ts";
  * A pipeline's source. Before it reads the next item, it throws the signal's
  * reason if the signal has aborted, which closes every step on its way to the
  * resolver. In the sync flow, that's the only abort check while the pipeline
- * runs (see `resolveSync` in ResolversDisposableParent.ts).
+ * runs (see SyncResolversDisposableParent).
  */
 function* abortableSource<T>(
   iterable: Iterable<T>,

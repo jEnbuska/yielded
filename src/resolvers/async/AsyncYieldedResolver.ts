@@ -18,12 +18,12 @@ import { toArrayAsync } from "../apply/toArray.ts";
 import { toReversedAsync } from "../apply/toReversed.ts";
 import { toSetAsync } from "../apply/toSet.ts";
 import { toSortedAsync } from "../apply/toSorted.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 import type { IYieldedResolver } from "../sync/types.ts";
+import { AsyncResolversDisposableParent } from "./AsyncResolversDisposableParent.ts";
 import type { IAsyncYieldedResolver } from "./types.ts";
 
 export class AsyncYieldedResolver<T>
-  extends ResolversDisposableParent<IYieldedAsyncGenerator<T>>
+  extends AsyncResolversDisposableParent<T>
   implements IAsyncYieldedResolver<T>
 {
   protected constructor(
@@ -35,7 +35,7 @@ export class AsyncYieldedResolver<T>
   }
 
   [Symbol.asyncIterator]() {
-    return this.iterateAsync(this.generator);
+    return this.iterate(this.generator);
   }
 
   next() {
@@ -55,7 +55,7 @@ export class AsyncYieldedResolver<T>
   }
 
   forEach(...args: Parameters<IAsyncYieldedResolver<T>["forEach"]>) {
-    return this.resolveAsync(forEachAsync, ...args);
+    return this.resolve(forEachAsync, ...args);
   }
 
   reduce<TOut>(
@@ -67,19 +67,19 @@ export class AsyncYieldedResolver<T>
 
   reduce(...args: unknown[]) {
     // @ts-expect-error
-    return this.resolveAsync(reduceAsync, ...args);
+    return this.resolve(reduceAsync, ...args);
   }
 
   toArray() {
-    return this.resolveAsync(toArrayAsync);
+    return this.resolve(toArrayAsync);
   }
 
   toSet() {
-    return this.resolveAsync(toSetAsync);
+    return this.resolve(toSetAsync);
   }
 
   every(...args: Parameters<IAsyncYieldedResolver<T>["every"]>) {
-    return this.resolveAsync(everyAsync, ...args);
+    return this.resolve(everyAsync, ...args);
   }
 
   find<TOut extends T>(
@@ -90,19 +90,19 @@ export class AsyncYieldedResolver<T>
 
   find(...args: unknown[]) {
     // @ts-expect-error
-    return this.resolveAsync(findAsync, ...args);
+    return this.resolve(findAsync, ...args);
   }
 
   some(...args: Parameters<IAsyncYieldedResolver<T>["some"]>) {
-    return this.resolveAsync(someAsync, ...args);
+    return this.resolve(someAsync, ...args);
   }
 
   toSorted(...args: Parameters<IYieldedResolver<T>["toSorted"]>) {
-    return this.resolveAsync(toSortedAsync, ...args);
+    return this.resolve(toSortedAsync, ...args);
   }
 
   toReversed() {
-    return this.resolveAsync(toReversedAsync);
+    return this.resolve(toReversedAsync);
   }
 
   minBy(selector: (next: T, index: number) => IMaybeAsync<number>): Promise<T>;
@@ -114,7 +114,7 @@ export class AsyncYieldedResolver<T>
 
   minBy(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveAsync(minByAsync, ...args);
+    return this.resolve(minByAsync, ...args);
   }
 
   maxBy(selector: (next: T, index: number) => IMaybeAsync<number>): Promise<T>;
@@ -126,15 +126,15 @@ export class AsyncYieldedResolver<T>
 
   maxBy(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveAsync(maxByAsync, ...args);
+    return this.resolve(maxByAsync, ...args);
   }
 
   sumBy(...args: Parameters<IAsyncYieldedResolver<T>["sumBy"]>) {
-    return this.resolveAsync(sumByAsync, ...args);
+    return this.resolve(sumByAsync, ...args);
   }
 
   count(...args: Parameters<IAsyncYieldedResolver<T>["count"]>) {
-    return this.resolveAsync(countAsync, ...args);
+    return this.resolve(countAsync, ...args);
   }
 
   groupBy<TKey extends PropertyKey, const TGroups extends PropertyKey>(
@@ -151,11 +151,11 @@ export class AsyncYieldedResolver<T>
 
   groupBy(...args: unknown[]): any {
     // @ts-expect-error
-    return this.resolveAsync(groupByAsync, ...args);
+    return this.resolve(groupByAsync, ...args);
   }
 
   consume() {
-    return this.resolveAsync(consumeAsync);
+    return this.resolve(consumeAsync);
   }
 
   first<TDefault>(defaultValue: TDefault): Promise<T | TDefault>;
@@ -164,7 +164,7 @@ export class AsyncYieldedResolver<T>
 
   first(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveAsync(firstAsync, ...args);
+    return this.resolve(firstAsync, ...args);
   }
 
   last<TDefault>(defaultValue: TDefault): Promise<T | TDefault>;
@@ -173,6 +173,6 @@ export class AsyncYieldedResolver<T>
 
   last(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveAsync(lastAsync, ...args);
+    return this.resolve(lastAsync, ...args);
   }
 }

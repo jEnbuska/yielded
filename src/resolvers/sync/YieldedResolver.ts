@@ -11,11 +11,11 @@ import { sumBySync } from "../apply/sumBy.ts";
 import { toReversedSync } from "../apply/toReversed.ts";
 import { toSetSync } from "../apply/toSet.ts";
 import { toSortedSync } from "../apply/toSorted.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
+import { SyncResolversDisposableParent } from "./SyncResolversDisposableParent.ts";
 import type { IYieldedResolver } from "./types.ts";
 
 export class YieldedResolver<T>
-  extends ResolversDisposableParent<IYieldedSyncGenerator<T>>
+  extends SyncResolversDisposableParent<T>
   implements IYieldedResolver<T>, Iterable<T>
 {
   protected constructor(
@@ -27,7 +27,7 @@ export class YieldedResolver<T>
   }
 
   [Symbol.iterator]() {
-    return this.iterateSync(this.generator);
+    return this.iterate();
   }
 
   [Symbol.dispose]() {
@@ -48,7 +48,7 @@ export class YieldedResolver<T>
   }
 
   forEach(callback: (next: T, index: number) => unknown): void {
-    this.resolveSync((generator) => generator.forEach(callback));
+    this.resolve((generator) => generator.forEach(callback));
   }
 
   reduce<TOut>(
@@ -60,15 +60,15 @@ export class YieldedResolver<T>
   reduce(reducer: (acc: T, next: T, index: number) => T): T;
 
   reduce(...args: [any, any?]) {
-    return this.resolveSync((generator) => generator.reduce(...args));
+    return this.resolve((generator) => generator.reduce(...args));
   }
 
   toArray() {
-    return this.resolveSync((generator) => generator.toArray());
+    return this.resolve((generator) => generator.toArray());
   }
 
   toSet() {
-    return this.resolveSync(toSetSync);
+    return this.resolve(toSetSync);
   }
 
   find<TOut extends T>(predicate: (next: T) => next is TOut): TOut | undefined;
@@ -76,23 +76,23 @@ export class YieldedResolver<T>
   find(predicate: (next: T) => unknown): T | undefined;
 
   find(predicate: (next: T, index: number) => unknown): T | undefined {
-    return this.resolveSync((generator) => generator.find(predicate));
+    return this.resolve((generator) => generator.find(predicate));
   }
 
   some(predicate: (next: T, index: number) => unknown): boolean {
-    return this.resolveSync((generator) => generator.some(predicate));
+    return this.resolve((generator) => generator.some(predicate));
   }
 
   every(predicate: (next: T, index: number) => unknown): boolean {
-    return this.resolveSync((generator) => generator.every(predicate));
+    return this.resolve((generator) => generator.every(predicate));
   }
 
   toSorted(...args: Parameters<IYieldedResolver<T>["toSorted"]>) {
-    return this.resolveSync(toSortedSync, ...args);
+    return this.resolve(toSortedSync, ...args);
   }
 
   toReversed() {
-    return this.resolveSync(toReversedSync);
+    return this.resolve(toReversedSync);
   }
 
   minBy(selector: (next: T, index: number) => number): T;
@@ -104,7 +104,7 @@ export class YieldedResolver<T>
 
   minBy(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveSync(minBySync, ...args);
+    return this.resolve(minBySync, ...args);
   }
 
   maxBy(selector: (next: T, index: number) => number): T;
@@ -116,15 +116,15 @@ export class YieldedResolver<T>
 
   maxBy(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveSync(maxBySync, ...args);
+    return this.resolve(maxBySync, ...args);
   }
 
   sumBy(...args: Parameters<IYieldedResolver<T>["sumBy"]>) {
-    return this.resolveSync(sumBySync, ...args);
+    return this.resolve(sumBySync, ...args);
   }
 
   count(...args: Parameters<IYieldedResolver<T>["count"]>) {
-    return this.resolveSync(countSync, ...args);
+    return this.resolve(countSync, ...args);
   }
 
   groupBy<TKey extends PropertyKey, const TGroups extends PropertyKey>(
@@ -139,11 +139,11 @@ export class YieldedResolver<T>
 
   groupBy(...args: unknown[]): any {
     // @ts-expect-error
-    return this.resolveSync(groupBySync, ...args);
+    return this.resolve(groupBySync, ...args);
   }
 
   consume() {
-    return this.resolveSync(consumeSync);
+    return this.resolve(consumeSync);
   }
 
   first<TDefault>(defaultValue: TDefault): T | TDefault;
@@ -152,7 +152,7 @@ export class YieldedResolver<T>
 
   first(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveSync(firstSync, ...args);
+    return this.resolve(firstSync, ...args);
   }
 
   last<TDefault>(defaultValue: TDefault): T | TDefault;
@@ -161,6 +161,6 @@ export class YieldedResolver<T>
 
   last(...args: unknown[]) {
     // @ts-ignore
-    return this.resolveSync(lastSync, ...args);
+    return this.resolve(lastSync, ...args);
   }
 }
