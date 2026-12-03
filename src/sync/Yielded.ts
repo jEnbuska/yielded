@@ -20,73 +20,14 @@ import {
   isIterable,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
+import { AsyncSource, SyncSource } from "../generators/source.ts";
 import type { IYieldedGenerator } from "../generators/types.ts";
-import {
-  type IDisposableParent,
-  ResolversDisposableParent,
-} from "../resolvers/ResolversDisposableParent.ts";
+import type { IDisposableParent } from "../resolvers/ResolversDisposableParent.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
 import type { IYielded } from "./types.ts";
-
-/**
- * A pipeline's source. Before it reads the next item, it throws the signal's
- * reason if the signal has aborted, which closes every step on its way to the
- * resolver. In the sync flow, that's the only abort check while the pipeline
- * runs (see SyncResolversDisposableParent).
- */
-function* abortableSource<T>(
-  iterable: Iterable<T>,
-  signal: AbortSignal | undefined,
-  onStart: () => void,
-): IYieldedSyncGenerator<T> {
-  onStart();
-  for (const next of iterable) {
-    yield next;
-    signal?.throwIfAborted();
-  }
-}
-
-/** The async flow's `abortableSource`. */
-async function* abortableAsyncSource<T>(
-  iterable: AsyncIterable<T>,
-  signal: AbortSignal | undefined,
-  onStart: () => void,
-): AsyncGenerator<T, void, undefined> {
-  onStart();
-  for await (const next of iterable) {
-    yield next;
-    signal?.throwIfAborted();
-  }
-}
-
-/**
- * The chain's first step, before the source wrapper above: if the source is
- * an iterator itself (a generator object, say), it closes it when the
- * pipeline is disposed before the wrapper started. A generator that hasn't
- * started doesn't close what it wraps when it's returned; once it has, its
- * own loop closes the source.
- */
-function sourceParent(iterable: any): {
-  parent: IDisposableParent;
-  onStart: () => void;
-} {
-  let started = false;
-  const onStart = () => {
-    started = true;
-  };
-  if (typeof iterable.next !== "function")
-    return { parent: undefined, onStart };
-  const closeUnread = {
-    return: () => (started ? undefined : iterable.return?.()),
-  };
-  return {
-    parent: new ResolversDisposableParent(undefined, closeUnread as any),
-    onStart,
-  };
-}
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
@@ -211,17 +152,15 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      const { parent, onStart } = sourceParent(iterable);
-      return new AsyncYielded<unknown>(
-        parent,
-        abortableAsyncSource(iterable, signal, onStart),
+      return new AsyncYielded(
+        undefined,
+        new AsyncSource(iterable, signal),
         signal,
       ) as any;
     }
-    const { parent, onStart } = sourceParent(iterable);
-    return new Yielded<unknown>(
-      parent,
-      abortableSource(iterable, signal, onStart),
+    return new Yielded(
+      undefined,
+      new SyncSource(iterable, signal),
       signal,
     ) as any;
   }
