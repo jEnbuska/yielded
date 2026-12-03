@@ -133,7 +133,7 @@ export class ParallelYieldedResolver<T>
   minBy<TDefault>(
     selector: (next: T, index: number) => IMaybeAsync<number>,
     defaultValue: TDefault,
-  ): Promise<T>;
+  ): Promise<T | TDefault>;
 
   minBy(...args: unknown[]) {
     // @ts-ignore
@@ -145,7 +145,7 @@ export class ParallelYieldedResolver<T>
   maxBy<TDefault>(
     selector: (next: T, index: number) => IMaybeAsync<number>,
     defaultValue: TDefault,
-  ): Promise<T>;
+  ): Promise<T | TDefault>;
 
   maxBy(...args: unknown[]) {
     // @ts-ignore

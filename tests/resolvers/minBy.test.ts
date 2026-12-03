@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
 import { createTestSets } from "../utils/createTestSets.ts";
 describe("minBy", () => {
   const modulo4 = (n: number) => n % 4;
@@ -168,5 +168,40 @@ describe("minBy", () => {
         | undefined;
       expect(result).toBe(3);
     });
+  });
+
+  describe("empty with 0 as default returns 0", () => {
+    createTestSets<number>([]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        // The union of the three classes can't pick an overload.
+        const withDefault = yielded as {
+          minBy(selector: typeof modulo4, defaultValue: number): unknown;
+        };
+        expect(await withDefault.minBy(modulo4, 0)).toBe(0);
+      });
+    });
+  });
+
+  // Only the types are checked: the callbacks are never called, so no
+  // pipeline is consumed.
+  test("types", () => {
+    const { sync, awaited, parallel } = createTestSets<number>([]);
+    const none: string = "none";
+    expectTypeOf(() => sync.minBy(modulo4)).returns.toEqualTypeOf<number>();
+    expectTypeOf(() => sync.minBy(modulo4, none)).returns.toEqualTypeOf<
+      number | string
+    >();
+    expectTypeOf(() => awaited.minBy(modulo4)).returns.toEqualTypeOf<
+      Promise<number>
+    >();
+    expectTypeOf(() => awaited.minBy(modulo4, none)).returns.toEqualTypeOf<
+      Promise<number | string>
+    >();
+    expectTypeOf(() => parallel.minBy(modulo4)).returns.toEqualTypeOf<
+      Promise<number>
+    >();
+    expectTypeOf(() => parallel.minBy(modulo4, none)).returns.toEqualTypeOf<
+      Promise<number | string>
+    >();
   });
 });
