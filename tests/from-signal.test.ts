@@ -1,5 +1,5 @@
 import { getEventListeners } from "node:events";
-import { describe, expect, expectTypeOf, test } from "vitest";
+import { describe, expect, expectTypeOf, test, vi } from "vitest";
 import { Yielded } from "../src/index.ts";
 import { createTestSets } from "./utils/createTestSets.ts";
 
@@ -358,6 +358,44 @@ describe("Yielded.from(source, { signal })", () => {
   });
 
   // #176: the signal kept a listener for every pipeline that ever used it.
+  describe("next(), called by hand on an async pipeline", () => {
+    test("rejects with the reason as soon as the signal aborts, and closes the source", async () => {
+      const controller = new AbortController();
+      const state = { closed: false };
+      async function* slow() {
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          yield 1;
+        } finally {
+          state.closed = true;
+        }
+      }
+      const yielded = Yielded.from(slow(), { signal: controller.signal });
+      const pending = yielded.next();
+      setTimeout(() => controller.abort(abortReason), 1);
+      const started = Date.now();
+      expect(await errorOf(() => pending)).toBe(abortReason);
+      expect(Date.now() - started).toBeLessThan(40);
+      await vi.waitFor(() => expect(state.closed).toBe(true));
+    });
+
+    test("rejects with the reason when the signal is already aborted", async () => {
+      const { state, asyncGenerator } = trackedSource(3);
+      const yielded = Yielded.from(asyncGenerator(), {
+        signal: abortedSignal(),
+      });
+      expect(await errorOf(() => yielded.next())).toBe(abortReason);
+      expect(state.read).toStrictEqual([]);
+    });
+
+    test("removes its abort listener once it settles", async () => {
+      const { signal } = new AbortController();
+      const yielded = Yielded.from([1, 2], { signal }).awaited();
+      expect(await yielded.next()).toStrictEqual({ done: false, value: 1 });
+      expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    });
+  });
+
   describe("removes its abort listeners once the resolver settles", () => {
     const listeners = (signal: AbortSignal) =>
       getEventListeners(signal, "abort");
