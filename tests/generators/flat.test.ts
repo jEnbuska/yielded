@@ -335,6 +335,41 @@ describe("flat", () => {
       ).toStrictEqual([1, 2, [3, 4], 5]);
     });
   });
+  // #188: the parallel flow doesn't drain one array before the others, before
+  // or after the source ends.
+  describe("parallel: arrays take turns when their items are ready", () => {
+    test("source done", async () => {
+      const result = await Yielded.from([
+        [1, 2, 3],
+        [4, 5, 6],
+      ])
+        .parallel(3)
+        .flat()
+        .toArray();
+      expect(result).toStrictEqual([1, 4, 2, 5, 3, 6]);
+    });
+    test("source still running", async () => {
+      const result = await Yielded.from([
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+      ])
+        .parallel(2)
+        .flat()
+        .toArray();
+      expect(result).toStrictEqual([1, 4, 2, 5, 3, 6, 7, 8, 9]);
+    });
+    test("parallel(1) keeps the sync order", async () => {
+      const result = await Yielded.from([
+        [1, 2, 3],
+        [4, 5, 6],
+      ])
+        .parallel(1)
+        .flat()
+        .toArray();
+      expect(result).toStrictEqual([1, 2, 3, 4, 5, 6]);
+    });
+  });
   describe("flat promises", () => {
     createTestSets<Array<Promise<number> | number>>([
       [Promise.resolve(1), delay(5, 2)],

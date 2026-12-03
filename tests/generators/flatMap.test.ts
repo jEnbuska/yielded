@@ -134,6 +134,28 @@ describe("flatMap", () => {
     });
   });
 
+  // #188: the parallel flow doesn't drain one inner iterable before the
+  // others, before or after the source ends.
+  describe("parallel: inner iterables take turns when their items are ready", () => {
+    test("arrays", async () => {
+      const result = await Yielded.from([1, 2])
+        .parallel(3)
+        .flatMap((n) => [n, n * 10, n * 100])
+        .toArray();
+      expect(result).toStrictEqual([1, 2, 10, 20, 100, 200]);
+    });
+    test("generators", async () => {
+      const result = await Yielded.from([1, 2])
+        .parallel(3)
+        .flatMap(function* (n) {
+          yield n;
+          yield n * 10;
+          yield n * 100;
+        })
+        .toArray();
+      expect(result).toStrictEqual([1, 2, 10, 20, 100, 200]);
+    });
+  });
   describe("from nested arrays", () => {
     const expected = [[1, 2], 3, [4, 5]] satisfies Array<number | number[]>;
     createTestSets([[[1, 2]], [], [3, [4, 5]]]).modes.forEach(
