@@ -97,7 +97,7 @@ describe("ParallelGenerator", () => {
       const input = inputTemplate.map(([v, ms]) => delay(v, ms));
       const mock = MockIYieldedParallelGenerator(input);
       const array = await new ParallelYielded(
-        mock,
+        undefined,
         ParallelGenerator.create<number, number>({
           generator: mock,
           parallel: 5,
@@ -127,7 +127,7 @@ describe("ParallelGenerator", () => {
       const input = inputTemplate.map(([v, ms]) => delay(v, ms));
       const mock = MockIYieldedParallelGenerator(input);
       const array = await new ParallelYielded(
-        mock,
+        undefined,
         ParallelGenerator.create<number, number>({
           generator: mock,
           parallel: 3,
@@ -152,7 +152,7 @@ describe("ParallelGenerator", () => {
       const input = inputTemplate.map(([v, ms]) => delay(v, ms));
       const mock = MockIYieldedParallelGenerator(input);
       const array = await new ParallelYielded(
-        mock,
+        undefined,
         ParallelGenerator.create<number, number>({
           generator: mock,
           parallel: 2,

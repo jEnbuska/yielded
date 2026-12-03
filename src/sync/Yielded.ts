@@ -20,10 +20,8 @@ import {
   isIterable,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
-import type {
-  IDisposableParent,
-  IYieldedGenerator,
-} from "../generators/types.ts";
+import type { IYieldedGenerator } from "../generators/types.ts";
+import type { IDisposableParent } from "../resolvers/ResolversDisposableParent.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";

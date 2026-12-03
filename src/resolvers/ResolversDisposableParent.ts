@@ -1,5 +1,3 @@
-import type { IDisposableParent } from "../generators/types.ts";
-
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
 export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
   const result = iterator.return?.();
@@ -15,6 +13,9 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
  * if the signal aborts before then: `SyncResolversDisposableParent` and
  * `AsyncResolversDisposableParent` do that for their flows.
  */
+/** The step before this one: disposing a step disposes its parent too. */
+export type IDisposableParent = ResolversDisposableParent<any> | undefined;
+
 export class ResolversDisposableParent<
   T extends IteratorObject<any> | AsyncGenerator<any>,
 > {
@@ -32,19 +33,32 @@ export class ResolversDisposableParent<
   }
 
   /**
-   * Closes this step, then every step before it, up to the source: a
-   * generator that hasn't started doesn't close its upstream when it's
-   * returned, so each one is returned on its own.
+   * Closes this step, then every step before it, up to the source, without
+   * waiting for any of them: a generator that hasn't started doesn't close
+   * its upstream when it's returned, so each one is returned on its own.
    */
-  [Symbol.dispose](): void {
+  protected dispose(): void {
     close(this.generator);
-    this.#parent?.[Symbol.dispose]();
+    this.#parent?.dispose();
+  }
+
+  /**
+   * Like `dispose()`, but waits for each step's `return()` before it moves
+   * to the step before it, so a source's async cleanup has finished when
+   * it settles.
+   */
+  protected async disposeAsync(): Promise<void> {
+    try {
+      await this.generator.return?.(undefined);
+    } finally {
+      await this.#parent?.disposeAsync();
+    }
   }
 
   /** Closes the pipeline and throws the signal's reason if it's aborted. */
   protected throwIfAborted(): void {
     if (!this.signal?.aborted) return;
-    this[Symbol.dispose]();
+    this.dispose();
     throw this.signal.reason;
   }
 }

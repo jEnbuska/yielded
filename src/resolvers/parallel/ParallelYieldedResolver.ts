@@ -2,7 +2,7 @@ import type { IMaybeAsync } from "../../general/types.ts";
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import { parallelToAwaited } from "../../generators/apply/awaited.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
-import type { IDisposableParent } from "../../generators/types.ts";
+import type { IDisposableParent } from "../ResolversDisposableParent.ts";
 import { consumeParallel } from "../apply/consume.ts";
 import { countParallel } from "../apply/count.ts";
 import { everyParallel } from "../apply/every.ts";

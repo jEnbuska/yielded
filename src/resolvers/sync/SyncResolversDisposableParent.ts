@@ -11,6 +11,10 @@ import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   IYieldedSyncGenerator<T>
 > {
+  [Symbol.dispose](): void {
+    this.dispose();
+  }
+
   /**
    * Runs `resolver(generator, ...args)`, then checks the signal once more,
    * for an abort after the last item was read, and closes the pipeline.
@@ -25,7 +29,7 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
       this.signal?.throwIfAborted();
       return result;
     } finally {
-      this[Symbol.dispose]();
+      this.dispose();
     }
   }
 
@@ -37,7 +41,7 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
         yield next;
       }
     } finally {
-      this[Symbol.dispose]();
+      this.dispose();
     }
   }
 }
