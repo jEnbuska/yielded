@@ -64,12 +64,13 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * aborts before the resolver settles, the resolver throws the signal's
    * `reason`, as `fetch` does (an `AbortError` `DOMException`, unless
    * `abort(reason)` was given one), and every step of the pipeline is closed,
-   * the source included (its `finally` blocks run). The sync flow stops
-   * before it reads the next item; the async and parallel flows reject right
-   * away. A signal that is already aborted when the resolver starts throws
-   * before anything is read. Iterating with `for...of` or `for await` throws
-   * the same way. Once the resolver settles, the pipeline no longer listens to
-   * the signal. The signal isn't passed to the callbacks.
+   * the source included (its `finally` blocks run). The sync flow reads nothing
+   * more from the source, and throws once the item in progress has gone through
+   * the steps, without handing it to the resolver; the async and parallel flows
+   * reject right away. A signal that is already aborted when the resolver
+   * starts throws before anything is read. Iterating with `for...of` or
+   * `for await` throws the same way. Once the resolver settles, the pipeline no
+   * longer listens to the signal. The signal isn't passed to the callbacks.
    *
    * @example
    * Yielded<number>.from([1,2,3])
@@ -99,12 +100,13 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * aborts before the resolver settles, the resolver throws the signal's
    * `reason`, as `fetch` does (an `AbortError` `DOMException`, unless
    * `abort(reason)` was given one), and every step of the pipeline is closed,
-   * the source included (its `finally` blocks run). The sync flow stops
-   * before it reads the next item; the async and parallel flows reject right
-   * away. A signal that is already aborted when the resolver starts throws
-   * before anything is read. Iterating with `for...of` or `for await` throws
-   * the same way. Once the resolver settles, the pipeline no longer listens to
-   * the signal. The signal isn't passed to the callbacks.
+   * the source included (its `finally` blocks run). The sync flow reads nothing
+   * more from the source, and throws once the item in progress has gone through
+   * the steps, without handing it to the resolver; the async and parallel flows
+   * reject right away. A signal that is already aborted when the resolver
+   * starts throws before anything is read. Iterating with `for...of` or
+   * `for await` throws the same way. Once the resolver settles, the pipeline no
+   * longer listens to the signal. The signal isn't passed to the callbacks.
    *
    * @example
    * Yielded<number>.from(Promise.resolve([1,2,3]))
@@ -121,12 +123,13 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * aborts before the resolver settles, the resolver throws the signal's
    * `reason`, as `fetch` does (an `AbortError` `DOMException`, unless
    * `abort(reason)` was given one), and every step of the pipeline is closed,
-   * the source included (its `finally` blocks run). The sync flow stops
-   * before it reads the next item; the async and parallel flows reject right
-   * away. A signal that is already aborted when the resolver starts throws
-   * before anything is read. Iterating with `for...of` or `for await` throws
-   * the same way. Once the resolver settles, the pipeline no longer listens to
-   * the signal. The signal isn't passed to the callbacks.
+   * the source included (its `finally` blocks run). The sync flow reads nothing
+   * more from the source, and throws once the item in progress has gone through
+   * the steps, without handing it to the resolver; the async and parallel flows
+   * reject right away. A signal that is already aborted when the resolver
+   * starts throws before anything is read. Iterating with `for...of` or
+   * `for await` throws the same way. Once the resolver settles, the pipeline no
+   * longer listens to the signal. The signal isn't passed to the callbacks.
    *
    * @example
    * Yielded.from(asyncGeneratorFunction())

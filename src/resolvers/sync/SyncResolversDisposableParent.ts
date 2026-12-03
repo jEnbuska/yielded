@@ -5,8 +5,8 @@ import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
  * The sync flow's resolvers. They add no abort listener: the abort fires from
  * inside one of the pipeline's own callbacks, while generators are running,
  * and `return()` on a running generator throws (#173). Instead, the source
- * that `Yielded.from` makes throws the signal's reason before it reads the
- * next item, which closes every step on its way to the resolver.
+ * stops reading once the signal aborts, and the resolver checks the signal
+ * after every read from the pipeline, and throws its reason.
  */
 export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   IYieldedSyncGenerator<T>
@@ -16,8 +16,8 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   }
 
   /**
-   * Runs `resolver(generator, ...args)`, then checks the signal once more,
-   * for an abort after the last item was read, and closes the pipeline.
+   * Runs `resolver` over `iterate()`, then checks the signal once more, for
+   * an abort in the resolver's own callback, and closes the pipeline.
    */
   protected resolve<TArgs extends any[], TReturn>(
     resolver: (generator: IYieldedSyncGenerator<T>, ...args: TArgs) => TReturn,
@@ -25,23 +25,35 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   ): TReturn {
     this.throwIfAborted();
     try {
-      const result = resolver(this.generator, ...args);
-      this.signal?.throwIfAborted();
+      const result = resolver(this.iterate(), ...args);
+      this.throwIfAborted();
       return result;
     } finally {
       this.dispose();
     }
   }
 
-  /** Iterates the pipeline, and closes it once the iteration ends. */
+  /** Iterates the pipeline with `pull()`, and closes it once that ends. */
   protected *iterate(): Generator<T, void, undefined> {
-    this.throwIfAborted();
     try {
-      for (const next of this.generator) {
-        yield next;
+      while (true) {
+        const result = this.pull();
+        if (result.done) return;
+        yield result.value;
       }
     } finally {
       this.dispose();
     }
+  }
+
+  /**
+   * The pipeline's `next()`, but it throws the signal's reason, and closes
+   * the pipeline, if the signal has aborted before or during the read.
+   */
+  protected pull(): IteratorResult<T, void> {
+    this.throwIfAborted();
+    const result = this.generator.next();
+    this.throwIfAborted();
+    return result;
   }
 }

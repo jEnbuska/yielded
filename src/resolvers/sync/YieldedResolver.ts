@@ -31,7 +31,7 @@ export class YieldedResolver<T>
   }
 
   next(): IteratorResult<T, void | undefined> {
-    return this.generator.next();
+    return this.pull();
   }
 
   return(): IteratorResult<T, void | undefined> {

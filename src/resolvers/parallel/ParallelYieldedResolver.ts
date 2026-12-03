@@ -54,9 +54,11 @@ export class ParallelYieldedResolver<T>
     cb: (...args: TArgs) => IParallelResolverSubConfig<T, TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    return this.resolve((generator) =>
+    // Not resolve(): ParallelGeneratorResolver reads the parallel generator
+    // itself, not iterate()'s one item at a time.
+    return this.abortable(() =>
       ParallelGeneratorResolver.run({
-        generator,
+        generator: this.generator,
         parallel: this._parallel,
         ...cb(...args),
       }),
