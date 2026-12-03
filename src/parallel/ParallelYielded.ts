@@ -24,7 +24,7 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { IDisposableParent } from "../resolvers/ResolversDisposableParent.ts";
+import type { IYieldedSource } from "../generators/source.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 
@@ -33,12 +33,11 @@ export class ParallelYielded<T>
   implements IParallelYielded<T>
 {
   public constructor(
-    parent: IDisposableParent,
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    signal: AbortSignal | undefined,
+    source?: IYieldedSource,
   ) {
-    super(parent, generator, parallel, signal);
+    super(generator, parallel, source);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -51,10 +50,9 @@ export class ParallelYielded<T>
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
-      this,
       nextGenerator,
       this._parallel,
-      this.signal,
+      this.source,
     );
   }
 
@@ -108,10 +106,9 @@ export class ParallelYielded<T>
       return this.#next(takeParallel<T>, count);
     }
     return new ParallelYielded(
-      this,
       getEmptyAsyncGenerator<T>(),
       this._parallel,
-      this.signal,
+      this.source,
     );
   }
 
@@ -130,19 +127,17 @@ export class ParallelYielded<T>
 
   awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
-      this,
       parallelToAwaited(this.generator, this._parallel),
-      this.signal,
+      this.source,
     );
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded(
-      this,
       parallelUpdate(this.generator, this._parallel, count),
       count,
-      this.signal,
+      this.source,
     );
   }
 

@@ -18,7 +18,7 @@ import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type { IDisposableParent } from "../resolvers/ResolversDisposableParent.ts";
+import type { IYieldedSource } from "../generators/source.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -30,11 +30,10 @@ export class AsyncYielded<T>
   implements IAsyncYielded<T>
 {
   public constructor(
-    parent: IDisposableParent,
     generator: IYieldedAsyncGenerator<T>,
-    signal: AbortSignal | undefined,
+    source?: IYieldedSource,
   ) {
-    super(parent, generator, signal);
+    super(generator, source);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -44,11 +43,7 @@ export class AsyncYielded<T>
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
-    return new AsyncYielded<TNext>(
-      this,
-      next(this.generator, ...args),
-      this.signal,
-    );
+    return new AsyncYielded<TNext>(next(this.generator, ...args), this.source);
   }
 
   batch(...args: Parameters<IAsyncYielded<T>["batch"]>) {
@@ -134,10 +129,9 @@ export class AsyncYielded<T>
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
     return new ParallelYielded<Awaited<T>>(
-      this,
       parallel(this.generator, parallelCount),
       parallelCount,
-      this.signal,
+      this.source,
     );
   }
 

@@ -1,5 +1,5 @@
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import type { IDisposableParent } from "../ResolversDisposableParent.ts";
+import type { IYieldedSource } from "../../generators/source.ts";
 import { consumeSync } from "../apply/consume.ts";
 import { countSync } from "../apply/count.ts";
 import { firstSync } from "../apply/first.ts";
@@ -19,11 +19,10 @@ export class YieldedResolver<T>
   implements IYieldedResolver<T>, Iterable<T>
 {
   protected constructor(
-    parent: IDisposableParent,
     generator: IYieldedSyncGenerator<T>,
-    signal?: AbortSignal,
+    source?: IYieldedSource,
   ) {
-    super(parent, generator, signal);
+    super(generator, source);
   }
 
   [Symbol.iterator]() {

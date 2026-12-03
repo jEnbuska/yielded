@@ -2,7 +2,7 @@ import type { IMaybeAsync } from "../../general/types.ts";
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import { parallelToAwaited } from "../../generators/apply/awaited.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
-import type { IDisposableParent } from "../ResolversDisposableParent.ts";
+import type { IYieldedSource } from "../../generators/source.ts";
 import { consumeParallel } from "../apply/consume.ts";
 import { countParallel } from "../apply/count.ts";
 import { everyParallel } from "../apply/every.ts";
@@ -36,12 +36,11 @@ export class ParallelYieldedResolver<T>
   protected _parallel: number;
 
   protected constructor(
-    parent: IDisposableParent,
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    signal?: AbortSignal,
+    source?: IYieldedSource,
   ) {
-    super(parent, generator, signal);
+    super(generator, source);
     assertIsValidParallel(parallel);
     this._parallel = parallel;
   }
@@ -50,15 +49,13 @@ export class ParallelYieldedResolver<T>
     return this.iterate(parallelToAwaited(this.generator, this._parallel));
   }
 
-  async #apply<TReturn, TArgs extends any[]>(
+  #apply<TReturn, TArgs extends any[]>(
     cb: (...args: TArgs) => IParallelResolverSubConfig<T, TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
-    // Not resolve(): ParallelGeneratorResolver reads the parallel generator
-    // itself, not iterate()'s one item at a time.
-    return this.abortable(() =>
+    return this.resolve((generator) =>
       ParallelGeneratorResolver.run({
-        generator: this.generator,
+        generator,
         parallel: this._parallel,
         ...cb(...args),
       }),
