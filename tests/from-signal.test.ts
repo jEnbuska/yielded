@@ -183,62 +183,84 @@ describe("Yielded.from(source, { signal })", () => {
     });
   });
 
-  // #173: an abort from a callback upstream of the last operator used to make
-  // the abort listener call return() on a generator that was still running.
-  // That threw an uncaught 'Generator is already running' from the listener,
-  // and the pipeline kept going.
-  describe("sync, abort from a callback upstream of the last operator", () => {
+  // #173 (sync) and #254 (then awaited() or parallel(n)): an abort from a sync
+  // callback upstream of the last operator used to make an abort listener
+  // call return() on a generator that was still running. That threw an
+  // uncaught 'Generator is already running' from the listener, and the
+  // pipeline kept reading.
+  describe("abort from a sync callback upstream of the last operator", () => {
     /**
-     * Runs `run` and returns what it gave and the errors thrown outside it.
-     * Node reports an error thrown by an abort listener as an uncaught
+     * Runs `run` and returns the error it threw and the errors thrown outside
+     * it. Node reports an error thrown by an abort listener as an uncaught
      * exception on a later tick, so this waits for one macrotask before it
      * stops listening.
      */
-    async function withUncaught<T>(run: () => T) {
+    async function withUncaught(run: () => unknown) {
       const uncaught: unknown[] = [];
       const onUncaught = (error: unknown) => uncaught.push(error);
       process.on("uncaughtException", onUncaught);
       try {
-        const result = run();
+        let error: unknown;
+        try {
+          await run();
+        } catch (thrown) {
+          error = thrown;
+        }
         await new Promise((resolve) => setTimeout(resolve, 0));
-        return { result, uncaught };
+        return { error, uncaught };
       } finally {
         process.off("uncaughtException", onUncaught);
       }
     }
 
-    function abortingPipeline() {
+    const tails = ["sync", "awaited", "parallel"] as const;
+
+    function abortingPipeline(tail: (typeof tails)[number]) {
       const controller = new AbortController();
       const { state, generator } = trackedSource(4);
-      const yielded = Yielded.from(generator(), { signal: controller.signal })
+      const sync = Yielded.from(generator(), { signal: controller.signal })
         .map((x) => {
           if (x === 2) controller.abort();
           return x;
         })
         .filter(() => true);
-      return { state, yielded };
+      const yielded =
+        tail === "sync"
+          ? sync
+          : tail === "awaited"
+            ? sync.awaited()
+            : sync.parallel(1);
+      return { signal: controller.signal, state, yielded };
     }
 
-    test("toArray", async () => {
-      const { state, yielded } = abortingPipeline();
-      const { result, uncaught } = await withUncaught(() => yielded.toArray());
-      expect(uncaught).toEqual([]);
-      expect(result).toEqual([1, 2]);
-      expect(state.read).toEqual([1, 2]);
-      expect(state.closed).toBe(true);
-    });
-
-    test("for...of", async () => {
-      const { state, yielded } = abortingPipeline();
-      const { result, uncaught } = await withUncaught(() => {
-        const seen: number[] = [];
-        for (const x of yielded) seen.push(x);
-        return seen;
+    describe.each(tails)("%s", (tail) => {
+      test("toArray throws the signal's reason", async () => {
+        const { signal, state, yielded } = abortingPipeline(tail);
+        const { error, uncaught } = await withUncaught(() => yielded.toArray());
+        expect(uncaught).toEqual([]);
+        expect(error).toBe(signal.reason);
+        expect(state.read).toEqual([1, 2]);
+        expect(state.closed).toBe(true);
       });
-      expect(uncaught).toEqual([]);
-      expect(result).toEqual([1, 2]);
-      expect(state.read).toEqual([1, 2]);
-      expect(state.closed).toBe(true);
+
+      // The sync flow can't be interrupted, so the item being processed
+      // still arrives. The async flows reject as soon as the signal aborts.
+      test("iterating throws the signal's reason", async () => {
+        const { signal, state, yielded } = abortingPipeline(tail);
+        const seen: number[] = [];
+        const { error, uncaught } = await withUncaught(async () => {
+          if (Symbol.asyncIterator in yielded) {
+            for await (const x of yielded) seen.push(x);
+          } else {
+            for (const x of yielded) seen.push(x);
+          }
+        });
+        expect(uncaught).toEqual([]);
+        expect(error).toBe(signal.reason);
+        expect(seen).toEqual(tail === "sync" ? [1, 2] : [1]);
+        expect(state.read).toEqual([1, 2]);
+        expect(state.closed).toBe(true);
+      });
     });
   });
 
