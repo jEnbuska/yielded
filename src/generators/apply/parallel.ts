@@ -1,6 +1,7 @@
 import type { IYieldedSignalOptions } from "../../general/types.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
+import type { IYieldedSignalHolder } from "../source.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
@@ -41,17 +42,19 @@ export type IYieldedParallel<T> = {
    * ```
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: the steps
-   * before `parallel(count)`, the source included, and every step after it.
-   * If it aborts before the resolver settles, the resolver rejects with the
+   * before `parallel(count)`, the source included, and every step after it. If
+   * it aborts before the resolver settles, the resolver rejects with the
    * signal's `reason` right away, without waiting for the items in flight, as
    * `fetch` does (an `AbortError` `DOMException`, unless `abort(reason)` was
    * given one), and every step of the pipeline is closed, the source included
-   * (its `finally` blocks run). The source reads nothing more, also when a
-   * sync callback before `parallel(count)` is the one that aborts. A signal
-   * that is already aborted when the resolver starts rejects before anything
-   * is read. Iterating with `for await` throws the same way. Once the
-   * resolver settles, the pipeline no longer listens to the signal. The
-   * signal isn't passed to the callbacks.
+   * (its `finally` blocks run). The source reads nothing more, also when a sync
+   * callback before `parallel(count)` is the one that aborts. A signal that is
+   * already aborted when the resolver starts rejects before anything is read.
+   * Iterating with `for await` throws the same way. Once the resolver settles,
+   * the pipeline no longer listens to the signal. No callback starts after the
+   * abort: one already running isn't stopped, but its result goes no further.
+   * The signal isn't passed to the callbacks, except to `lift`'s middleware, as
+   * its second argument.
    *
    * A pipeline has one signal: if it already has one, from `Yielded.from`,
    * `awaited()` or an earlier `parallel()`, passing another, even the same
@@ -74,6 +77,7 @@ export type IYieldedParallel<T> = {
 };
 
 export function parallel<T>(
+  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
   count: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
@@ -81,10 +85,12 @@ export function parallel<T>(
     name: "parallel",
     parallel: count,
     generator,
+    pipeline,
   });
 }
 
 export function parallelUpdate<T>(
+  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedParallelGenerator<T>,
   currentParallel: number,
   nextParallel: number,
@@ -93,5 +99,6 @@ export function parallelUpdate<T>(
     name: "parallel",
     parallel: nextParallel,
     generator: parallelToAwaited(generator, currentParallel),
+    pipeline,
   });
 }

@@ -4,6 +4,8 @@ import type {
   IYieldedFlow,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
+import type { IYieldedSignalHolder } from "../source.ts";
+import { untilAbortedAsync } from "./utils/untilAborted.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -45,10 +47,11 @@ export function* takeWhileSync<T>(
 }
 
 export async function* takeWhileAsync<T>(
+  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T>,
   predicate: (next: T) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T> {
-  for await (const next of generator) {
+  for await (const next of untilAbortedAsync(generator, pipeline?.signal)) {
     if (!(await predicate(next))) return;
     yield next;
   }

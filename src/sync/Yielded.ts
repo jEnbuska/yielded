@@ -90,15 +90,17 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: every
    * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
-   * aborts before the resolver settles, the resolver rejects with the
-   * signal's `reason` right away, as `fetch` does (an `AbortError`
-   * `DOMException`, unless `abort(reason)` was given one), and every step of
-   * the pipeline is closed, the source included (its `finally` blocks run). A
-   * signal that is already aborted when the resolver starts rejects before
-   * anything is read. Iterating with `for await` throws the same way. Once
-   * the resolver settles, the pipeline no longer listens to the signal. The
-   * signal isn't passed to the callbacks. A pipeline has one signal: giving
-   * `awaited()` or `parallel()` another one throws a `TypeError`.
+   * aborts before the resolver settles, the resolver rejects with the signal's
+   * `reason` right away, as `fetch` does (an `AbortError` `DOMException`,
+   * unless `abort(reason)` was given one), and every step of the pipeline is
+   * closed, the source included (its `finally` blocks run). A signal that is
+   * already aborted when the resolver starts rejects before anything is read.
+   * Iterating with `for await` throws the same way. Once the resolver settles,
+   * the pipeline no longer listens to the signal. No callback starts after the
+   * abort: one already running isn't stopped, but its result goes no further.
+   * The signal isn't passed to the callbacks, except to `lift`'s middleware, as
+   * its second argument. A pipeline has one signal: giving `awaited()` or
+   * `parallel()` another one throws a `TypeError`.
    *
    * @example
    * Yielded<number>.from(Promise.resolve([1,2,3]))
@@ -112,15 +114,17 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: every
    * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
-   * aborts before the resolver settles, the resolver rejects with the
-   * signal's `reason` right away, as `fetch` does (an `AbortError`
-   * `DOMException`, unless `abort(reason)` was given one), and every step of
-   * the pipeline is closed, the source included (its `finally` blocks run). A
-   * signal that is already aborted when the resolver starts rejects before
-   * anything is read. Iterating with `for await` throws the same way. Once
-   * the resolver settles, the pipeline no longer listens to the signal. The
-   * signal isn't passed to the callbacks. A pipeline has one signal: giving
-   * `awaited()` or `parallel()` another one throws a `TypeError`.
+   * aborts before the resolver settles, the resolver rejects with the signal's
+   * `reason` right away, as `fetch` does (an `AbortError` `DOMException`,
+   * unless `abort(reason)` was given one), and every step of the pipeline is
+   * closed, the source included (its `finally` blocks run). A signal that is
+   * already aborted when the resolver starts rejects before anything is read.
+   * Iterating with `for await` throws the same way. Once the resolver settles,
+   * the pipeline no longer listens to the signal. No callback starts after the
+   * abort: one already running isn't stopped, but its result goes no further.
+   * The signal isn't passed to the callbacks, except to `lift`'s middleware, as
+   * its second argument. A pipeline has one signal: giving `awaited()` or
+   * `parallel()` another one throws a `TypeError`.
    *
    * @example
    * Yielded.from(asyncGeneratorFunction())
@@ -233,7 +237,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
     this.source?.setSignal(options?.signal, "awaited");
     return new AsyncYielded<Awaited<T>>(
-      syncToAwaited(this.generator),
+      syncToAwaited(this.source, this.generator),
       this.source,
     );
   }
@@ -253,7 +257,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     count = toParallelCount(count);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, count),
+      parallel(this.source, this.generator, count),
       count,
       this.source,
     );
