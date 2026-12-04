@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
-import { Yielded } from "../../src/index.ts";
+import { getEventListeners } from "node:events";
+import { describe, expect, expectTypeOf, test } from "vitest";
+import { type IAsyncYielded, type IYielded, Yielded } from "../../src/index.ts";
 describe("lift", () => {
   test("lift mapper", () => {
     const array = Yielded.from([1, 2, 3])
@@ -141,6 +142,126 @@ describe("lift", () => {
       expect(log).toStrictEqual([]);
       expect(await yielded.toArray()).toStrictEqual([1, 2]);
       expect(log).toStrictEqual(["middleware called"]);
+    });
+  });
+
+  describe("the async middleware's second argument is the pipeline's signal", () => {
+    const abortReason = new Error("aborted by the test");
+
+    test("types: AbortSignal | undefined in the async flow, none in the sync flow", () => {
+      type AsyncMiddleware = Parameters<IAsyncYielded<number>["lift"]>[0];
+      type SyncMiddleware = Parameters<IYielded<number>["lift"]>[0];
+      expectTypeOf<Parameters<AsyncMiddleware>>().toEqualTypeOf<
+        [
+          generator: Parameters<AsyncMiddleware>[0],
+          signal: AbortSignal | undefined,
+        ]
+      >();
+      expectTypeOf<Parameters<SyncMiddleware>>().toEqualTypeOf<
+        [generator: Parameters<SyncMiddleware>[0]]
+      >();
+    });
+
+    test("given to Yielded.from for an async source", async () => {
+      const { signal } = new AbortController();
+      let received: unknown = "not called";
+      const result = await Yielded.from(
+        (async function* () {
+          yield* [1, 2];
+        })(),
+        { signal },
+      )
+        .lift(async function* (generator, signal) {
+          received = signal;
+          yield* generator;
+        })
+        .toArray();
+      expect(result).toStrictEqual([1, 2]);
+      expect(received).toBe(signal);
+    });
+
+    test("given to awaited()", async () => {
+      const { signal } = new AbortController();
+      let received: unknown = "not called";
+      const result = await Yielded.from([1, 2])
+        .awaited({ signal })
+        .lift(async function* (generator, signal) {
+          received = signal;
+          yield* generator;
+        })
+        .toArray();
+      expect(result).toStrictEqual([1, 2]);
+      expect(received).toBe(signal);
+    });
+
+    test("given to a parallel() after lift", async () => {
+      const { signal } = new AbortController();
+      let received: unknown = "not called";
+      const result = await Yielded.from([1, 2])
+        .awaited()
+        .lift(async function* (generator, signal) {
+          received = signal;
+          yield* generator;
+        })
+        .parallel(1, { signal })
+        .toArray();
+      expect(result).toStrictEqual([1, 2]);
+      expect(received).toBe(signal);
+    });
+
+    test("undefined when the pipeline has no signal", async () => {
+      let received: unknown = "not called";
+      await Yielded.from([1])
+        .awaited()
+        .lift(async function* (generator, signal) {
+          received = signal;
+          yield* generator;
+        })
+        .toArray();
+      expect(received).toBeUndefined();
+    });
+
+    test("the middleware can stop what it waits on", async () => {
+      const controller = new AbortController();
+      let stopped: unknown;
+      const result = Yielded.from([1, 2, 3])
+        .awaited({ signal: controller.signal })
+        .lift(async function* (generator, signal) {
+          for await (const next of generator) {
+            // Work that ends on the signal's abort, as fetch(url, { signal })
+            // does.
+            await new Promise((resolve, reject) => {
+              const timeout = setTimeout(resolve, 1000);
+              signal?.addEventListener(
+                "abort",
+                () => {
+                  clearTimeout(timeout);
+                  stopped = signal.reason;
+                  reject(signal.reason);
+                },
+                { once: true },
+              );
+            });
+            yield next;
+          }
+        })
+        .toArray();
+      setTimeout(() => controller.abort(abortReason), 5);
+      await expect(result).rejects.toBe(abortReason);
+      expect(stopped).toBe(abortReason);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+    });
+
+    test("a middleware that takes only the generator still works", async () => {
+      const { signal } = new AbortController();
+      expect(
+        await Yielded.from([1, 2])
+          .awaited({ signal })
+          .lift(async function* (generator) {
+            for await (const next of generator) yield next * 2;
+          })
+          .toArray(),
+      ).toStrictEqual([2, 4]);
     });
   });
 });
