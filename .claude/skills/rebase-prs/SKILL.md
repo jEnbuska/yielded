@@ -32,5 +32,5 @@ It acts as the signed-in `gh` user, so the pushes start CI on the rebased PRs.
 
 ## Afterwards
 
-1. Tell the user, with a markdown link for each PR, which ones were rebased, which conflict, and which were skipped and why. If the script exits non-zero, report the PRs it couldn't handle and its error output.
+1. Tell the user which PRs were rebased, which conflict, and which were skipped and why. Name each by its ticket's number and title, linked to the PR, as the root's "Tickets and sessions" says, for example "[#183 Async flatMap doesn't close a plain inner iterator](<PR URL>)"; a PR with no ticket, such as Dependabot's or a hotfix, by its title. If the script exits non-zero, report the PRs it couldn't handle and its error output.
 2. Never resolve another PR's conflict, merge `dev` into a branch or merge a PR as part of this. Conflicts are for that PR's session or author.
