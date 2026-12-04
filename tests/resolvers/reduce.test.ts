@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import type { IYieldedReduce } from "../../src/resolvers/apply/reduce.ts";
 import { tracked } from "../utils/inputs.ts";
@@ -149,43 +149,5 @@ describe("parallel reduce in a pipeline", () => {
     expect(error).toBe(controller.signal.reason);
     await sleep(50);
     expect(after).toBe(0);
-  });
-});
-
-// Until #88's tests/types.test.ts checks these.
-describe("reduce's types: a Promise initial value is a plain TOut", () => {
-  const initial = Promise.resolve(0);
-
-  test("sync", () => {
-    const sync = Yielded.from([] as number[]);
-    sync.reduce((acc) => {
-      expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-      return acc;
-    }, initial);
-    expectTypeOf(() =>
-      sync.reduce((acc) => acc, initial),
-    ).returns.toEqualTypeOf<Promise<number>>();
-    // @ts-expect-error: the accumulator is the Promise, not a number
-    sync.reduce((acc, n) => acc + n, initial);
-  });
-
-  test("async", () => {
-    const awaited = Yielded.from([] as number[]).awaited();
-    void awaited.reduce((acc) => {
-      expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-      return acc;
-    }, initial);
-    // @ts-expect-error: the accumulator is the Promise, not a number
-    void awaited.reduce((acc, n) => acc + n, initial);
-  });
-
-  test("parallel", () => {
-    const parallel = Yielded.from([] as number[]).parallel(2);
-    void parallel.reduce((acc) => {
-      expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-      return acc;
-    }, initial);
-    // @ts-expect-error: the accumulator is the Promise, not a number
-    void parallel.reduce((acc, n) => acc + n, initial);
   });
 });
