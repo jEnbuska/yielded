@@ -18,6 +18,7 @@ import { toArrayAsync } from "../apply/toArray.ts";
 import { toReversedAsync } from "../apply/toReversed.ts";
 import { toSetAsync } from "../apply/toSet.ts";
 import { toSortedAsync } from "../apply/toSorted.ts";
+import { toSortedIncrementallyAsync } from "../apply/toSortedIncrementally.ts";
 import type { IYieldedResolver } from "../sync/types.ts";
 import { AsyncResolversDisposableParent } from "./AsyncResolversDisposableParent.ts";
 import type { IAsyncYieldedResolver } from "./types.ts";
@@ -94,6 +95,12 @@ export class AsyncYieldedResolver<T>
 
   toSorted(...args: Parameters<IYieldedResolver<T>["toSorted"]>) {
     return this.resolve(toSortedAsync, ...args);
+  }
+
+  toSortedIncrementally(
+    ...args: Parameters<IAsyncYieldedResolver<T>["toSortedIncrementally"]>
+  ) {
+    return this.resolve(toSortedIncrementallyAsync, ...args);
   }
 
   toReversed() {

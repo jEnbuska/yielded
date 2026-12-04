@@ -1,9 +1,8 @@
+import type { IYieldedToSortedIncrementally } from "../apply/toSortedIncrementally.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 
-export interface IAsyncYieldedResolver<T> extends ISharedYieldedResolver<
-  T,
-  "async"
-> {
+export interface IAsyncYieldedResolver<T>
+  extends ISharedYieldedResolver<T, "async">, IYieldedToSortedIncrementally<T> {
   next(value?: undefined): Promise<IteratorResult<T, void | undefined>>;
   return(value?: undefined): Promise<IteratorResult<T, void | undefined>>;
   throw(e: any): Promise<IteratorResult<T, void | undefined>>;
