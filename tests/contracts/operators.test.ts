@@ -99,6 +99,26 @@ describe.each(Object.entries(operators))("%s", (_, spec) => {
       }
     });
 
+    test("starts no callback after a slow one fails, even with calls waiting (#270)", async () => {
+      let failed = false;
+      const late: unknown[] = [];
+      const { output } = runOperator(
+        flow,
+        spec,
+        [1, 2, 3, 4, 5, 6],
+        withCallback(async (n: number) => {
+          if (failed) late.push(n);
+          await sleep(n === 2 ? 10 : 1);
+          if (n !== 2) return;
+          failed = true;
+          throw new Error("callback");
+        }),
+      );
+      await expect(output.toArray()).rejects.toThrow("callback");
+      await sleep(20);
+      expect(late).toStrictEqual([]);
+    });
+
     if (flow !== "parallel") return;
 
     test.each([1, 3])("runs up to %i callbacks at once", async (parallel) => {

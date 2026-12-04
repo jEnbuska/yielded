@@ -10,7 +10,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and 
     - an operator reads nothing until it's read, yields nothing from an empty input, and closes its input when it's returned early;
     - a sync resolver returns the value itself, and the others a `Promise`;
     - both pass on an error their input throws;
-    - for a method with a callback, it isn't called on an empty input, and a callback that throws or rejects is the error the caller gets. The input is closed and nothing more is read (in the parallel flow, nothing past what was in flight), no callback starts after it, and a later error from the input is never left unhandled;
+    - for a method with a callback, it isn't called on an empty input, and a callback that throws or rejects is the error the caller gets. The input is closed and nothing more is read (in the parallel flow, nothing past what was in flight), no callback starts after it, even when calls were waiting behind a slow one that failed (#270), and a later error from the input is never left unhandled;
     - in the parallel flow, up to `parallel` callbacks run at once.
   - `wiring.test.ts` goes through `Yielded.from(...)`. In each flow, the method exists exactly where its entry has that flow, and its example's result reaches the caller.
 - `generators/<name>.test.ts` and `resolvers/<name>.test.ts`: one file per method, for its own behaviour (below).
