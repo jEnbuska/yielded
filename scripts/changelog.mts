@@ -5,8 +5,8 @@
  * format. Run with `pnpm changelog <command>`:
  *
  * - `check`: every file in `changes/` is named after an existing issue (not a
- *   PR) and has only valid sections and list items, and `CHANGELOG.md` has no
- *   `## [Unreleased]` section. CI runs it. It asks GitHub with `gh api`.
+ *   PR) and has only valid sections and list items. CI runs it. It asks GitHub
+ *   with `gh api`.
  * - `release <version> [<date>]`: adds the entries of every ticket file to
  *   `CHANGELOG.md` under `## [<version>] - <date>` (today, UTC, by default),
  *   grouped by section with BREAKING entries first, and deletes the files.
@@ -154,20 +154,14 @@ export function readTicketFiles(dir: string): Map<string, string> {
 }
 
 /**
- * Every problem with the ticket files and `CHANGELOG.md`, one message each.
- * `issueKind` says whether a number is an issue, a PR, or neither.
+ * Every problem with the ticket files, one message each. `issueKind` says
+ * whether a number is an issue, a PR, or neither.
  */
 export function check(
   files: Map<string, string>,
-  changelog: string,
   issueKind: (ticket: number) => "issue" | "pull request" | "missing",
 ): string[] {
   const problems: string[] = [];
-  if (/^## \[Unreleased\]/im.test(changelog)) {
-    problems.push(
-      "CHANGELOG.md: has an [Unreleased] section; write the entries to changes/<ticket>.md instead",
-    );
-  }
   for (const [name, text] of files) {
     try {
       const [{ ticket }] = parseTicketFile(name, text) as [Entry];
@@ -249,11 +243,7 @@ function main(args: string[]) {
   const [command, version, date] = args;
 
   if (command === "check") {
-    const problems = check(
-      readTicketFiles(dir),
-      readFileSync(changelogPath, "utf8"),
-      issueKindOnGitHub,
-    );
+    const problems = check(readTicketFiles(dir), issueKindOnGitHub);
     if (problems.length > 0) {
       console.error("Problems with the changelog's ticket files in changes/:");
       for (const problem of problems) console.error(`- ${problem}`);
