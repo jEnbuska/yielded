@@ -1,4 +1,5 @@
 import type { IYieldedSignalOptions } from "../../general/types.ts";
+import { throttle } from "../../general/utils/parallel.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
@@ -87,6 +88,36 @@ export function parallel<T>(
     generator,
     pipeline,
   });
+}
+
+/**
+ * `parallel`, for the async flow, which reads one item at a time. The
+ * parallel step asks for up to `count` items at once, so each read waits here
+ * until the one before it settled. The source checks the signal when its read
+ * starts, so no read starts after the abort: an async generator source would
+ * otherwise queue the reads itself, where the signal can't stop them.
+ */
+export function parallelAsync<T>(
+  generator: IYieldedAsyncGenerator<T>,
+  count: number,
+  pipeline: IYieldedSignalHolder | undefined,
+): IYieldedParallelGenerator<Awaited<T>> {
+  return parallel(oneReadAtATime(generator), count, pipeline);
+}
+
+/** `generator`, with its reads made one at a time. */
+function oneReadAtATime<T>(
+  generator: IYieldedAsyncGenerator<T>,
+): IYieldedAsyncGenerator<T> {
+  return {
+    next: throttle(1, () => generator.next()),
+    return: (value) => generator.return(value),
+    throw: (error) => generator.throw(error),
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+    [Symbol.asyncDispose]: () => generator[Symbol.asyncDispose](),
+  };
 }
 
 export function parallelUpdate<T>(

@@ -669,6 +669,34 @@ describe("the pipeline's signal", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(reads).toStrictEqual([...readsAtAbort, "finally"]);
     });
+
+    // Every async source is read one item at a time, as the async flow reads:
+    // parallel(n) doesn't change the steps before it, the source included.
+    test("a custom async iterator is read one item at a time", async () => {
+      let inFlight = 0;
+      let mostInFlight = 0;
+      let index = 0;
+      const iterator: AsyncIterator<number> = {
+        async next() {
+          const value = ++index;
+          inFlight++;
+          mostInFlight = Math.max(mostInFlight, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          inFlight--;
+          return value > 6 ? { done: true, value: undefined } : { value };
+        },
+      };
+      const { signal } = new AbortController();
+      const result = await Yielded.from({
+        [Symbol.asyncIterator]: () => iterator,
+      })
+        .parallel(3, { signal })
+        .toArray();
+      expect(result.toSorted((a, b) => a - b)).toStrictEqual([
+        1, 2, 3, 4, 5, 6,
+      ]);
+      expect(mostInFlight).toBe(1);
+    });
   });
 
   test("types", () => {
