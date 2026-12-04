@@ -73,20 +73,19 @@ export class AsyncYielded<T>
 
   /**
    * `#next`, for an operator that checks the pipeline's signal itself,
-   * beyond its input: it gets the pipeline's source first, and reads the
+   * beyond its input: it gets the pipeline's source last, and reads the
    * signal from it when it runs, since a `parallel()` after it may give the
    * signal.
    */
   #nextWithSignal<TNext, TArgs extends any[]>(
     next: (
-      pipeline: IYieldedSignalHolder | undefined,
       generator: IYieldedAsyncGenerator<T>,
-      ...args: TArgs
+      ...args: [...TArgs, IYieldedSignalHolder | undefined]
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(this.source, this.generator, ...args),
+      next(this.generator, ...args, this.source),
       this.source,
     );
   }
@@ -170,8 +169,8 @@ export class AsyncYielded<T>
     return this.#next(reversedAsync);
   }
 
-  sorted(...args: Parameters<IAsyncYielded<T>["sorted"]>) {
-    return this.#nextWithSignal(sortedAsync, ...args);
+  sorted(compareFn?: (a: T, b: T) => number) {
+    return this.#nextWithSignal(sortedAsync, compareFn);
   }
 
   parallel(
@@ -181,7 +180,7 @@ export class AsyncYielded<T>
     parallelCount = toParallelCount(parallelCount);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.source, this.generator, parallelCount),
+      parallel(this.generator, parallelCount, this.source),
       parallelCount,
       this.source,
     );

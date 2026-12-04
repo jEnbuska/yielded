@@ -76,8 +76,8 @@ export async function* batchAsync<T>(
 }
 
 export function batchParallel<T>(
-  pipeline: IYieldedSignalHolder | undefined,
   predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IParallelGeneratorSubConfig<T, T[]> {
   let index = 0;
   let acc: T[] = [];

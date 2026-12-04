@@ -91,12 +91,12 @@ function assertFlattenable<T>(
 }
 
 export async function* flatMapAsync<T, TOut>(
-  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T>,
   callback: (
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
   for await (const next of untilAbortedAsync(generator, pipeline)) {
@@ -110,11 +110,11 @@ export async function* flatMapAsync<T, TOut>(
 }
 
 export function flatMapParallel<T, TOut>(
-  pipeline: IYieldedSignalHolder | undefined,
   callback: (
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IParallelGeneratorSubConfig<T, Awaited<TOut>> {
   let index = 0;
   return {
