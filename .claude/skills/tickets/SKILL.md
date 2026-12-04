@@ -89,7 +89,7 @@ A bug's session has two branches, so it has two worktrees, both named after thei
 
 ### The title and brief
 
-Title the session `#<N> <description>` (the root's pattern before the PR exists). The session renames itself to `#<N> (PR #<PR>) <description>` once its PR is open, as the `pull-requests` skill says.
+Title the session `#<N> <description>`, the root's pattern. It keeps that title when its PR opens: the PR's number never goes in it.
 
 The brief is the only context the session has. Point to the rules rather than retyping them, and include:
 
@@ -135,7 +135,7 @@ When the session that made a PR can't carry on with it (it was archived, or its 
 
    Then start the session with `cwd` on that folder and `use_worktree: false`, as in section 3, and `pnpm install --frozen-lockfile` as its first command. If the branch is behind `dev`, the new session rebases it, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
 
-3. Title it with the PR from the start: `#<N> (PR #<PR>) <description>`.
+3. Title it `#<N> <description>`, as section 3 says, with no PR number.
 4. The brief has what section 3 lists, plus the PR's number and branch (for a bug, both PRs and both branches), what's done and what's left (the PR body should say), and any review comments still unanswered. The new session reads the PR body and comments first (`gh pr view <PR> --comments`).
 
 ## 5. After the user merges a PR

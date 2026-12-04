@@ -9,7 +9,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
 ## 1. Start
 
-1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is.
+1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is. It keeps that title: the PR's number never goes in it (the root's "Tickets and sessions"). In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
 2. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
 3. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, that's the reproduction PR (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
 
@@ -21,8 +21,6 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
    - The title is the branch name, with a colon and a few words when the branch name doesn't explain the PR.
    - The body links the ticket with `Closes #N` from the start, and says what's planned and what's done so far.
-
-4. Rename the session to the root's title pattern, with the PR's number: `#38 (PR #41) Sync reduce returns a Promise`. In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
 
 ## 2. Turn on PR monitoring
 
@@ -134,7 +132,7 @@ gh pr create --draft --base dev --title "<N>-<name>" --body-file <file>
 
 - Its base is `dev`, and it holds the reproduction's commits plus the fix. The body says `Closes #N` and `Reproduction: #<repro PR>`.
 - Edit the reproduction PR's body to link it: `gh pr edit <repro PR> --body-file <file>`.
-- Rename the session with the fix PR's number (section 1, step 4), and turn on Auto-fix for the fix PR (section 2).
+- Turn on Auto-fix for the fix PR (section 2).
 - The `changes/<ticket>.md` entry goes here.
 
 ### Changing the tests
