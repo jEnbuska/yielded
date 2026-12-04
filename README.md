@@ -260,14 +260,7 @@ Yielded.from([1, 2, 3, 4, 5]).dropLast(2).toArray();
 
 #### `takeWhile(predicate)`
 
-Take values while the predicate returns true, stop at the first false.
-
-```typescript
-Yielded.from([2, 4, 6, 7, 8])
-  .takeWhile((n) => n % 2 === 0)
-  .toArray();
-// => [2, 4, 6]
-```
+Take values while the predicate returns `true`, and stop the pipeline at the first `false`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md).
 
 ### Sorting and Ordering
 

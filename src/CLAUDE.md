@@ -23,9 +23,9 @@ Where things are:
 
 Rules:
 
-- An operator or resolver behaves the same in every flow it exists in, apart from what the flow itself changes (sync vs. `Promise`, order and concurrency in `parallel`). Where `parallel` gives a different order or buffers, the JSDoc says so.
+- An operator or resolver behaves the same in every flow it exists in, apart from what the flow itself changes (sync vs. `Promise`, order and concurrency in `parallel`). Where `parallel` gives a different order or buffers, its docs say so ("Docs" below).
 - A sync resolver never returns a `Promise`. Wire each class to its own flow's implementation: `<name>Sync` or the native helper for `Yielded`, `<name>Async` for `AsyncYielded`, `<name>Parallel` for `ParallelYielded`.
-- Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer (`sorted`, `reversed`, `takeLast`, `dropLast`) says so in its JSDoc.
+- Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer (`sorted`, `reversed`, `takeLast`, `dropLast`) says so in its docs ("Docs" below).
 - Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run.
 - Errors thrown by a callback or a source reach the caller, from the resolver, in every flow. Invalid arguments throw a `RangeError` or `TypeError` when the method is called, not when the pipeline runs, with a message that names the method and the value.
 
@@ -38,5 +38,44 @@ Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`,
 
 ## Docs
 
-- Every public method's JSDoc, on its interface in `apply/`, is the reference: what it does, how each flow differs, what it buffers, what it throws, and an `@example` whose shown output is the real output. The README summarises it and must not contradict it.
+The docs are in three places, and only one of them is the reference:
+
+- **The `docs/` page is the reference.** Each operator has `docs/operators/<name>.md`, each resolver `docs/resolvers/<name>.md`: every flow, what it buffers and reads ahead, how it stops, what it throws, edge cases and examples. Rules many methods share are in `docs/topics/`, and pages link to them rather than repeat them. `docs/README.md` is the index and links every page.
+- **The JSDoc summarises and links.** On the method's interface in `apply/`, about 20 lines at most: what it does and its base behaviour, one sentence for each flow difference that can surprise, one or two examples, and the `@see` link to its page.
+- **The README summarises.** One line per method and a link to its page.
+
+A method without a page yet keeps its full JSDoc as its reference until its page is written ([#278](https://github.com/jEnbuska/yielded/issues/278) and its sub-issues). None of the three may contradict another.
+
+- A behaviour change updates the page in the same PR, and the JSDoc and the README too if the base behaviour or the surprise they mention changes.
+- Every example shows the real output, as `// => <value>` on the line after it, or after the call it shows. In the async and parallel flows, `await` the resolver, so the output is the value, not a `Promise`. Run each example before committing it.
 - When code and docs disagree, find out which one is intended before changing either. If the code is wrong, that's a bug ticket.
+
+### A method's page
+
+[`docs/operators/takeWhile.md`](../docs/operators/takeWhile.md) is the template. Its `##` sections, in this order, leaving out any that has nothing to say:
+
+1. The title, `` # `<name>(<parameters>)` ``, then a one-line summary and the base example.
+2. **Base behaviour:** what it does, in the sync flow's terms.
+3. **In each flow:** `### Sync`, `### Async` and `### Parallel`, each with what differs there and an example. A surprise gets a bold lead sentence, an example of it and how to avoid it.
+4. **Buffering and reading ahead:** what it holds, and how far the source is read ahead of what it yields.
+5. **Stopping and closing:** when it closes the source, and what happens to work still running.
+6. **Errors:** what it throws itself, and what happens to errors before and after it stops.
+7. **Edge cases:** an empty source, an endless one, argument limits, types.
+8. **See also:** the topic pages it links to, and related methods.
+
+A topic page explains one rule for every method it applies to, with an example of its own, and doesn't list each method's details: those stay on the method's page.
+
+### Links
+
+- From the JSDoc, the README and anything else outside `docs/`, link the page on `main` with an absolute URL. In the JSDoc, it's the last tag:
+
+  ```ts
+  @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/<name>.md | <name> in the docs}
+  ```
+
+  In the README: ``See [`<name>` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/<name>.md).``
+
+  `main` only gets releases, so a published version links to the latest release's docs. A page added on `dev` 404s until the next release; that's expected.
+
+- Inside `docs/`, link other pages with relative paths, such as `../topics/stopping-early.md`, or `../topics/parallel-order.md#reading-ahead` for a section, so they work on every branch.
+- A method without a page is named in code formatting, with no link.
