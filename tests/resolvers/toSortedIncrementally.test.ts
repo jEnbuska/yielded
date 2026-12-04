@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
+import { sleep } from "../utils/sleep.ts";
 
 const asyncCompare = async (a: number, z: number) => a - z;
 
@@ -145,6 +146,38 @@ describe("toSortedIncrementally", () => {
         } finally {
           process.off("unhandledRejection", unhandled);
         }
+      });
+    });
+  });
+
+  describe("doesn't call compare again after it rejects", () => {
+    const flows = [
+      ["async", (it: Iterable<number>) => Yielded.from(it).awaited()],
+      ["parallel(4)", (it: Iterable<number>) => Yielded.from(it).parallel(4)],
+    ] as const;
+    flows.forEach(([mode, create]) => {
+      test(mode, async () => {
+        let calls = 0;
+        const result = create([1, 2, 3, 4, 5, 6, 7, 8]).toSortedIncrementally(
+          async () => {
+            calls++;
+            await sleep(5);
+            throw new Error("boom");
+          },
+        );
+        await expect(result).rejects.toThrowError("boom");
+        await sleep(50);
+        expect(calls).toBe(1);
+      });
+    });
+  });
+
+  describe("returns an empty array for an empty source", () => {
+    createTestSets<number>([]).allAsyncModes.forEach(({ yielded, mode }) => {
+      test(mode, async () => {
+        expect(await yielded.toSortedIncrementally(asyncCompare)).toStrictEqual(
+          [],
+        );
       });
     });
   });

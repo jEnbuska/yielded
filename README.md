@@ -454,7 +454,7 @@ Yielded.from([1, 2, 2, 3]).toSet();
 
 #### [`toSorted(comparator?)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted)
 
-Return a sorted array without modifying the original. Like `Array.prototype.toSorted`, it sorts once the whole source has been read: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow.
+Return a sorted array without modifying the original. Like `Array.prototype.toSorted`, it sorts once the whole source has been read: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow. For a comparator that returns a Promise, use `toSortedIncrementally`.
 
 ```typescript
 Yielded.from([3, 1, 2]).toSorted();
@@ -463,7 +463,7 @@ Yielded.from([3, 1, 2]).toSorted();
 
 #### `toSortedIncrementally(comparator?)`
 
-Async and parallel flows only. Like `toSorted`, but the comparator returns a Promise, and each value is inserted into the sorted result as it arrives: the comparisons overlap with reading the source, and a comparator that rejects stops reading. Each insertion takes O(log n) comparisons.
+Async and parallel flows only. Like `toSorted`, but the comparator returns a Promise, and each value is inserted into the sorted result as soon as it's read, in O(log n) comparisons. Each value is inserted before the next one is read, so a comparator that rejects stops reading. With `parallel(n)` and `n` of 2 or more, the next values are read while one is being inserted.
 
 ```typescript
 await Yielded.from([3, 1, 2])
