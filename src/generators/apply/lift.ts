@@ -23,14 +23,14 @@ export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
    * The middleware is called lazily, when the pipeline is first pulled, not
    * when `lift` is called.
    *
-   * In the async flow, its second argument is the pipeline's `signal`, given
-   * to `Yielded.from` for an async source, to `awaited()` or to `parallel()`,
-   * or `undefined` when there's none: the one callback the signal is passed
-   * to. Once it aborts, the resolver rejects with its reason and nothing
-   * pulls the middleware's generator again, but work the middleware is
-   * waiting on goes on unless the middleware stops it, for example by
-   * passing the signal on to `fetch`. A middleware that takes only
-   * `generator` works as before. The sync flow has no signal.
+   * Its second argument is the pipeline's `signal`, given to `Yielded.from`
+   * for an async source, to `awaited()` or to `parallel()`, even one after
+   * `lift`, or `undefined` when there's none, as in a pipeline that stays
+   * sync: the one callback the signal is passed to. Once it aborts, the
+   * resolver rejects with its reason and nothing pulls the middleware's
+   * generator again, but work the middleware is waiting on goes on unless the
+   * middleware stops it, for example by passing the signal on to `fetch`. A
+   * middleware that takes only `generator` works as before.
    *
    * @example
    * ```ts
@@ -81,7 +81,7 @@ export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   lift<TOut = never>(
     middleware: (
       generator: IYieldedGenerator<T, TFlow>,
-      ...signal: TFlow extends "async" ? [signal: AbortSignal | undefined] : []
+      signal: AbortSignal | undefined,
     ) => IYieldedGenerator<TOut, TFlow>,
   ): INextYielded<TOut, TFlow>;
 }
@@ -90,11 +90,18 @@ export function* liftSync<T, TOut>(
   generator: IYieldedSyncGenerator<T>,
   middleware: (
     generator: IYieldedSyncGenerator<T>,
+    signal: AbortSignal | undefined,
   ) => IYieldedSyncGenerator<TOut>,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedSyncGenerator<TOut> {
   // A generator of its own, so the middleware is only called once the
   // pipeline is pulled, and the result is never the generator it was given.
-  yield* middleware(generator);
+  // The signal is read then too: an awaited() or parallel() after this step
+  // may give it. The middleware's output isn't wrapped in untilAborted: the
+  // awaited() or parallel() that has the signal already stops pulling the
+  // sync steps at its abort, and yield* keeps passing throw() on to the
+  // middleware.
+  yield* middleware(generator, pipeline?.signal);
 }
 
 export async function* liftAsync<T, TOut>(
