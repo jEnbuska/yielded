@@ -1,228 +1,118 @@
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
-import type { IYieldedFlow } from "../../src/general/types.ts";
 import { Yielded } from "../../src/index.ts";
 import type { IYieldedReduce } from "../../src/resolvers/apply/reduce.ts";
-import { createTestSets } from "../utils/createTestSets.ts";
+import { tracked } from "../utils/inputs.ts";
+import { describeResolver } from "../utils/resolvers.ts";
 import { sleep } from "../utils/sleep.ts";
 
-function createTrackedSource(count: number, failAtEnd = false) {
-  const state = { pulled: [] as number[], closed: false };
-  function* source() {
-    try {
-      for (let i = 1; i <= count; i++) {
-        state.pulled.push(i);
-        yield i;
+// reduce's own behaviour (tests/CLAUDE.md). What every resolver does, and
+// its wiring in each flow, is in tests/contracts/.
+
+const initial = { total: 0 };
+const initialPromise = Promise.resolve(0);
+
+describeResolver("reduce", {
+  "sums the items, starting from the first": {
+    input: [1, 2, 3],
+    args: [(acc: number, n: number) => acc + n],
+    expected: 6,
+  },
+  "passes each item's index, from 1 without an initial value": {
+    input: ["a", "b", "c"],
+    args: [(acc: string, s: string, i: number) => `${acc},${i}:${s}`],
+    expected: "a,1:b,2:c",
+  },
+  "passes each item's index, from 0 with an initial value": {
+    input: ["a", "b", "c"],
+    args: [(acc: string, s: string, i: number) => `${acc}${i}:${s},`, ""],
+    expected: "0:a,1:b,2:c,",
+  },
+  "builds a value of another type from the initial value": {
+    input: [1, 2, 3],
+    args: [(acc: number[], n: number) => [...acc, n], []],
+    expected: [1, 2, 3],
+  },
+  "returns the initial value from an empty input": {
+    input: [],
+    args: [(acc: number, n: number) => acc + n, 0],
+    expected: 0,
+  },
+  "throws a TypeError on an empty input without an initial value": {
+    input: [],
+    args: [(acc: number, n: number) => acc + n],
+    throws: TypeError,
+  },
+  "passes the initial value to the first call as it is": {
+    input: [1, 2],
+    args: [(acc, _, i: number) => (i === 0 ? acc === initial : acc), initial],
+    expected: true,
+  },
+  "passes a Promise initial value to the first call without awaiting it": {
+    input: [1, 2],
+    args: [
+      (acc, _, i: number) => (i === 0 ? acc === initialPromise : acc),
+      initialPromise,
+    ],
+    expected: true,
+  },
+  "awaits the Promise its reducer returns": {
+    flows: ["async", "parallel"],
+    input: [1, 2, 3],
+    args: [async (acc: number, n: number) => acc + n],
+    expected: 6,
+  },
+});
+
+// Until #257 tests a failing callback through the pipeline for every
+// resolver, in tests/contracts/.
+describe("reduce in a pipeline, when its reducer fails", () => {
+  // Typed as the async flow's reduce, which takes the reducers of all three.
+  type IFrom = (input: Iterable<number>) => IYieldedReduce<number, "async">;
+  const flows: Array<[string, IFrom]> = [
+    ["sync", (input) => Yielded.from(input) as any],
+    ["async", (input) => Yielded.from(input).awaited()],
+    ["parallel(1)", (input) => Yielded.from(input).parallel(1)],
+  ];
+
+  test.each(flows)(
+    "%s: stops reading and closes the source",
+    async (_, from) => {
+      const input = tracked([1, 2, 3, 4, 5]);
+      const call = async () =>
+        from(input.sync()).reduce((acc, n) => {
+          if (n === 2) throw new Error("boom");
+          return acc + n;
+        }, 0);
+      await expect(call()).rejects.toThrow("boom");
+      expect(input.log).toStrictEqual({ reads: 2, closed: true });
+    },
+  );
+
+  test.each(flows.filter(([flow]) => flow !== "sync"))(
+    "%s: rejects with the reducer's error, and none unhandled, when the source fails later",
+    async (_, from) => {
+      const unhandled = vi.fn<(reason: unknown) => void>();
+      process.on("unhandledRejection", unhandled);
+      try {
+        const input = tracked([1, 2, 3], { throwOnRead: 4 });
+        const result = from(input.sync()).reduce(async (acc, n) => {
+          if (n === 1) throw new Error("reducer boom");
+          return acc + n;
+        }, 0);
+        await expect(result).rejects.toThrow("reducer boom");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off("unhandledRejection", unhandled);
       }
-      if (failAtEnd) throw new Error("source boom");
-    } finally {
-      state.closed = true;
-    }
-  }
-  return { state, source };
-}
+    },
+  );
+});
 
-const trackedFlows = [
-  { mode: "sync", create: (it: Iterable<number>) => Yielded.from(it) },
-  {
-    mode: "async",
-    create: (it: Iterable<number>) => Yielded.from(it).awaited(),
-  },
-  {
-    mode: "parallel(1)",
-    create: (it: Iterable<number>) => Yielded.from(it).parallel(1),
-  },
-] as const;
-
-describe("reduce", () => {
-  describe("passes the index of the item, starting at 1 without an initial value", () => {
-    createTestSets([10, 20, 30]).modes.forEach(({ yielded, mode }) => {
-      test(mode, async () => {
-        const indexes: number[] = [];
-        await (yielded as IYieldedReduce<number, IYieldedFlow>).reduce(
-          (acc, next, index) => {
-            indexes.push(index);
-            return acc + next;
-          },
-        );
-        expect(indexes.toSorted()).toStrictEqual([1, 2]);
-      });
-    });
-  });
-
-  describe("passes the index of the item, starting at 0 with an initial value", () => {
-    createTestSets([10, 20, 30]).modes.forEach(({ yielded, mode }) => {
-      test(mode, async () => {
-        const indexes: number[] = [];
-        await (yielded as IYieldedReduce<number, IYieldedFlow>).reduce(
-          (acc, next, index) => {
-            indexes.push(index);
-            return acc + next;
-          },
-          0,
-        );
-        expect(indexes.toSorted()).toStrictEqual([0, 1, 2]);
-      });
-    });
-  });
-
-  describe("stops reading and closes the source when the reducer throws", () => {
-    trackedFlows.forEach(({ mode, create }) => {
-      test(mode, async () => {
-        const { state, source } = createTrackedSource(10);
-        const call = async () =>
-          (create(source()) as IYieldedReduce<number, IYieldedFlow>).reduce(
-            (acc, n) => {
-              if (n === 2) throw new Error("boom");
-              return acc + n;
-            },
-            0,
-          );
-        await expect(call()).rejects.toThrowError("boom");
-        expect(state.pulled).toStrictEqual([1, 2]);
-        expect(state.closed).toBe(true);
-      });
-    });
-  });
-
-  describe("rejects with the reducer's error, with no unhandled rejection, when the source fails later", () => {
-    trackedFlows
-      .filter(({ mode }) => mode !== "sync")
-      .forEach(({ mode, create }) => {
-        test(mode, async () => {
-          const unhandled = vi.fn<(reason: unknown) => void>();
-          process.on("unhandledRejection", unhandled);
-          try {
-            const { source } = createTrackedSource(3, true);
-            const result = (
-              create(source()) as IYieldedReduce<number, "async">
-            ).reduce(async (acc, n) => {
-              if (n === 1) throw new Error("reducer boom");
-              return acc + n;
-            }, 0);
-            await expect(result).rejects.toThrowError("reducer boom");
-            await new Promise((resolve) => setTimeout(resolve, 10));
-            expect(unhandled).not.toHaveBeenCalled();
-          } finally {
-            process.off("unhandledRejection", unhandled);
-          }
-        });
-      });
-  });
-
-  describe("sum chainable", () => {
-    createTestSets([1, 2, 3]).modes.forEach(({ yielded, mode }) => {
-      test(mode, async () => {
-        const sum = await yielded.reduce((acc, v) => acc + v);
-        expect(sum).toBe(6);
-      });
-    });
-  });
-
-  describe("empty sum", () => {
-    createTestSets<number>([]).modes.forEach(({ yielded, mode }) => {
-      test(`${mode} with initial value `, async () => {
-        const sum = (await (
-          yielded as IYieldedReduce<number, IYieldedFlow>
-        ).reduce((acc, v) => acc + v, 0)) satisfies number;
-        expect(sum).toBe(0);
-      });
-    });
-    createTestSets<number>([]).modes.forEach(({ yielded, mode }) => {
-      test(`${mode} with out value `, async () => {
-        const call = async (): Promise<number> => {
-          return (yielded as IYieldedReduce<number, IYieldedFlow>).reduce(
-            (acc, v) => acc + v,
-          );
-        };
-        await expect(call()).rejects.toThrowError(TypeError);
-      });
-    });
-  });
-
-  describe("to array", () => {
-    createTestSets<number>([1, 2, 3]).modes.forEach(({ yielded, mode }) => {
-      test(`${mode}  `, async () => {
-        const array = await (
-          yielded as IYieldedReduce<number, IYieldedFlow>
-        ).reduce<number[]>((acc, v) => [...acc, v], []);
-        expect(array).toStrictEqual([1, 2, 3]);
-      });
-    });
-  });
-
-  describe("passes the initial value to the first reducer call as it is, without awaiting it", () => {
-    trackedFlows
-      .filter(({ mode }) => mode !== "sync")
-      .forEach(({ mode, create }) => {
-        test(`${mode} with a plain value`, async () => {
-          const initial = { total: 0 };
-          const accs: unknown[] = [];
-          await (create([1, 2]) as IYieldedReduce<number, "async">).reduce(
-            (acc, n) => {
-              accs.push(acc);
-              return { total: acc.total + n };
-            },
-            initial,
-          );
-          expect(accs[0]).toBe(initial);
-        });
-
-        test(`${mode} with a Promise`, async () => {
-          const initial = Promise.resolve(0);
-          const accs: unknown[] = [];
-          await (create([1, 2]) as IYieldedReduce<number, "async">).reduce(
-            (acc) => {
-              accs.push(acc);
-              return acc;
-            },
-            initial,
-          );
-          expect(accs[0]).toBe(initial);
-        });
-      });
-  });
-
-  describe("types the initial value as a plain TOut", () => {
-    const { sync, awaited, parallel } = createTestSets<number>([]);
-    const initial = Promise.resolve(0);
-
-    test("sync", () => {
-      sync.reduce((acc) => {
-        expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-        return acc;
-      }, initial);
-      expectTypeOf(() =>
-        sync.reduce((acc) => acc, initial),
-      ).returns.toEqualTypeOf<Promise<number>>();
-      // @ts-expect-error: the accumulator is the Promise, not a number
-      sync.reduce((acc, n) => acc + n, initial);
-    });
-
-    test("async", () => {
-      void awaited.reduce((acc) => {
-        expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-        return acc;
-      }, initial);
-      // @ts-expect-error: the accumulator is the Promise, not a number
-      void awaited.reduce((acc, n) => acc + n, initial);
-    });
-
-    test("parallel", () => {
-      void parallel.reduce((acc) => {
-        expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-        return acc;
-      }, initial);
-      // @ts-expect-error: the accumulator is the Promise, not a number
-      void parallel.reduce((acc, n) => acc + n, initial);
-    });
-  });
-
-  test("sync returns the value, not a Promise", () => {
-    const sum = Yielded.from([1, 2, 3]).reduce((acc, v) => acc + v, 0);
-    expect(sum).toBe(6);
-  });
-
-  test("parallel reduce stops calling the reducer after it rejects", async () => {
+// #270's regression tests: the parallel flow starts no reducer call after a
+// rejection or an abort.
+describe("parallel reduce in a pipeline", () => {
+  test("stops calling the reducer after it rejects", async () => {
     let calls = 0;
     const result = Yielded.from([1, 2, 3, 4, 5, 6, 7, 8])
       .parallel(4)
@@ -237,7 +127,7 @@ describe("reduce", () => {
     expect(calls).toBe(1);
   });
 
-  test("parallel reduce starts no reducer call after the signal aborts", async () => {
+  test("starts no reducer call after the signal aborts", async () => {
     const controller = new AbortController();
     let aborted = false;
     let after = 0;
@@ -259,5 +149,43 @@ describe("reduce", () => {
     expect(error).toBe(controller.signal.reason);
     await sleep(50);
     expect(after).toBe(0);
+  });
+});
+
+// Until #88's tests/types.test.ts checks these.
+describe("reduce's types: a Promise initial value is a plain TOut", () => {
+  const initial = Promise.resolve(0);
+
+  test("sync", () => {
+    const sync = Yielded.from([] as number[]);
+    sync.reduce((acc) => {
+      expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
+      return acc;
+    }, initial);
+    expectTypeOf(() =>
+      sync.reduce((acc) => acc, initial),
+    ).returns.toEqualTypeOf<Promise<number>>();
+    // @ts-expect-error: the accumulator is the Promise, not a number
+    sync.reduce((acc, n) => acc + n, initial);
+  });
+
+  test("async", () => {
+    const awaited = Yielded.from([] as number[]).awaited();
+    void awaited.reduce((acc) => {
+      expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
+      return acc;
+    }, initial);
+    // @ts-expect-error: the accumulator is the Promise, not a number
+    void awaited.reduce((acc, n) => acc + n, initial);
+  });
+
+  test("parallel", () => {
+    const parallel = Yielded.from([] as number[]).parallel(2);
+    void parallel.reduce((acc) => {
+      expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
+      return acc;
+    }, initial);
+    // @ts-expect-error: the accumulator is the Promise, not a number
+    void parallel.reduce((acc, n) => acc + n, initial);
   });
 });
