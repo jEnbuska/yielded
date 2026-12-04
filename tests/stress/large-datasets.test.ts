@@ -461,4 +461,33 @@ describe("Stress Tests - Large Datasets", () => {
       }
     }, 5000);
   });
+
+  describe("takeLast keeps a large count without copying", () => {
+    const size = 200_000;
+    const count = 100_000;
+    // push and shift() took about 1.7 seconds in the sync flow, the ring
+    // buffer a few milliseconds
+    const limit = 1000;
+    const numbers = Array.from({ length: size }, (_, i) => i);
+    const expected = numbers.slice(-count);
+    const cases = [
+      ["sync", () => Yielded.from(numbers).takeLast(count).toArray()],
+      [
+        "async",
+        () => Yielded.from(numbers).awaited().takeLast(count).toArray(),
+      ],
+      [
+        "parallel",
+        () => Yielded.from(numbers).parallel(1).takeLast(count).toArray(),
+      ],
+    ] as const;
+    cases.forEach(([name, run]) => {
+      test(name, async () => {
+        const start = Date.now();
+        const result = await run();
+        expect(Date.now() - start).toBeLessThan(limit);
+        expect(result).toStrictEqual(expected);
+      });
+    });
+  });
 });

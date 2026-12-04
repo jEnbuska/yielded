@@ -2,6 +2,7 @@ import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
+import { LastItems } from "./utils/lastItems.ts";
 
 export interface IYieldedTakeLast<T, TFlow extends IYieldedFlow> {
   /**
@@ -33,38 +34,31 @@ export function* takeLastSync<T>(
   generator: IYieldedSyncGenerator<T>,
   count: number,
 ): IYieldedSyncGenerator<T> {
-  const acc: T[] = [];
-  for (const next of generator) {
-    acc.push(next);
-    if (acc.length > count) acc.shift();
-  }
-  yield* acc;
+  const last = new LastItems<T>(count);
+  for (const next of generator) last.push(next);
+  yield* last.toArray();
 }
 
 export async function* takeLastAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
   count: number,
 ): IYieldedAsyncGenerator<T> {
-  const acc: T[] = [];
-  for await (const next of generator) {
-    acc.push(next);
-    if (acc.length > count) acc.shift();
-  }
-  yield* acc;
+  const last = new LastItems<T>(count);
+  for await (const next of generator) last.push(next);
+  yield* last.toArray();
 }
 
 export function takeLastParallel<T>(
   count: number,
 ): IParallelGeneratorSubConfig<T> {
-  const acc: Array<T> = [];
+  const last = new LastItems<T>(count);
   return {
     name: "takeLast",
     async *onNext(next) {
-      acc.push(next);
-      if (acc.length > count) acc.shift();
+      last.push(next);
     },
     async *onDone() {
-      yield* acc;
+      yield* last.toArray();
     },
   };
 }
