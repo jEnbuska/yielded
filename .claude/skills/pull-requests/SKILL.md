@@ -170,7 +170,7 @@ Red test jobs on the reproduction PR are its point, not a failure to fix (sectio
 
 ### After the fix PR merges
 
-Close the reproduction PR with a comment linking the merged fix. Leave its branch: sessions never delete a remote branch (the root's "Branches, commits and PRs").
+Close the reproduction PR with a comment linking the merged fix. The maintainer deletes its branch: sessions never delete a remote branch (the root's "Branches, commits and PRs").
 
 ```bash
 gh pr close <repro PR> --comment "Fixed by #<fix PR>, which merged with these tests."
