@@ -461,6 +461,17 @@ Yielded.from([3, 1, 2]).toSorted();
 // => [1, 2, 3]
 ```
 
+#### `toSortedIncrementally(comparator?)`
+
+Async and parallel flows only. Like `toSorted`, but the comparator returns a Promise, and each value is inserted into the sorted result as it arrives: the comparisons overlap with reading the source, and a comparator that rejects stops reading. Each insertion takes O(log n) comparisons.
+
+```typescript
+await Yielded.from([3, 1, 2])
+  .awaited()
+  .toSortedIncrementally(async (a, b) => a - b);
+// => [1, 2, 3]
+```
+
 #### [`toReversed()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toReversed)
 
 Return a reversed array.

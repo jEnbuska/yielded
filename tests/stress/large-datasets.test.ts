@@ -381,6 +381,35 @@ describe("Stress Tests - Large Datasets", () => {
       });
     });
 
+    describe("sorts incrementally in O(n log n)", () => {
+      const limit = 2500;
+      const asyncCompare = async (a: number, b: number) => a - b;
+      const random = Array.from({ length: 200_000 }, () => Math.random());
+      const sortedRandom = random.toSorted((a, b) => a - b);
+      const cases = [
+        [
+          "async toSortedIncrementally, 200k items",
+          () =>
+            Yielded.from(random).awaited().toSortedIncrementally(asyncCompare),
+        ],
+        [
+          "parallel toSortedIncrementally, 200k items",
+          () =>
+            Yielded.from(random)
+              .parallel(1)
+              .toSortedIncrementally(asyncCompare),
+        ],
+      ] as const;
+      cases.forEach(([name, run]) => {
+        test(name, async () => {
+          const start = Date.now();
+          const result = await run();
+          expect(Date.now() - start).toBeLessThan(limit);
+          expect(result).toStrictEqual(sortedRandom);
+        });
+      });
+    });
+
     test("should complete 100k element pipeline in reasonable time", () => {
       const start = Date.now();
       const size = 100_000;

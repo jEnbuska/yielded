@@ -13,6 +13,7 @@ type OnDone<TReturn> = (resolve: ResolveCallback<TReturn>) => unknown;
 
 export type IParallelResolverName =
   | keyof ISharedYieldedResolver<any, "parallel">
+  | "toSortedIncrementally"
   | "_test";
 
 type IParallelResolversArguments<T, TReturn> = {
