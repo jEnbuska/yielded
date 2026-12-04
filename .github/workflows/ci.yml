@@ -78,8 +78,8 @@ jobs:
         if: ${{ !cancelled() && github.base_ref == 'main' }}
         run: pnpm audit --audit-level=high
 
-  # The test suite on every major Node.js version the library supports:
-  # `engines` in package.json says >=22.
+  # Every test, the scripts' and stress tests included, on every major Node.js
+  # version the library supports: `engines` in package.json says >=22.
   test:
     name: Test (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -109,7 +109,7 @@ jobs:
       - name: Test
         run: |
           node --version
-          pnpm test
+          pnpm test:all
 
   # The built package, run by examples/node-ts's smoke test on every major
   # Node.js version the library supports: `engines` in package.json says

@@ -39,12 +39,12 @@ The maintainer wants pushback, not agreement, before a big change: in one day (#
 - `pnpm lint`: oxlint (`.oxlintrc.json`).
 - `pnpm knip`: unused files, exports and dependencies. After knip's table, `scripts/knip-explain.mts` explains each finding and how to fix it.
 - `pnpm format` / `pnpm format:check`: oxfmt over the whole repository, Markdown included.
-- `pnpm test`: Vitest. `pnpm test:coverage` for coverage, `pnpm test:watch` while working.
+- `pnpm test`: Vitest, the library's tests. `pnpm test:coverage` for coverage, `pnpm test:watch` while working. The slow tests run apart: `pnpm test:scripts` the tests of `scripts/`, `pnpm test:perf` the stress tests, and `pnpm test:all` everything, as CI does.
 - `pnpm changelog check`: the files in `changes/` are named after existing issues and have valid sections (it asks GitHub with `gh`). `pnpm changelog release <version>` is the release's, not a session's.
 - `pnpm build`: tsdown builds `dist/index.js` and `dist/index.d.ts`, then runs publint and Are The Types Wrong on the result.
 - `pnpm test:examples`: builds the library and runs both examples. The browser example needs Playwright's browsers installed (`pnpm --filter react-vite-example exec playwright install chromium firefox webkit`), which you ask the user to do.
 
-Before finishing a change, run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check` (or `pnpm format` to fix it), `pnpm changelog check`, `pnpm test` and `pnpm build`, and `pnpm test:examples` for changes to `src/` or the examples. A change to Markdown only, such as docs or `changes/` files, needs only `pnpm format:check`, plus `pnpm changelog check` if it touches `changes/`. CI runs these too (see `.github/CLAUDE.md`).
+Before finishing a change, run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check` (or `pnpm format` to fix it), `pnpm changelog check`, `pnpm test` and `pnpm build`, `pnpm test:scripts` for changes to `scripts/` or `tests/scripts/`, `pnpm test:perf` for changes about performance or to `tests/stress/`, and `pnpm test:examples` for changes to `src/` or the examples. A change to Markdown only, such as docs or `changes/` files, needs only `pnpm format:check`, plus `pnpm changelog check` if it touches `changes/`. CI runs these too (see `.github/CLAUDE.md`).
 
 ## Tooling
 

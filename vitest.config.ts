@@ -1,10 +1,27 @@
 import { defineConfig } from "vitest/config";
 
+// The examples have their own runners. `pnpm test` runs only `lib`: the other
+// two are slow, so they run on their own and in CI (`pnpm test:all`).
 export default defineConfig({
   test: {
-    // The library's own tests, and those of scripts/ (tests/scripts). The
-    // examples have their own runners.
-    include: ["tests/**/*.test.ts"],
+    projects: [
+      {
+        test: {
+          name: "lib",
+          include: ["tests/**/*.test.ts"],
+          exclude: ["tests/scripts/**", "tests/stress/**"],
+        },
+      },
+      {
+        // The tests of scripts/. The force-push guard's build git
+        // repositories and run the hook as a process, so they take minutes.
+        test: { name: "scripts", include: ["tests/scripts/**/*.test.ts"] },
+      },
+      {
+        // Large datasets and timing-based benchmarks
+        test: { name: "perf", include: ["tests/stress/**/*.test.ts"] },
+      },
+    ],
     coverage: {
       include: ["src/**/*.ts"],
     },
