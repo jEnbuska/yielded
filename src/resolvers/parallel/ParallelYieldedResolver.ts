@@ -75,7 +75,7 @@ export class ParallelYieldedResolver<T>
 
   reduce(...args: unknown[]) {
     // @ts-expect-error
-    return this.#apply(reduceParallel, ...args);
+    return this.#apply(reduceParallel, this.signal, ...args);
   }
 
   toArray() {
