@@ -3,6 +3,7 @@ import type { IYieldedFlow } from "../../src/general/types.ts";
 import { Yielded } from "../../src/index.ts";
 import type { IYieldedReduce } from "../../src/resolvers/apply/reduce.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
+import { sleep } from "../utils/sleep.ts";
 
 function createTrackedSource(count: number, failAtEnd = false) {
   const state = { pulled: [] as number[], closed: false };
@@ -219,5 +220,20 @@ describe("reduce", () => {
   test("sync returns the value, not a Promise", () => {
     const sum = Yielded.from([1, 2, 3]).reduce((acc, v) => acc + v, 0);
     expect(sum).toBe(6);
+  });
+
+  test("parallel reduce stops calling the reducer after it rejects", async () => {
+    let calls = 0;
+    const result = Yielded.from([1, 2, 3, 4, 5, 6, 7, 8])
+      .parallel(4)
+      .reduce(async (acc: number, next: number) => {
+        calls++;
+        await sleep(10);
+        if (calls === 1) throw new Error("boom");
+        return acc + next;
+      }, 0);
+    await expect(result).rejects.toThrowError("boom");
+    await sleep(100);
+    expect(calls).toBe(1);
   });
 });

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
+import { sleep } from "../utils/sleep.ts";
 
 describe("batch", () => {
   describe("batch without left overs", () => {
@@ -38,5 +40,21 @@ describe("batch", () => {
         ]);
       });
     });
+  });
+
+  test("parallel batch stops calling the predicate after it rejects", async () => {
+    const calls: number[][] = [];
+    const result = Yielded.from([1, 2, 3, 4, 5, 6, 7, 8])
+      .parallel(4)
+      .batch(async (acc) => {
+        calls.push([...acc]);
+        await sleep(10);
+        if (calls.length === 1) throw new Error("boom");
+        return true;
+      })
+      .toArray();
+    await expect(result).rejects.toThrowError("boom");
+    await sleep(100);
+    expect(calls).toHaveLength(1);
   });
 });
