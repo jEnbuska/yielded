@@ -454,7 +454,7 @@ Yielded.from([1, 2, 2, 3]).toSet();
 
 #### [`toSorted(comparator?)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted)
 
-Return a sorted array without modifying the original. Like `Array.prototype.toSorted`, it sorts once the whole source has been read: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow. For a comparator that returns a Promise, use `toSortedIncrementally`.
+Return a sorted array without modifying the original. Like `Array.prototype.toSorted`, it sorts once the whole source has been read: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow. For a comparator that returns a Promise, use `toSortedIncrementally`, in the async and parallel flows only.
 
 ```typescript
 Yielded.from([3, 1, 2]).toSorted();
