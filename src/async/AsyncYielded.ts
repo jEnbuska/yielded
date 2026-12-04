@@ -17,7 +17,7 @@ import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import { untilAbortedAsync } from "../generators/apply/utils/untilAborted.ts";
+import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type {
   IYieldedSignalHolder,
