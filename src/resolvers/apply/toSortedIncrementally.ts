@@ -34,8 +34,13 @@ export interface IYieldedToSortedIncrementally<T> {
 
 type ICompare<T> = (a: T, b: T) => Promise<number> | number;
 
-/** How many items a chunk holds before it's split in two. */
-const MAX_CHUNK_SIZE = 1024;
+/**
+ * How many items a chunk holds before it's split in two. It doesn't change
+ * how many comparisons an insertion takes. Measured up to 10 million items
+ * with an async comparator, 256 was the fastest or close to it at every
+ * size, and about 20% faster than 1,024 (#229).
+ */
+const MAX_CHUNK_SIZE = 256;
 
 /**
  * A sorted list that takes one item at a time. The items sit in sorted
