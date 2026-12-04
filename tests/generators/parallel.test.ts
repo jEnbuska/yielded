@@ -223,5 +223,35 @@ describe("parallel", () => {
         }
       });
     }
+
+    // The error hasn't stopped the pipeline yet when a lift after awaited()
+    // catches it: what the middleware yields then still reaches the resolver.
+    test("a lift after awaited() that catches the error still yields", async () => {
+      async function* source() {
+        for (let i = 1; i <= 5; i++) {
+          await sleep(5);
+          yield i;
+        }
+      }
+      const result = await Yielded.from(source())
+        .flatMap((n) => [n, n])
+        .parallel(4)
+        .map(async (n) => {
+          await sleep(10);
+          if (n === 3) throw new Error("boom");
+          return n;
+        })
+        .awaited()
+        .lift(async function* (generator) {
+          try {
+            for await (const n of generator) yield n;
+          } catch {
+            yield -1;
+          }
+        })
+        .map(async (n) => n)
+        .toArray();
+      expect(result.at(-1)).toBe(-1);
+    });
   });
 });
