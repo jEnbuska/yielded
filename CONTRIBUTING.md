@@ -35,7 +35,7 @@ The browser example needs Playwright's browsers once: `pnpm --filter react-vite-
 
 ### Before you push
 
-Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm test` and `pnpm build`, and `pnpm test:examples` when you change `src/` or the examples. CI runs the same checks on every PR.
+Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm changelog check`, `pnpm test` and `pnpm build`, and `pnpm test:examples` when you change `src/` or the examples. CI runs the same checks on every PR.
 
 ## How the code is organised
 
@@ -50,7 +50,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm test`
 | Force-pushes and deletion      | Refused, for everyone                                                                                                                                        | Refused, for everyone                                                |
 | Must be up to date with target | Yes                                                                                                                                                          | Yes                                                                  |
 | Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's code scanning                             | The same; on these PRs the checks job also runs the dependency audit |
-| How it lands                   | Rebase and merge                                                                                                                                             | Fast-forward, by the Release workflow                                |
+| How it lands                   | Rebase and merge                                                                                                                                             | Fast-forward, by hand until the Release workflow (#34)               |
 | Who merges                     | The maintainer                                                                                                                                               | The maintainer                                                       |
 
 Every CI job runs on every PR, whatever it changes, so a required check never waits for a job that was skipped. The jobs are in [`ci.yml`](.github/workflows/ci.yml).
@@ -59,7 +59,7 @@ Every CI job runs on every PR, whatever it changes, so a required check never wa
 
 1. Find or open an issue, and start your branch from `dev`. Name it `<TICKET_NUMBER>-<name>`, for example `38-sync-reduce`.
 2. Start each commit message with the ticket number and a space, without `#`: `38 Return the value from sync reduce`. Git deletes lines that start with `#` as comments whenever it opens a message in your editor, such as when a rebase stops on a conflict, so a `#N` subject would be lost. Commits on a `hotfix/*` branch have no ticket number.
-3. If users can notice the change (a fix, a feature, a changed behaviour or type), write its changelog entry to `changes/<ticket>.md`, named after the issue, not the PR, as [`changes/README.md`](changes/README.md) describes. Don't edit [`CHANGELOG.md`](CHANGELOG.md): each ticket having a file of its own keeps PRs from conflicting on it, and the release adds the files to it. A breaking change starts with `**BREAKING: ` and says how to migrate. CI's `pnpm changelog check` fails on a file not named after an existing issue or with an unknown section.
+3. If users can notice the change (a fix, a feature, a changed behaviour or type), write its changelog entry to `changes/<ticket>.md`, as [`changes/README.md`](changes/README.md) describes, not to [`CHANGELOG.md`](CHANGELOG.md).
 4. Open the PR against `dev`, with `Closes #N`, `Fixes #N` or `Resolves #N` in its description. The issue has to be open; it closes when the PR merges. Title the PR with its branch name, and add a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`.
 5. Keep the branch up to date by rebasing (see [When a PR can merge](#when-a-pr-can-merge)).
 
@@ -71,10 +71,10 @@ When an issue is too big for one PR, split it. Pieces that can't be built on the
 
 A bug fix comes in two PRs into `dev`, so the bug is proven by red CI before it's fixed:
 
-1. **The reproduction PR**: a draft from a `<N>-repro` branch started from `dev`, titled `<N>-repro: failing test for <bug>`. It adds only the new failing tests, and its description says `Reproduces #N` instead of `Closes #N`, so it can't close the issue. Its test jobs are red, and that's the proof. It needs no `changes/` file, stays a draft and is never merged: `PR rules` passes it only while it's a draft whose `Reproduces #N` names an open issue labeled `bug`.
-2. **The fix PR**: a `<N>-<name>` branch started on top of `<N>-repro`, with the fix, its `changes/<ticket>.md` entry, `Closes #N` and a link to the reproduction PR. Its CI is green.
+1. **The reproduction PR**: a draft from `<N>-repro`, with only the new failing tests and `Reproduces #N` instead of `Closes #N`. Its red test jobs are the proof. It's never merged.
+2. **The fix PR**: `<N>-<name>`, on top of `<N>-repro`, with the fix, `Closes #N` and green CI.
 
-A new or changed test for the bug goes on `<N>-repro` first, and the fix branch is rebased onto it; only a test that can't exist without the fix, such as one for new API, goes straight into the fix PR. After the fix PR merges, close the reproduction PR and delete its branch. Bug PRs opened before this flow ([#227](https://github.com/jEnbuska/yielded/issues/227)) keep going as they are.
+The details are in [`CLAUDE.md`](CLAUDE.md)'s "Branches, commits and PRs". Bug PRs opened before this flow ([#227](https://github.com/jEnbuska/yielded/issues/227)) keep going as they are.
 
 ## When a PR can merge
 
@@ -98,7 +98,7 @@ Each merge leaves every other open PR behind. Whoever opened a PR, or the Claude
 
 The maintainer reviews PRs on GitHub. Answer every comment on your PR on GitHub, in that comment's thread, so the PR records what was asked and what came of it. Reviews and plain PR comments have no threads, so answer them with a PR comment that quotes them. When the answer is about code, link the commit or a permalink to the line, not a branch, which moves.
 
-Claude Code sessions follow the same rules, with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session works only on its own PR, or a bug's two PRs: it answers their comments, keeps their branches up to date with their base, and force-pushes only those branches, never another PR's. The committed [`.claude/settings.json`](.claude/settings.json) lets a session run a plain `git push --force-with-lease` without asking, and its hook, [`scripts/guard-force-push.mts`](scripts/guard-force-push.mts), denies any force-push other than that one, of the session's own PR branch once it's rebased onto its base. The rules sessions follow are in [`CLAUDE.md`](CLAUDE.md).
+Claude Code sessions follow the same rules, which are in [`CLAUDE.md`](CLAUDE.md), with the commands in the [`pull-requests` skill](.claude/skills/pull-requests/SKILL.md). A session force-pushes only its own PR's branch, and the hook [`scripts/guard-force-push.mts`](scripts/guard-force-push.mts) denies any other force-push.
 
 ## Reporting a security vulnerability
 
@@ -127,9 +127,10 @@ Only the maintainer releases. A release publishes `dev`'s current commit to npm 
    gh pr create --base main --head dev --title "Release <version>"
    ```
 
-3. When every check has passed on it, publish from **Actions → Release → Run workflow**, with `dev` under "Use workflow from". Only the repository owner can run it. It checks the release PR, fast-forwards `main` to that exact commit, publishes it to npm with provenance and tags it `v<version>`.
+3. When every check has passed on it, fast-forward `main` with `git push origin origin/dev:refs/heads/main`. GitHub accepts it because the release PR has that exact commit with passing checks, and marks the PR as merged.
+4. Publish from an up-to-date `main` with `pnpm publish --access public`, or `pnpm publish:beta` for a pre-release under the `beta` tag.
 
-The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/issues/34). Until it's in place, release by hand: fast-forward `main` with `git push origin origin/dev:refs/heads/main` (GitHub accepts it because the release PR has that exact commit with passing checks, and marks the PR as merged), then publish from an up-to-date `main` with `pnpm publish --access public`, or `pnpm publish:beta` for a pre-release under the `beta` tag.
+The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) will replace steps 3 and 4: run by the repository owner from **Actions → Release**, it will check the release PR, fast-forward `main` to that exact commit, publish it to npm with provenance and tag it `v<version>`.
 
 ### Never press the merge button on a release PR
 
@@ -137,13 +138,13 @@ The Release workflow is tracked in [#34](https://github.com/jEnbuska/yielded/iss
 
 ## Where the rules are enforced
 
-| Rule                                | Defined in                                                                                                  | Enforced by                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                                    | GitHub, with no bypass for admins                            |
-| Sessions force-push only their PR   | [`.claude/settings.json`](.claude/settings.json) and [`guard-force-push.mts`](scripts/guard-force-push.mts) | Claude Code, which runs the hook before every `git` command  |
-| Checks pass, branch up to date      | The same rulesets, as required checks and code scanning rule                                                | GitHub, with no bypass for admins                            |
-| Rebase only, no merge commits       | Repository merge settings and the same rulesets                                                             | GitHub                                                       |
-| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                            | GitHub, as the required `PR rules` check                     |
-| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                              | GitHub, as nobody else has write access                      |
-| Only the owner publishes            | The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) and npm trusted publishing      | The workflow's owner check and npm                           |
-| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                             | GitHub, which refuses a push that contains a detected secret |
+| Rule                                | Defined in                                                                                                     | Enforced by                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                                       | GitHub, with no bypass for admins                            |
+| Sessions force-push only their PR   | [`.claude/settings.json`](.claude/settings.json) and [`guard-force-push.mts`](scripts/guard-force-push.mts)    | Claude Code, which runs the hook before every `git` command  |
+| Checks pass, branch up to date      | The same rulesets, as required checks and code scanning rule                                                   | GitHub, with no bypass for admins                            |
+| Rebase only, no merge commits       | Repository merge settings and the same rulesets                                                                | GitHub                                                       |
+| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                               | GitHub, as the required `PR rules` check                     |
+| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                                 | GitHub, as nobody else has write access                      |
+| Only the owner publishes            | The package's owners on npm; later the Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) | npm, and later the workflow's owner check                    |
+| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                                | GitHub, which refuses a push that contains a detected secret |

@@ -7,7 +7,7 @@ description: Steps and gh commands for writing, splitting and handing out ticket
 
 The Planning session writes the tickets and starts one session per ticket. A ticket session uses this skill only to start a session of its own: one for a sub-issue of its ticket, or one the user, when asked as the root's "Tickets and sessions" says, chose to have it start as its child.
 
-The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, commits and PRs" and "Security vulnerabilities", and in CONTRIBUTING.md's "Opening a pull request". This skill has the steps and commands for following them. Where the two seem to differ, `CLAUDE.md` wins.
+The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, commits and PRs" and "Security vulnerabilities". This skill has the steps and commands for following them. Where the two seem to differ, `CLAUDE.md` wins.
 
 ## 1. Writing a ticket
 
@@ -76,16 +76,7 @@ Why it's done this way:
 
 ### A bug's two worktrees
 
-A bug's session has two branches, so it has two worktrees, both named after their branch. It works in both, and goes between them with `cd`, never `git switch`:
-
-- **`.claude/worktrees/<N>-repro`**, for the reproduction PR. You create it, as above but on `<N>-repro`, and start the session in it:
-
-  ```bash
-  git fetch origin
-  git worktree add .claude/worktrees/<N>-repro -b <N>-repro origin/dev
-  ```
-
-- **`.claude/worktrees/<N>-<name>`**, for the fix PR. The session creates it, beside the first, once it has pushed the failing tests, cut from `origin/<N>-repro`. A change to the reproduction's tests is made in the repro worktree, and the fix worktree then rebases onto it. The `pull-requests` skill's section 9 has the commands.
+For a bug, create the worktree as above but on `<N>-repro`, and start the session there. The session creates the fix's worktree itself, as the `pull-requests` skill's section 9 says.
 
 ### The title and brief
 
@@ -96,9 +87,9 @@ The brief is the only context the session has. Point to the rules rather than re
 - **The ticket**: its number and repository, and `gh issue view <N>` to read it. Say that the session handles only this ticket.
 - **The maintainer's decisions** that matter for it, in their words, if the ticket doesn't already quote them.
 - **The worktree and branch**: the folder you made and its branch. Say that the session runs `pnpm install --frozen-lockfile` there first, works and pushes from there, and doesn't create another worktree or switch branches. For a bug, say that it's in `<N>-repro`'s worktree, and that it creates `<N>-<name>`'s beside it for the fix.
-- **For a bug, the reproduction PR first**: a draft from `<N>-repro` with only the failing tests and `Reproduces #N`, then the fix PR on `<N>-<name>` on top of it, as the root's "Branches, commits and PRs" and the `pull-requests` skill's section 9 say. The session owns both, and closes the reproduction PR after the fix merges.
+- **For a bug**: the reproduction PR first, then the fix PR, as the root's "Branches, commits and PRs" and the `pull-requests` skill's section 9 say.
 - **The rules to follow**: the root `CLAUDE.md`, and the `pull-requests` skill for the PR. Name an area's `CLAUDE.md` if the ticket is in it. Say whether a `changes/<ticket>.md` entry is needed.
-- **Done when**: the ticket's own, plus the PR's: the checks from the root's "Commands" pass, the PR is marked ready once CI is green, its comments are answered, and after the merge the ticket is closed.
+- **Done when**: the ticket's own, plus the PR's: the checks from the root's "Commands" pass, the PR is marked ready as soon as the session stops working on it, its comments are answered, and after the merge the ticket is closed.
 - **Where to leave notes**, if the sessions share a notes folder.
 
 For example:
@@ -111,7 +102,7 @@ The maintainer decided: "<their words>".
 - Follow the root CLAUDE.md and src/CLAUDE.md, and the `pull-requests` skill for the PR. Users notice this change, so add `changes/38.md`.
 - You're in `.claude/worktrees/38-repro`, a worktree on branch `38-repro`, cut from `origin/dev`. Run `pnpm install --frozen-lockfile` first. Don't switch branches here.
 - It's a bug: first the draft reproduction PR from `38-repro`, with only the failing test and `Reproduces #38`; then the fix PR from `38-sync-reduce`, in its own worktree `.claude/worktrees/38-sync-reduce`, cut from `origin/38-repro`, as the `pull-requests` skill's section 9 says.
-- Done when: the ticket's "Done when" holds, the checks from CLAUDE.md's "Commands" pass, CI is green and the PR is marked ready, every review comment is answered, and after the merge #38 is closed and the reproduction PR closed with its branch deleted.
+- Done when: the ticket's "Done when" holds, the checks from CLAUDE.md's "Commands" pass, the PR is marked ready and CI is green, every review comment is answered, and after the merge #38 is closed and the reproduction PR closed.
 ```
 
 ## 4. Handing a PR over
@@ -140,7 +131,7 @@ When the session that made a PR can't carry on with it (it was archived, or its 
 
 ## 5. After the user merges a PR
 
-1. Check that the ticket closed: `gh issue view <N> --json state`, and `gh issue close <N>` if not. For a bug, check that its reproduction PR is closed too. The PR's session does both; whoever gets there first does it.
+1. Check that the ticket closed: `gh issue view <N> --json state`, and `gh issue close <N>` if not. For a bug, check that its reproduction PR is closed too. The PR's own session does both, as the root says; do them here only once that session is archived.
 2. Close a parent issue once its last sub-issue is closed and nothing in its own scope is left.
 3. Update the tickets the merge changed: one whose scope the PR covered in part, one that now needs a different approach, or one that waited for this PR ("Needs #N merged first"). Edit their bodies, as section 1 says.
 4. Start sessions for the follow-ups: the sub-issues and tickets the PR moved its undone work to, and the tickets that were waiting for it (section 3).
