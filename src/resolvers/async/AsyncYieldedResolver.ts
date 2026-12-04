@@ -100,7 +100,7 @@ export class AsyncYieldedResolver<T>
   toSortedIncrementally(
     compare?: (previous: T, next: T) => IMaybeAsync<number>,
   ): Promise<T[]> {
-    return this.resolve(toSortedIncrementallyAsync, compare);
+    return this.resolve(toSortedIncrementallyAsync, compare, this.signal);
   }
 
   toReversed() {
