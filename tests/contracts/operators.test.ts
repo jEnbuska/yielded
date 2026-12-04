@@ -57,7 +57,6 @@ describe.each(Object.entries(operators))("%s", (_, spec) => {
         );
         await expect(output.toArray()).rejects.toThrow("callback");
         expect(log.closed).toBe(true);
-        if (spec.buffers) return;
         // The parallel flow may have read ahead, up to `parallel` items.
         expect(log.reads).toBeLessThanOrEqual(flow === "parallel" ? 4 : 2);
       });

@@ -13,7 +13,7 @@ import { resolvers } from "../utils/resolvers.ts";
 // in each flow, `Yielded.from(...)` has it exactly where its table entry
 // has that flow, and its example's result reaches the caller. The tables'
 // own functions are tested in operators.test.ts and resolvers.test.ts, and
-// each method's types in #88's tests.
+// each method's types in types.test.ts.
 
 type IMethods = Record<string, ((...args: unknown[]) => any) | undefined>;
 

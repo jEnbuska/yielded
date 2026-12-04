@@ -52,8 +52,6 @@ export interface IOperatorSpec<TArgs extends unknown[]> {
   callback?: (hook: IHook) => [...TArgs];
   /** The flows that await a Promise its callback returns. By default async and parallel. */
   awaits?: IFlow[];
-  /** Whether it reads its whole input before it yields (`sorted`, `takeLast`). */
-  buffers?: boolean;
   /** Whether the parallel flow runs its callback one call at a time. */
   oneAtATime?: boolean;
 }
