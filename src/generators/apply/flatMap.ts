@@ -7,7 +7,7 @@ import type {
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAborted.ts";
+import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
 import {

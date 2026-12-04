@@ -3,7 +3,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { IYieldedGenerator } from "../types.ts";
-import { untilAbortedAsync } from "./utils/untilAborted.ts";
+import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
 
 export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   /**
