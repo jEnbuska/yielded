@@ -77,9 +77,9 @@ export type IYieldedParallel<T> = {
 };
 
 export function parallel<T>(
-  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
   count: number,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
@@ -90,10 +90,10 @@ export function parallel<T>(
 }
 
 export function parallelUpdate<T>(
-  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedParallelGenerator<T>,
   currentParallel: number,
   nextParallel: number,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",

@@ -258,7 +258,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     count = toParallelCount(count);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.source, this.generator, count),
+      parallel(this.generator, count, this.source),
       count,
       this.source,
     );

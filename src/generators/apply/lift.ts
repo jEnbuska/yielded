@@ -98,12 +98,12 @@ export function* liftSync<T, TOut>(
 }
 
 export async function* liftAsync<T, TOut>(
-  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T>,
   middleware: (
     generator: IYieldedAsyncGenerator<T>,
     signal: AbortSignal | undefined,
   ) => AsyncGenerator<TOut>,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<TOut> {
   // Read when it runs: awaited() or parallel() may give it after this step.
   const signal = pipeline?.signal;

@@ -47,9 +47,9 @@ export function* sortedSync<T>(
 }
 
 export async function* sortedAsync<T = never>(
-  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T>,
-  compareFn?: (a: T, b: T) => number,
+  compareFn: ((a: T, b: T) => number) | undefined,
+  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<T> {
   const items = await toArrayAsync(generator);
   // The source ends once the signal aborts: don't sort what it read before.
