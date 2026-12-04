@@ -183,6 +183,16 @@ describe("sync", () => {
       expectTypeOf(
         sync().reduce((acc, next) => acc + next, ""),
       ).toEqualTypeOf<string>();
+      // A Promise initial value is the accumulator as it is, not awaited.
+      const initial = Promise.resolve(0);
+      expectTypeOf(
+        sync().reduce((acc) => {
+          expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
+          return acc;
+        }, initial),
+      ).toEqualTypeOf<Promise<number>>();
+      // @ts-expect-error: the accumulator is the Promise, not a number
+      sync().reduce((acc, next) => acc + next, initial);
     },
     find: () => {
       // #152: find's predicate gets no index.
@@ -387,6 +397,14 @@ describe("async", () => {
       expectTypeOf(
         awaited().reduce((acc, next) => acc + next, ""),
       ).toEqualTypeOf<Promise<string>>();
+      // A Promise initial value is the accumulator as it is, not awaited.
+      const initial = Promise.resolve(0);
+      void awaited().reduce((acc) => {
+        expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
+        return acc;
+      }, initial);
+      // @ts-expect-error: the accumulator is the Promise, not a number
+      void awaited().reduce((acc, next) => acc + next, initial);
     },
     find: () => {
       // #152: find's predicate gets no index.
@@ -622,6 +640,14 @@ describe("parallel", () => {
       expectTypeOf(
         parallel().reduce((acc, next) => acc + next, ""),
       ).toEqualTypeOf<Promise<string>>();
+      // A Promise initial value is the accumulator as it is, not awaited.
+      const initial = Promise.resolve(0);
+      void parallel().reduce((acc) => {
+        expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
+        return acc;
+      }, initial);
+      // @ts-expect-error: the accumulator is the Promise, not a number
+      void parallel().reduce((acc, next) => acc + next, initial);
     },
     find: () => {
       // #152: find's predicate gets no index.
