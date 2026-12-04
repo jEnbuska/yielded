@@ -69,8 +69,8 @@ export const resolvers = {
       input.reduce(reducer, ...(initial as [unknown])),
     async: (input, _, reducer: ICallback, ...initial: [] | [unknown]) =>
       reduceAsync(input, reducer, ...(initial as [unknown])),
-    parallel: (_, reducer: ICallback, ...initial: [] | [unknown]) =>
-      reduceParallel(reducer, ...(initial as [unknown])),
+    parallel: (pipeline, reducer: ICallback, ...initial: [] | [unknown]) =>
+      reduceParallel(pipeline.signal, reducer, ...(initial as [unknown])),
     example: { args: [(acc: number, n: number) => acc + n], expected: 6 },
     callback: (hook) => [
       (acc: number, n: number) => after(hook(n), acc + n),
