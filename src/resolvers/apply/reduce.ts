@@ -1,5 +1,4 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
@@ -112,16 +111,22 @@ export function reduceParallel(
 ): IParallelResolverSubConfig<unknown, unknown> {
   let acc: unknown | symbol = rest.length ? rest[0]! : getEmptySlot();
   let index = 0;
+  // One reducer call at a time, in the order the items resolve. Once one
+  // rejects, the chain skips the rest, so the reducer isn't called again.
+  let reduced: Promise<void> = Promise.resolve();
   return {
     name: "reduce",
-    onNext: throttle(1, async function onNext(value) {
-      if (isEmptySlot(acc)) {
-        acc = value;
-        index++;
-        return;
-      }
-      acc = await reducer(acc, value, index++);
-    }),
+    onNext(value) {
+      reduced = reduced.then(async () => {
+        if (isEmptySlot(acc)) {
+          acc = value;
+          index++;
+          return;
+        }
+        acc = await reducer(acc, value, index++);
+      });
+      return reduced;
+    },
     async onDone(resolve) {
       if (!isEmptySlot(acc)) {
         return resolve(acc);

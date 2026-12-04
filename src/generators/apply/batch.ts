@@ -3,7 +3,6 @@ import type {
   INextYielded,
   IYieldedFlow,
 } from "../../general/types.ts";
-import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
@@ -81,17 +80,22 @@ export function batchParallel<T>(
 ): IParallelGeneratorSubConfig<T, T[]> {
   let index = 0;
   let acc: T[] = [];
-  const handleNext = throttle(1, async function onNext(next) {
-    // The items in flight wait here for the predicate one at a time: once
-    // the signal has aborted, the ones still waiting start no predicate.
-    if (pipeline?.signal?.aborted) return [];
-    acc.push(next);
-    const match = await predicate(acc, index++);
-    if (match) return [];
-    const result = acc;
-    acc = [];
-    return [result];
-  });
+  // The items in flight wait here for the predicate one at a time, in the
+  // order they resolve. Once the predicate rejects, the chain skips the rest,
+  // and once the signal has aborted, the ones still waiting start no predicate.
+  let batched: Promise<T[][]> = Promise.resolve([]);
+  function handleNext(next: T): Promise<T[][]> {
+    batched = batched.then(async () => {
+      if (pipeline?.signal?.aborted) return [];
+      acc.push(next);
+      const match = await predicate(acc, index++);
+      if (match) return [];
+      const result = acc;
+      acc = [];
+      return [result];
+    });
+    return batched;
+  }
 
   return {
     name: "batch",
