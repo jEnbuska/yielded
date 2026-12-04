@@ -57,4 +57,29 @@ describe("batch", () => {
     await sleep(100);
     expect(calls).toHaveLength(1);
   });
+
+  test("parallel batch starts no predicate call after the signal aborts", async () => {
+    const controller = new AbortController();
+    let aborted = false;
+    let after = 0;
+    setTimeout(() => {
+      aborted = true;
+      controller.abort();
+    }, 30);
+    const result = Yielded.from(Array.from({ length: 1000 }, (_, i) => i))
+      .parallel(4, { signal: controller.signal })
+      .batch(async () => {
+        if (aborted) after++;
+        await sleep(2);
+        return true;
+      })
+      .toArray();
+    const error = await result.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(error).toBe(controller.signal.reason);
+    await sleep(50);
+    expect(after).toBe(0);
+  });
 });
