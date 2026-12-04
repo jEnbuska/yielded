@@ -301,6 +301,7 @@ describe("the pipeline's signal", () => {
           "consume",
           "toArray",
           "toSorted",
+          "toSortedIncrementally",
           "toSet",
           "toReversed",
           "count",
