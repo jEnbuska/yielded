@@ -10,7 +10,7 @@ import { flatMapAsync } from "../generators/apply/flatMap.ts";
 import { liftAsync } from "../generators/apply/lift.ts";
 import { mapAsync } from "../generators/apply/map.ts";
 import { mapPairwiseAsync } from "../generators/apply/mapPairwise.ts";
-import { parallel } from "../generators/apply/parallel.ts";
+import { parallelAsync } from "../generators/apply/parallel.ts";
 import { reversedAsync } from "../generators/apply/reversed.ts";
 import { sortedAsync } from "../generators/apply/sorted.ts";
 import { takeAsync } from "../generators/apply/take.ts";
@@ -180,7 +180,7 @@ export class AsyncYielded<T>
     parallelCount = toParallelCount(parallelCount);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, parallelCount, this.source),
+      parallelAsync(this.generator, parallelCount, this.source),
       parallelCount,
       this.source,
     );
