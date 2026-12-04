@@ -140,174 +140,58 @@ try {
 - A signal that is already aborted when the resolver starts rejects before anything is read from the source.
 - Iterating with `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
-- The signal isn't passed to your callbacks, except to [`lift`](#liftmiddleware)'s middleware, as its second argument: give it to the work they do yourself, such as `fetch(url, { signal })`.
+- The signal isn't passed to your callbacks, except to [`lift`](#transforming)'s middleware, as its second argument: give it to the work they do yourself, such as `fetch(url, { signal })`.
+
+## Operators and resolvers
+
+One line per method. A method with a page links to it in [the docs](https://github.com/jEnbuska/yielded/blob/main/docs/README.md), which give every flow, what it buffers and reads ahead, how it stops, what it throws and its edge cases. A method without a link has no page yet, and its JSDoc is the reference until it does.
+
+### Operators
+
+Operators are the steps that yield to the next one. They are lazy: nothing runs until a resolver consumes the pipeline.
+
+#### Creating a pipeline and switching flows
+
+| Operator                         | What it does                                                                                                                                                                                                                                       |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Yielded.from(source, options?)` | Starts a pipeline: in the sync flow from an iterable, in the async flow from an async iterable or a `Promise` of one or of an iterable. `options.signal`, for an async source only, covers the whole pipeline (see [Cancellation](#cancellation)). |
+| `awaited(options?)`              | Switches to the async flow: awaits each item before the next step gets it. `options.signal` covers the whole pipeline. Not on an async pipeline, which is already awaited.                                                                         |
+| `parallel(count, options?)`      | Switches to the parallel flow: the steps after it run up to `count` items at a time (1 to 50), which come out in the order they complete. `options.signal` covers the whole pipeline.                                                              |
+
+#### Slicing
+
+| Operator               | What it does                                                                                                                                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `take(count)`          | Yields the first `count` items, then stops the pipeline.                                                                                                                                              |
+| `drop(count)`          | Skips the first `count` items and yields the rest.                                                                                                                                                    |
+| `takeLast(count)`      | Yields the last `count` items, once the source has ended. Holds up to `count` items.                                                                                                                  |
+| `dropLast(count)`      | Yields all but the last `count` items, holding `count` items back as it goes.                                                                                                                         |
+| `takeWhile(predicate)` | Yields items while `predicate` returns `true`, and stops the pipeline at the first `false`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md). |
+
+#### Transforming
+
+| Operator              | What it does                                                                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `map(mapper)`         | Transforms each item. In the async and parallel flows, a `Promise` the mapper returns is awaited.                                                    |
+| `filter(predicate)`   | Keeps the items `predicate` returns a truthy value for. In the async and parallel flows, a `Promise` it returns is awaited.                          |
+| `flat(depth?)`        | Flattens nested arrays up to `depth` levels (default `1`). In the parallel flow, the items of different arrays may interleave.                       |
+| `flatMap(mapper)`     | Maps each item to an iterable or an iterator and flattens it one level. In the parallel flow, the items of different inner iterables may interleave. |
+| `tap(callback)`       | Calls `callback` with each item, for side effects, and passes the item on unchanged. What it returns is ignored and never awaited, in every flow.    |
+| `mapPairwise(mapper)` | Calls `mapper(previous, next)` with each pair of consecutive items and yields what it returns: one item fewer than the source.                       |
+| `lift(middleware)`    | Transforms the pipeline with your own generator function, which gets the pipeline's generator and its `signal`. Not after `parallel(n)`.             |
+
+#### Ordering and batching
+
+| Operator               | What it does                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `sorted(compareFn?)`   | Holds the whole source, then yields it sorted, like `Array.prototype.toSorted`. Not after `parallel(n)`.                                  |
+| `reversed()`           | Holds the whole source, then yields it in reverse order. Not after `parallel(n)`.                                                         |
+| `batch(predicate)`     | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
+| `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen.                  |
 
 ## API Reference
 
-### Transformation Operations
-
-Transform values as they flow through the pipeline:
-
-#### [`map(mapper)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/map)
-
-Transform each value with a mapping function.
-
-```typescript
-Yielded.from([1, 2, 3])
-  .map((n) => n * 2)
-  .toArray();
-// => [2, 4, 6]
-```
-
-#### [`filter(predicate)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/filter)
-
-Keep only values that pass the predicate test.
-
-```typescript
-Yielded.from([1, 2, 3, 4, 5])
-  .filter((n) => n % 2 === 0)
-  .toArray();
-// => [2, 4]
-```
-
-#### [`flatMap(mapper)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap)
-
-Map each value to an iterable (an array, a `Set`, a generator, ...) or an iterator, and flatten the results one level.
-
-```typescript
-Yielded.from([1, 2, 3])
-  .flatMap((n) => [n, n * 2])
-  .toArray();
-// => [1, 2, 2, 4, 3, 6]
-```
-
-Like the native [`Iterator.prototype.flatMap`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/flatMap), the mapper can't return anything else, a string included: that's a type error, and throws a `TypeError` at runtime. To yield a single value, use `map`. In the async and parallel flows, the mapper may also return an async iterable, or a Promise of an iterable, and the items' Promises are awaited:
-
-```typescript
-await Yielded.from([1, 2])
-  .parallel(2)
-  .flatMap(async (n) => [n, fetchDouble(n)]) // fetchDouble returns a Promise
-  .awaited()
-  .toArray();
-// => [1, 2, 2, 4], in order of completion
-```
-
-In the parallel flow, the items of different inner iterables may interleave, as above, instead of coming one inner iterable after the other. `parallel(1)` keeps the order of the sync and async flows.
-
-#### [`flat(depth?)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flat)
-
-Flatten nested arrays up to the specified depth (default: 1).
-
-```typescript
-Yielded.from([
-  [1, 2],
-  [3, [4, 5]],
-])
-  .flat()
-  .toArray();
-// => [1, 2, 3, [4, 5]]
-```
-
-In the parallel flow, the items of different arrays may interleave, as in `flatMap`.
-
-### Slicing Operations
-
-Control which values pass through:
-
-#### [`take(count)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/take)
-
-Take only the first `count` values.
-
-```typescript
-Yielded.from([1, 2, 3, 4, 5]).take(3).toArray();
-// => [1, 2, 3]
-```
-
-#### [`drop(count)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/drop)
-
-Skip the first `count` values.
-
-```typescript
-Yielded.from([1, 2, 3, 4, 5]).drop(2).toArray();
-// => [3, 4, 5]
-```
-
-#### `takeLast(count)`
-
-Take only the last `count` values.
-
-```typescript
-Yielded.from([1, 2, 3, 4, 5]).takeLast(2).toArray();
-// => [4, 5]
-```
-
-#### `dropLast(count)`
-
-Drop the last `count` values.
-
-```typescript
-Yielded.from([1, 2, 3, 4, 5]).dropLast(2).toArray();
-// => [1, 2, 3]
-```
-
-#### `takeWhile(predicate)`
-
-Take values while the predicate returns `true`, and stop the pipeline at the first `false`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md).
-
-### Sorting and Ordering
-
-#### `sorted(comparator?)`
-
-Sort all values using an optional comparator function. It buffers the whole source, then sorts once, like `Array.prototype.toSorted`: O(n log n), stable, `undefined` last. The comparator must return a number, in every flow.
-
-```typescript
-Yielded.from([3, 1, 4, 1, 5]).sorted().toArray();
-// => [1, 1, 3, 4, 5]
-
-Yielded.from(["banana", "apple", "cherry"])
-  .sorted((a, b) => a.localeCompare(b))
-  .toArray();
-// => ['apple', 'banana', 'cherry']
-```
-
-#### `reversed()`
-
-Reverse the order of all values.
-
-```typescript
-Yielded.from([1, 2, 3]).reversed().toArray();
-// => [3, 2, 1]
-```
-
-### Batching and Grouping
-
-#### `batch(predicate)`
-
-Group values into arrays, ending each array where the predicate says so.
-
-`predicate(acc, index)` is called after each value is added to the current batch: `acc` is that batch, with the value last, and `index` is the value's index among all the values. Return `true` to keep adding to the batch, or `false` to end it, with that value in it. When the source ends, a batch that is still open is yielded too.
-
-```typescript
-Yielded.from([1, 2, 3, 4, 5, 6, 7])
-  .batch((acc) => acc.length < 3)
-  .toArray();
-// => [[1, 2, 3], [4, 5, 6], [7]]
-```
-
-In the async and parallel flows the predicate may return a `Promise<boolean>`. In the parallel flow values reach `batch` in completion order, so batches hold them in that order.
-
-#### `chunkBy(keySelector)`
-
-Group all values by the key the selector returns, one array per key. Values with the same key end up in the same array, even when they aren't next to each other.
-
-`chunkBy` buffers the whole source and yields the arrays once it has ended, in the order their keys were first seen. In a parallel pipeline, a value is seen once it and its key have resolved, so both the arrays and the values in them can be in a different order from the source.
-
-```typescript
-Yielded.from([1, 1, 2, 2, 1])
-  .chunkBy((n) => n)
-  .toArray();
-// => [[1, 1, 1], [2, 2]]
-```
+### Grouping
 
 #### `groupBy(keySelector, groups?)`
 
@@ -323,96 +207,6 @@ Yielded.from([
 //   fruit: [{ type: 'fruit', name: 'apple' }, { type: 'fruit', name: 'banana' }],
 //   vegetable: [{ type: 'vegetable', name: 'carrot' }]
 // }
-```
-
-### Async and Parallel Operations
-
-#### `parallel(concurrency, options?)`
-
-Process async operations with limited concurrency. Returns a `ParallelYielded` instance.
-
-**Note:** `concurrency` must be an integer between 1 and 50 (inclusive). `options.signal` is an `AbortSignal` for the whole pipeline (see [Cancellation](#cancellation)).
-
-```typescript
-await Yielded.from([1, 2, 3, 4, 5])
-  .parallel(2) // Max 2 concurrent operations
-  .map(async (n) => {
-    await delay(100);
-    return n * 2;
-  })
-  .awaited()
-  .toArray();
-// => [2, 4, 6, 8, 10]
-```
-
-#### `awaited(options?)`
-
-Convert parallel or async operations back to sequential async processing. `options.signal` is an `AbortSignal` for the whole pipeline (see [Cancellation](#cancellation)).
-
-```typescript
-Yielded.from([Promise.resolve(1), Promise.resolve(2)])
-  .awaited()
-  .map((n) => n * 2)
-  .toArray();
-```
-
-### Utility Operations
-
-#### `tap(callback)`
-
-Execute a side effect for each value without modifying the stream.
-
-```typescript
-Yielded.from([1, 2, 3])
-  .tap((n) => console.log("Processing:", n))
-  .map((n) => n * 2)
-  .toArray();
-// Logs: Processing: 1, Processing: 2, Processing: 3
-// => [2, 4, 6]
-```
-
-The callback's return value is ignored and never awaited, in every flow, so a Promise it returns doesn't hold anything back, and its rejection is an unhandled rejection. To wait for async work for each value, use `map` in an `awaited()` or `parallel()` pipeline.
-
-#### `mapPairwise(mapper)`
-
-Transform consecutive pairs of values.
-
-```typescript
-Yielded.from([1, 2, 3, 4])
-  .mapPairwise((prev, next) => next - prev)
-  .toArray();
-// => [1, 1, 1]
-```
-
-#### `lift(middleware)`
-
-Apply a custom generator transformation.
-
-```typescript
-Yielded.from([1, 2, 3])
-  .lift(function* (gen) {
-    for (const value of gen) {
-      yield value;
-      yield value * 10;
-    }
-  })
-  .toArray();
-// => [1, 10, 2, 20, 3, 30]
-```
-
-The middleware's second argument is the pipeline's `signal`, even one given by an `awaited()` or `parallel()` after `lift` (`undefined` without one, as in a pipeline that stays sync), so it can stop the work it waits on when the pipeline is aborted. A middleware that takes only the generator works as before.
-
-```typescript
-Yielded.from(urls)
-  .awaited({ signal: controller.signal })
-  .lift(async function* (gen, signal) {
-    for await (const url of gen) {
-      const response = await fetch(url, { signal });
-      yield await response.text();
-    }
-  })
-  .toArray();
-// controller.abort() rejects it, and cancels the fetch in progress
 ```
 
 ### Terminal Operations (Resolvers)
