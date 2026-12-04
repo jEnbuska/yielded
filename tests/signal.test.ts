@@ -619,6 +619,58 @@ describe("the pipeline's signal", () => {
     });
   });
 
+  // #271: parallel(n) asks an async generator for up to n items at once, and
+  // the generator runs those reads one after another. The reads asked for
+  // before the abort used to run after it, and the generator closed only
+  // after them.
+  describe("parallel(n) after an async generator: no read starts after the abort", () => {
+    const placements: Array<
+      [
+        string,
+        (
+          source: AsyncGenerator<number>,
+          signal: AbortSignal,
+        ) => Promise<number[]>,
+      ]
+    > = [
+      [
+        "the signal given to parallel()",
+        (source, signal) =>
+          Yielded.from(source).parallel(3, { signal }).toArray(),
+      ],
+      [
+        "the signal given to from",
+        (source, signal) =>
+          Yielded.from(source, { signal }).parallel(3).toArray(),
+      ],
+    ];
+
+    test.each(placements)("%s", async (_, run) => {
+      const controller = new AbortController();
+      const reads: string[] = [];
+      let readsAtAbort: string[] = [];
+      async function* source() {
+        try {
+          for (let i = 1; i <= 10; i++) {
+            reads.push(`read ${i}`);
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            yield i;
+          }
+        } finally {
+          reads.push("finally");
+        }
+      }
+      const result = run(source(), controller.signal);
+      setTimeout(() => {
+        readsAtAbort = [...reads];
+        controller.abort(abortReason);
+      }, 45);
+      expect(await errorOf(() => result)).toBe(abortReason);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(reads).toStrictEqual([...readsAtAbort, "finally"]);
+    });
+  });
+
   test("types", () => {
     const { signal } = new AbortController();
     expectTypeOf(
