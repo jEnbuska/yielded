@@ -10,63 +10,27 @@ import type { ICallbackReturn } from "../types.ts";
 
 export interface IYieldedTakeWhile<T, TFlow extends IYieldedFlow> {
   /**
-   * Yields items produced by the generator **while the predicate returns `true`**
-   * to the next operation in the pipeline.
-   *
-   * Once the predicate returns `false` for the first time, the generator
-   * **stops producing further items** and all upstream work halts. Any items
-   * already yielded continue downstream.
+   * Yields items while `predicate` returns `true`. At the first `false`, that
+   * item and every one after it are dropped, and the source is closed.
    *
    * In the parallel flow, items reach `takeWhile` in the order the steps
-   * before it finish in (right after `parallel(count)` on a source, that's
-   * the source order). With a sync predicate, every item before the first
-   * `false` is yielded and none after it. Up to `count` items may already
-   * have been read when the first `false` comes; they're dropped without
-   * calling the predicate.
-   *
-   * **In the parallel flow, an async predicate can give unexpected
-   * results.** Several predicates run at once, and `takeWhile` follows the
-   * order they finish in: once one returns `false`, nothing more is yielded.
-   * An item whose predicate returns `true` after that is dropped, even if it
-   * came earlier in the source, so the result can change from run to run.
-   * For a predictable result, use a sync predicate, or
-   * `awaited().takeWhile(...)` to check the items one at a time, in the
-   * order they arrive.
-   *
-   * Once the predicate returns `false`, the source and the steps before
-   * `takeWhile` are closed right away, without waiting for the predicates
-   * still running. An error thrown after that, by one of those predicates
-   * or by a callback before `takeWhile`, is ignored. An error thrown before
-   * the first `false` rejects the pipeline as usual.
+   * before it finish in, and an async predicate follows the order its calls
+   * finish in, so the result can change from run to run. For a predictable
+   * result, use a sync predicate or `awaited()` before `takeWhile`.
    *
    * @example
    * ```ts
-   * Yielded.from([1, 2, 3, 4])
-   *   .takeWhile(n => n < 3)
-   *   .toArray() satisfies number[] // [1, 2]
-   * ```
-   * ```ts
-   * Yielded.from([1, 2, 3, 4])
-   *   .takeWhile(n => n < 0)
-   *   .toArray() satisfies number[] // []
-   * ```
-   * ```ts
-   * Yielded.from([1, 2, 5, 3])
+   * Yielded.from([1, 2, 3, 4, 1])
+   *   .takeWhile((n) => n < 3)
+   *   .toArray(); // => [1, 2]
+   *
+   * await Yielded.from([1, 2, 5, 3])
    *   .parallel(3)
-   *   .takeWhile(n => n < 4)
-   *   .toArray() // Promise<[1, 2]>
+   *   .takeWhile((n) => n < 4)
+   *   .toArray(); // => [1, 2]
    * ```
-   * ```ts
-   * // An async predicate in the parallel flow: 5's finishes first, with
-   * // false, so 1 and 2 are dropped too
-   * Yielded.from([1, 2, 5])
-   *   .parallel(3)
-   *   .takeWhile(async n => {
-   *     await sleep(100 / n);
-   *     return n < 3;
-   *   })
-   *   .toArray() // Promise<[]>
-   * ```
+   *
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md | takeWhile in the docs}
    */
   takeWhile(
     fn: (next: T) => ICallbackReturn<boolean, TFlow>,
