@@ -1,48 +1,54 @@
 # The tests
 
-Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). An operator's or resolver's tests come in two layers (#87): operator tests, which call its functions directly, and a small pipeline block, which goes through `Yielded.from`. [`generators/map.test.ts`](generators/map.test.ts) is the example to follow.
+Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`generators/map.test.ts`](generators/map.test.ts) and [`resolvers/reduce.test.ts`](resolvers/reduce.test.ts) are the examples to follow.
 
 ## Layout
 
-- One file per operator or resolver: `generators/<name>.test.ts` or `resolvers/<name>.test.ts`.
-- In it, operator tests first: a `describe` per implementation, named after the function (`mapAsync`, `mapParallel`, `<name>Sync`), with a `test` per behaviour. Then one `describe("<name> in a pipeline")` block.
-- What every operator shares is tested once for all of them, in its own file, not in each operator's: abort (`signal.test.ts`, `operator-signal.test.ts`), disposing (`resolvers/dispose.test.ts`), an error reaching the caller (`generators/errors.test.ts`), and a failing callback stopping the pipeline and closing the source (#257 adds those tests).
-- Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet: their tests stay in the operator's own file until one exists.
+- [`utils/operators.ts`](utils/operators.ts) and [`utils/resolvers.ts`](utils/resolvers.ts): the tables, one entry per method. An entry says how each flow calls the method's functions, and what the shared tests need to know about it. They're the only files that call `<name>Async`, `<name>Sync` and `<name>Parallel` by their internal signatures, so when one changes (#258 moved the signal holder last), its table line changes, not the tests.
+- [`contracts/`](contracts/): what every method does, run for each table entry in each flow it has.
+  - `operators.test.ts` and `resolvers.test.ts` call the functions directly:
+    - an operator reads nothing until it's read, yields nothing from an empty input, and closes its input when it's returned early;
+    - a sync resolver returns the value itself, and the others a `Promise`;
+    - both pass on an error their input throws;
+    - for a method with a callback, it isn't called on an empty input, and a callback that throws or rejects is the error the caller gets. The input is closed and nothing more is read (in the parallel flow, nothing past what was in flight), no callback starts after it, and a later error from the input is never left unhandled;
+    - in the parallel flow, up to `parallel` callbacks run at once.
+  - `wiring.test.ts` goes through `Yielded.from(...)`. In each flow, the method exists exactly where its entry has that flow, and its example's result reaches the caller.
+- `generators/<name>.test.ts` and `resolvers/<name>.test.ts`: one file per method, for its own behaviour (below).
+- What spans a whole pipeline has its own files: abort in `signal.test.ts` and `operator-signal.test.ts`, disposing in `resolvers/dispose.test.ts`, and an error reaching the caller in `generators/errors.test.ts`. #257 adds a failing callback stopping the pipeline to `contracts/`, for every table entry. Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet, so their tests stay in the method's own file until one exists.
 - Each method's types are #88's job, not these files'.
 
-## Operator tests
+## A table entry
 
-They call `<name>Async`, `<name>Sync`, or the config `<name>Parallel` makes, with an input from a helper in [`utils/operatorInputs.ts`](utils/operatorInputs.ts). They cover the operator's own behaviour:
+The key is the public method's name. An entry has:
 
-- its results and their order, and the index it passes to callbacks;
-- an empty input, and edge values such as `count <= 0`;
-- a callback that throws or rejects: the error reaches the reader, and the input is closed;
-- closing the input when the reader stops early, and reading nothing until it's read;
-- in the parallel flow, how many callbacks run at once and the order results come out in.
+- `sync`, `async` and `parallel`: one line each, calling the function as `Yielded`, `AsyncYielded` and `ParallelYielded` (or their resolver classes) do. The input comes first, then the arguments, then the pipeline where the class passes it, such as `sortedAsync(input, compare, pipeline)`. For a native Iterator helper, call it on the input (`input.map(mapper)`). `parallel` returns the config. Leave out a flow the method doesn't have: `wiring.test.ts` checks that the class agrees.
+- Type a callback parameter as `ICallback`. These tests check behaviour, and the types are #88's.
+- `example`: a call over `input` (by default `[1, 2, 3]`) and its result. An operator's example yields at least one item.
+- `callback(hook)`, for a method with a callback: the arguments, with a callback that calls `hook` with the item and then does what the example's does, through `after(hook(n), value)`.
+- `awaits`: the flows that await a `Promise` from the callback, by default `async` and `parallel`. `buffers`: the operator reads its whole input before it yields (`sorted`, `takeLast`). `oneAtATime`: the parallel flow runs the callback one call at a time (`reduce`).
 
-Where the sync flow calls a native Iterator helper (`map`, `filter`, `take` and the others `src/CLAUDE.md` lists), there's no `<name>Sync` and no sync operator tests: the pipeline block covers the sync flow, and the native helper isn't tested again.
+When a contract fails for a new entry, either the entry is wrong (for example, `sorted`'s compare isn't awaited in any flow, so it needs `awaits: []`), or it's a bug: write a `bug` ticket. Don't make a contract skip a method.
 
-### The input helpers
+## A method's own tests
 
-- `asyncInput(values)`: an async generator over `values`. `input.apply(mapAsync, mapper)` calls the operator the way `AsyncYielded` does, with the input first.
-- `parallelInput(values, { parallel })`: `input.apply(mapParallel, mapper)` makes the config and runs it in a `ParallelGenerator` with `parallel` and the pipeline, the way `ParallelYielded` does, then reads it as a resolver does: up to `parallel` items at once, each as it settles.
-- `input.log.reads` is how many items the operator read from the input, and `input.log.closed` whether it closed it.
-- Read the result with `Array.fromAsync(...)`, or `for await` to stop early.
+- `describeOperator(name, cases)` or `describeResolver(name, cases)` runs each case in every flow the method has, as `<name> › <flow> › <case>`. A case has `input` and `args`, then `expected` or `throws`, and `flows` to run it in only some flows. The parallel flow's arrays are compared without their order.
+- Cover what's the method's own: its results, the index it passes, edge values (`count <= 0`, a resolver's result on an empty input), the errors it throws itself, and what its callback's return value means. Leave what the contracts check to them.
+- Type a case's callback parameters (`(n: number) => n * 2`).
+- Then, where the flows differ, plain tests in a `describe("<name>, where the flows differ")`, such as `map` not awaiting a `Promise` in the sync flow. Call the function with `runOperator` or `runResolver`, or go through `Yielded.from`.
 
-Always call an operator through `apply`, never directly: its internal signature changes (#258 moved the signal holder last), and then only `apply` changes. When the first operator needs one, add to `operatorInputs.ts`, not to its test file:
+## The helpers
 
-- `syncInput(values)`, for a `<name>Sync`, whose `apply` calls it as `Yielded` does.
-- An `applyWithSignal`, for an operator that takes the pipeline last (`flatMapAsync`, `sortedAsync`, `batchParallel`), passing it as `AsyncYielded.#nextWithSignal` and `ParallelYielded` do, and a `signal` option for the input's pipeline.
+- `runOperator(flow, spec, values, args, { parallel, throwOnRead })` runs a table entry over a tracked input. Its `output` has `next()`, `return()` and `toArray()`, async in every flow. The parallel flow reads it as a resolver does: up to `parallel` items at once, each as it settles.
+- `runResolver(...)` takes the same arguments. `call()` returns what the resolver returns, the value itself in the sync flow, and `result()` is a `Promise` of it.
+- `tracked(values, { throwOnRead })` ([`utils/inputs.ts`](utils/inputs.ts)): an input whose `log` has `reads` and `closed`, as `sync()` or `async()` generators. It's also a tracked source for `Yielded.from`.
+- [`utils/flows.ts`](utils/flows.ts): `flows`, `flowsOf(entry)`, `fromFlow(flow, values)`, which makes a new pipeline (`Yielded.from(values)`, then `.awaited()` or `.parallel(2)`), and `expectResult`.
 
-In parallel operator tests, type the callback's parameters (`(n: number) => n * 2`): the item type reaches `<name>Parallel` only through its return type, so TypeScript can't infer it from the input.
+## Porting the old tests (#89–#95)
 
-## Pipeline tests
+Until each group is ported, most files still run every case through `createTestSets` in seven pipelines. To port a method:
 
-One or two cases per flow show that the operator is wired up there: the method exists, its results reach a resolver, and a sync pipeline's resolver returns the value, not a `Promise`. Add a case only for what differs by flow and the operator tests can't reach, such as the sync `map` not awaiting a `Promise`.
+1. Add its table entry.
+2. Write its cases.
+3. Delete the old tests that the cases, the contracts and `wiring.test.ts` now cover, and list in the PR what was deleted and what covers it now.
 
-- `describe.each(flows)` runs a block in each flow, and `fromFlow(flow, values)` makes a new pipeline for it (from [`utils/flows.ts`](utils/flows.ts)): `Yielded.from(values)`, then `.awaited()` or `.parallel(2)`. A pipeline can be read once, so each test makes its own.
-- `expectItems(flow, actual, expected)` compares the items, in order except in the parallel flow.
-
-## Porting the old tests
-
-Until each group is ported (#89–#95), most files still run every case through `createTestSets` in seven pipelines. When porting an operator, delete the old tests its new ones cover, and list in the PR what was deleted and what covers it now. New tests don't use `createTestSets`; once no test does, delete it.
+An old test that spans the pipeline and that no shared file covers yet stays, in a `describe` that names the ticket that will replace it, like `reduce`'s block for #257. New tests don't use `createTestSets`. Once no test does, delete it.
