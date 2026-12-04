@@ -34,6 +34,48 @@ class PipelineSignal {
 }
 
 /**
+ * Whether the pipeline has stopped: its resolver settled, or a `for await`
+ * over it ended. Nothing reads the pipeline after that, so its steps start no
+ * more work.
+ *
+ * Only a pipeline with an async step that a `parallel()` reads ahead from
+ * needs it. There a read can still be under way when a step after
+ * `parallel()` rejects, and when that read ends, a step that yields several
+ * items per read, such as `flatMap` or a `lift` middleware, would go on with
+ * the items it holds. `untilAborted` and `untilAbortedAsync` check it, as they
+ * check the signal, but only once `readsAhead()` was called: a pipeline
+ * with neither a signal nor such a `parallel()` pays nothing for it per item.
+ *
+ * It's set when the resolver settles, not when a step throws: a `lift`
+ * middleware after `awaited()` may catch the error and go on yielding.
+ */
+export class PipelineStop {
+  #readAhead = false;
+
+  #stopped = false;
+
+  /** Whether a `parallel()` reads ahead from an async step of the pipeline. */
+  get readAhead(): boolean {
+    return this.#readAhead;
+  }
+
+  /** Whether the pipeline has stopped. */
+  get stopped(): boolean {
+    return this.#stopped;
+  }
+
+  /** Called by a `parallel()` that reads ahead from an async step. */
+  readsAhead(): void {
+    this.#readAhead = true;
+  }
+
+  /** Called once the resolver settles, or a `for await` over it ended. */
+  stop(): void {
+    this.#stopped = true;
+  }
+}
+
+/**
  * A pipeline's source, which `Yielded.from` makes: the first step of the
  * pipeline, shared by every step after it, with the pipeline's signal.
  *
@@ -56,6 +98,9 @@ export class SyncSource<T>
   readonly #iterator: Iterator<T>;
 
   readonly #signal = new PipelineSignal();
+
+  /** Whether the pipeline has stopped: see `PipelineStop`. */
+  readonly pipelineStop = new PipelineStop();
 
   #closed = false;
 
@@ -108,6 +153,9 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   readonly #iterator: AsyncIterator<T>;
 
   readonly #signal = new PipelineSignal();
+
+  /** Whether the pipeline has stopped: see `PipelineStop`. */
+  readonly pipelineStop = new PipelineStop();
 
   /** Settles once the source's iterator is closed, or once it ended. */
   #closed?: Promise<unknown>;
@@ -165,9 +213,12 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
 export type IYieldedSource = SyncSource<unknown> | AsyncSource<unknown>;
 
 /**
- * Where an operator reads the pipeline's signal: the pipeline's source, which
- * every step shares. The operator reads it when it runs, not when it's built,
+ * Where an operator reads the pipeline's signal, and whether the pipeline has
+ * stopped: the pipeline's source, which every step shares. The operator reads it when it runs, not when it's built,
  * because `awaited()` or `parallel()` may give the signal after the operator
  * is built.
  */
-export type IYieldedSignalHolder = { readonly signal: AbortSignal | undefined };
+export type IYieldedSignalHolder = {
+  readonly signal: AbortSignal | undefined;
+  readonly pipelineStop: PipelineStop;
+};

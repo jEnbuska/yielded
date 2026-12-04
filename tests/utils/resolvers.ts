@@ -1,5 +1,8 @@
 import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
-import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import {
+  type IYieldedSignalHolder,
+  PipelineStop,
+} from "../../src/generators/source.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   reduceAsync,
@@ -98,7 +101,10 @@ export function runResolver<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
   const input = tracked(values, { throwOnRead });
-  const pipeline: IYieldedSignalHolder = { signal: undefined };
+  const pipeline: IYieldedSignalHolder = {
+    signal: undefined,
+    pipelineStop: new PipelineStop(),
+  };
   const call = () => {
     switch (flow) {
       case "sync":

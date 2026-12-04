@@ -3,7 +3,10 @@ import { mapAsync, mapParallel } from "../../src/generators/apply/map.ts";
 import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
 import { ParallelGenerator } from "../../src/generators/parallel/ParallelGenerator.ts";
 import type { IParallelGeneratorSubConfig } from "../../src/generators/parallel/types.ts";
-import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import {
+  type IYieldedSignalHolder,
+  PipelineStop,
+} from "../../src/generators/source.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   after,
@@ -94,7 +97,10 @@ export function runOperator<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; output: IOutput } {
   const input = tracked(values, { throwOnRead });
-  const pipeline: IYieldedSignalHolder = { signal: undefined };
+  const pipeline: IYieldedSignalHolder = {
+    signal: undefined,
+    pipelineStop: new PipelineStop(),
+  };
   if (flow === "sync") {
     const iterator = spec.sync!(input.sync(), pipeline, ...args)[
       Symbol.iterator

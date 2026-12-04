@@ -65,6 +65,9 @@ export function parallelAsync<T>(
   count: number,
   pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
+  // A read can still be under way when a step after this one rejects: the
+  // steps before it check whether the pipeline has stopped once it ends.
+  pipeline?.pipelineStop.readsAhead();
   return parallel(oneReadAtATime(generator), count, pipeline);
 }
 

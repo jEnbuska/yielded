@@ -29,9 +29,12 @@ export class ResolversDisposableParent<
   /**
    * Closes the pipeline without waiting: its last step, which closes every
    * step before it that has started, and its source, for when one of them
-   * hasn't. A generator that hasn't started doesn't close what it reads.
+   * hasn't. A generator that hasn't started doesn't close what it reads. It
+   * marks the pipeline stopped first, so a read still under way starts no
+   * more work (see `PipelineStop`).
    */
   protected dispose(): void {
+    this.source?.pipelineStop.stop();
     close(this.generator);
     if (this.source) close(this.source);
   }
@@ -42,6 +45,7 @@ export class ResolversDisposableParent<
    * settles.
    */
   protected async disposeAsync(): Promise<void> {
+    this.source?.pipelineStop.stop();
     try {
       await this.generator.return?.(undefined);
     } finally {

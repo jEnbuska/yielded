@@ -76,5 +76,6 @@ await Yielded.from(numbers())
 ```
 
 - Those items are dropped. A callback already running for one of them isn't stopped, but its result goes no further, and an error it throws is ignored ([Stopping early](stopping-early.md#errors-after-the-stop-are-ignored)).
+- Once the resolver has settled, the steps before `parallel(count)` start no more work. A step that yields several items per read, such as `flatMap` or a `lift` middleware, yields none of those it still holds, and the callbacks after it don't run for them.
 - If reading an item has a cost or a side effect, such as a request or a write, it can happen for up to `count` items that never reach the resolver. Lower `count`, or move that work after the step that stops the pipeline.
 - In the sync and async flows, nothing is read ahead: a step reads the next item only when the step after it asks for one.

@@ -1,5 +1,5 @@
 import type { IYieldedSignalHolder } from "../../source.ts";
-import { untilAborted } from "./untilAborted.ts";
+import { isStoppable, isStopped, untilAborted } from "./untilAborted.ts";
 
 const done = { done: true, value: undefined } as const;
 
@@ -25,9 +25,10 @@ export function untilAbortedAsync<T>(
   }
   return {
     [Symbol.asyncIterator]() {
-      const signal = pipeline?.signal;
       const iterator = iterable[Symbol.asyncIterator]();
-      return signal ? new UntilAbortedAsync(iterator, signal) : iterator;
+      return isStoppable(pipeline)
+        ? new UntilAbortedAsync(iterator, pipeline)
+        : iterator;
     },
   };
 }
@@ -39,13 +40,13 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
 > {
   readonly #iterator: AsyncIterator<T>;
 
-  readonly #signal: AbortSignal;
+  readonly #pipeline: IYieldedSignalHolder;
 
   #closed = false;
 
-  constructor(iterator: AsyncIterator<T>, signal: AbortSignal) {
+  constructor(iterator: AsyncIterator<T>, pipeline: IYieldedSignalHolder) {
     this.#iterator = iterator;
-    this.#signal = signal;
+    this.#pipeline = pipeline;
   }
 
   [Symbol.asyncIterator]() {
@@ -53,13 +54,13 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
   }
 
   async next(): Promise<IteratorResult<T, undefined>> {
-    if (this.#closed || this.#signal.aborted) return this.return();
+    if (this.#closed || isStopped(this.#pipeline)) return this.return();
     const result = await this.#iterator.next();
     if (result.done) {
       this.#closed = true;
       return done;
     }
-    if (this.#signal.aborted) return this.return();
+    if (isStopped(this.#pipeline)) return this.return();
     return result;
   }
 
