@@ -1,3 +1,4 @@
+import type { IMaybeAsync } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 
@@ -5,8 +6,8 @@ export interface IYieldedToSortedIncrementally<T> {
   /**
    * Returns the items produced by the generator in sorted order as a new
    * array, inserting each item into the sorted result **as soon as it's
-   * read**, with an async `compare`. Each insertion takes O(log n)
-   * comparisons, awaited one at a time. The sort is stable.
+   * read**. Each insertion takes O(log n) comparisons, awaited one at a
+   * time. The sort is stable.
    *
    * Each item is inserted before the next one is read, so a `compare` that
    * throws or rejects stops reading, closes the source, and is the error the
@@ -15,8 +16,9 @@ export interface IYieldedToSortedIncrementally<T> {
    * one is being inserted; they're inserted one at a time, in the order they
    * resolve.
    *
-   * `compare` follows the contract of `Array.prototype.sort`, but returns a
-   * Promise of the number. Without `compare`, items are compared as strings.
+   * `compare` follows the contract of `Array.prototype.sort`, and may return
+   * the number or a Promise of it, unlike `toSorted`'s. Without `compare`,
+   * items are compared as strings.
    * As with `Array.prototype.toSorted`, `undefined` items always come last
    * and are never passed to `compare`.
    *
@@ -28,11 +30,11 @@ export interface IYieldedToSortedIncrementally<T> {
    * ```
    */
   toSortedIncrementally(
-    compare?: (previous: T, next: T) => Promise<number>,
+    compare?: (previous: T, next: T) => IMaybeAsync<number>,
   ): Promise<T[]>;
 }
 
-type ICompare<T> = (a: T, b: T) => Promise<number> | number;
+type ICompare<T> = (a: T, b: T) => IMaybeAsync<number>;
 
 /**
  * How many items a chunk holds before it's split in two. It doesn't change
@@ -84,7 +86,7 @@ function createSortedList<T>(compare: ICompare<T>) {
  */
 async function upperBound(
   length: number,
-  compareAt: (index: number) => Promise<number> | number,
+  compareAt: (index: number) => IMaybeAsync<number>,
 ): Promise<number> {
   let low = 0;
   let high = length;

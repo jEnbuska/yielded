@@ -48,6 +48,32 @@ describe("toSortedIncrementally", () => {
     });
   });
 
+  describe("takes a compare that returns a number, or a number on some calls and a Promise on others", () => {
+    const items = Array.from({ length: 200 }, () =>
+      Math.floor(Math.random() * 100),
+    );
+    const expected = items.toSorted((a, z) => a - z);
+    createTestSets(items).allAsyncModes.forEach(({ yielded, mode }) => {
+      test(`${mode}, number`, async () => {
+        expect(
+          await (yielded.toSortedIncrementally(
+            (a, z) => a - z,
+          ) satisfies Promise<number[]>),
+        ).toStrictEqual(expected);
+      });
+    });
+    createTestSets(items).allAsyncModes.forEach(({ yielded, mode }) => {
+      test(`${mode}, mixed`, async () => {
+        let calls = 0;
+        expect(
+          await yielded.toSortedIncrementally((a, z) =>
+            calls++ % 2 ? a - z : Promise.resolve(a - z),
+          ),
+        ).toStrictEqual(expected);
+      });
+    });
+  });
+
   describe("compares as strings without compare", () => {
     const items = [10, 9, 1, 100, 2];
     createTestSets(items).allAsyncModes.forEach(({ yielded, mode }) => {
@@ -121,6 +147,20 @@ describe("toSortedIncrementally", () => {
       test(mode, async () => {
         const { state, source } = createTrackedSource(10);
         const result = create(source()).toSortedIncrementally(async () => {
+          throw new Error("boom");
+        });
+        await expect(result).rejects.toThrowError("boom");
+        expect(state.pulled).toStrictEqual([1, 2]);
+        expect(state.closed).toBe(true);
+      });
+    });
+  });
+
+  describe("stops reading and closes the source when a sync compare throws", () => {
+    trackedFlows.forEach(({ mode, create }) => {
+      test(mode, async () => {
+        const { state, source } = createTrackedSource(10);
+        const result = create(source()).toSortedIncrementally(() => {
           throw new Error("boom");
         });
         await expect(result).rejects.toThrowError("boom");

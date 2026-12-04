@@ -24,7 +24,7 @@ export interface IYieldedToSorted<T, TFlow extends IYieldedFlow> {
    *
    * To sort by a value that has to be awaited, await it in a `map` first,
    * then sort with a `compare` that returns a number. Or use
-   * `toSortedIncrementally`, whose `compare` returns a Promise: it exists
+   * `toSortedIncrementally`, whose `compare` may return a Promise: it exists
    * only in the async and parallel flows, not in the sync flow.
    *
    * @example
