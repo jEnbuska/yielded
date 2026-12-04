@@ -212,9 +212,10 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   lift<TOut = never>(
     middleware: (
       generator: IYieldedGenerator<T, "sync">,
+      signal: AbortSignal | undefined,
     ) => IYieldedGenerator<TOut, "sync">,
   ): IYielded<TOut> {
-    return this.#next(liftSync, middleware);
+    return this.#next(liftSync, middleware, this.source);
   }
 
   dropLast(count: number) {

@@ -148,7 +148,7 @@ try {
 - A signal that is already aborted when the resolver starts rejects before anything is read from the source.
 - Iterating with `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
-- The signal isn't passed to your callbacks, except to [`lift`](#liftmiddleware)'s middleware in the async flow, as its second argument: give it to the work they do yourself, such as `fetch(url, { signal })`.
+- The signal isn't passed to your callbacks, except to [`lift`](#liftmiddleware)'s middleware, as its second argument: give it to the work they do yourself, such as `fetch(url, { signal })`.
 
 ## API Reference
 
@@ -415,7 +415,7 @@ Yielded.from([1, 2, 3])
 // => [1, 10, 2, 20, 3, 30]
 ```
 
-In the async flow, the middleware's second argument is the pipeline's `signal` (`undefined` without one), so it can stop the work it waits on when the pipeline is aborted. A middleware that takes only the generator works as before.
+The middleware's second argument is the pipeline's `signal`, even one given by an `awaited()` or `parallel()` after `lift` (`undefined` without one, as in a pipeline that stays sync), so it can stop the work it waits on when the pipeline is aborted. A middleware that takes only the generator works as before.
 
 ```typescript
 Yielded.from(urls)
