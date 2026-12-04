@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { expectResult, type IFlow } from "./flows.ts";
 
-/** A callback's arguments are the tests' to check, not its types (#88). */
+/** A callback's arguments are the tests' to check, not its types (types.test.ts). */
 export type ICallback = (...args: any[]) => any;
 
 /**

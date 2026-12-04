@@ -15,19 +15,19 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and 
   - `wiring.test.ts` goes through `Yielded.from(...)`. In each flow, the method exists exactly where its entry has that flow, and its example's result reaches the caller.
 - `generators/<name>.test.ts` and `resolvers/<name>.test.ts`: one file per method, for its own behaviour (below).
 - What spans a whole pipeline has its own files: abort in `signal.test.ts` and `operator-signal.test.ts`, disposing in `resolvers/dispose.test.ts`, and an error reaching the caller in `generators/errors.test.ts`. #257 adds a failing callback stopping the pipeline to `contracts/`, for every table entry. Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet, so their tests stay in the method's own file until one exists.
-- Each method's types are #88's job, not these files'.
+- Each method's types are in [`types.test.ts`](types.test.ts) (#88), not in these files.
 
 ## A table entry
 
 The key is the public method's name. An entry has:
 
 - `sync`, `async` and `parallel`: one line each, calling the function as `Yielded`, `AsyncYielded` and `ParallelYielded` (or their resolver classes) do. The input comes first, then the arguments, then the pipeline where the class passes it, such as `sortedAsync(input, compare, pipeline)`. For a native Iterator helper, call it on the input (`input.map(mapper)`). `parallel` returns the config. Leave out a flow the method doesn't have: `wiring.test.ts` checks that the class agrees.
-- Type a callback parameter as `ICallback`. These tests check behaviour, and the types are #88's.
+- Type a callback parameter as `ICallback`. These tests check behaviour, and `types.test.ts` checks the types.
 - `example`: a call over `input` (by default `[1, 2, 3]`) and its result. An operator's example yields at least one item.
 - `callback(hook)`, for a method with a callback: the arguments, with a callback that calls `hook` with the item and then does what the example's does, through `after(hook(n), value)`.
-- `awaits`: the flows that await a `Promise` from the callback, by default `async` and `parallel`. `buffers`: the operator reads its whole input before it yields (`sorted`, `takeLast`). `oneAtATime`: the parallel flow runs the callback one call at a time (`reduce`).
+- `awaits`: the flows that await a `Promise` from the callback, by default `async` and `parallel`. `oneAtATime`: the parallel flow runs the callback one call at a time (`reduce`).
 
-When a contract fails for a new entry, either the entry is wrong (for example, `sorted`'s compare isn't awaited in any flow, so it needs `awaits: []`), or it's a bug: write a `bug` ticket. Don't make a contract skip a method.
+When a contract fails for a new entry, either the entry is wrong (its `awaits` doesn't match what the flows do, say), or it's a bug: write a `bug` ticket. Don't make a contract skip a method. If a kind of method needs the contracts to know something new (a resolver that reads its whole input before it calls its callback, say), add a field to the table's spec, and its use in the contracts, in the PR that needs it.
 
 ## A method's own tests
 
