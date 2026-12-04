@@ -58,7 +58,15 @@ What to do about each kind of failure is in the root's "Branches, commits and PR
 
 ## 6. Rebasing
 
-The rules are the root's (only the PR's own branch, rebased, never merged). Before every force-push:
+The rules are the root's (only the PR's own branch, rebased, never merged). Rebase only when it's needed:
+
+- GitHub reports a conflict with the base (`gh pr view <PR> --json mergeable` says `CONFLICTING`, or Auto-fix wakes the session for one);
+- the maintainer asks;
+- a branch the PR builds on moved: `<N>-repro` under a bug's fix branch (section 9), or the PR below it in a stack.
+
+A PR that's only behind `dev` can merge as it is: the `dev` ruleset doesn't require it to be up to date. Don't rebase it just because `dev` moved.
+
+Before every force-push:
 
 ```bash
 git fetch origin
@@ -85,7 +93,7 @@ When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and th
 
 Mark it ready as soon as the session stops working on it, as the root says, without waiting for CI. For a bug, only the fix PR.
 
-1. Rebase onto `origin/<base>` (section 6).
+1. If it conflicts with its base, rebase onto `origin/<base>` (section 6). If it's only behind, leave it.
 2. Check what the root requires before `gh pr ready`: the local checks, the ticket's definition of done apart from CI, undone work moved to a sub-issue or a separate ticket (the command is in the root's "Tickets and sessions"), and, without PR monitoring, every comment answered.
 3. Run `gh pr ready`. List the checks that can only run after merging in the PR body.
 
@@ -95,7 +103,7 @@ Afterwards, fix CI failures and quick review fixes with the PR still ready. For 
 
 Only the user merges (the root's "Merging and releasing"). After they do, check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed. After a bug's fix PR merges, also close its reproduction PR (section 9).
 
-Don't run `rebase-prs` or rebase other PRs that fell behind: the user or each PR's own session catches them up.
+Don't run `rebase-prs` or rebase other PRs: one that's only behind `dev` can still merge, and one that now conflicts is rebased by its own session.
 
 ## 9. A bug's two PRs
 
@@ -147,9 +155,9 @@ git rebase <N>-repro
 git push --force-with-lease
 ```
 
-### Keeping both up to date
+### Rebasing both onto `dev`
 
-When `dev` moves, rebase `<N>-repro` onto it in its worktree, then move the fix branch's own commits onto the rebased `<N>-repro`. Until it's pushed, `origin/<N>-repro` is still the old reproduction, so it marks where the fix's own commits start. Then force-push each branch from its own worktree, as section 6 says. In `.claude/worktrees/<N>-<name>`:
+The two branches move together. Rebase them onto `dev` only when either conflicts with it or the maintainer asks, not because `dev` moved. Rebase `<N>-repro` onto `origin/dev` in its worktree, then move the fix branch's own commits onto the rebased `<N>-repro`. Until it's pushed, `origin/<N>-repro` is still the old reproduction, so it marks where the fix's own commits start. Then force-push each branch from its own worktree, as section 6 says. In `.claude/worktrees/<N>-<name>`:
 
 ```bash
 cd ../<N>-repro
