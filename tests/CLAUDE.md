@@ -6,7 +6,8 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). An operator's 
 
 - One file per operator or resolver: `generators/<name>.test.ts` or `resolvers/<name>.test.ts`.
 - In it, operator tests first: a `describe` per implementation, named after the function (`mapAsync`, `mapParallel`, `<name>Sync`), with a `test` per behaviour. Then one `describe("<name> in a pipeline")` block.
-- What every operator shares is tested once, in its own file, not per operator: closing the source, abort (`signal.test.ts`, `operator-signal.test.ts`), errors after a stop (`errors.test.ts`), disposing (`resolvers/dispose.test.ts`), and a failing callback stopping the pipeline (#257 adds those tests).
+- What every operator shares is tested once for all of them, in its own file, not in each operator's: abort (`signal.test.ts`, `operator-signal.test.ts`), disposing (`resolvers/dispose.test.ts`), an error reaching the caller (`generators/errors.test.ts`), and a failing callback stopping the pipeline and closing the source (#257 adds those tests).
+- Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet: their tests stay in the operator's own file until one exists.
 - Each method's types are #88's job, not these files'.
 
 ## Operator tests
