@@ -109,7 +109,7 @@ export async function* liftAsync<T, TOut>(
   const signal = pipeline?.signal;
   for await (const next of untilAbortedAsync(
     middleware(generator, signal),
-    signal,
+    pipeline,
   )) {
     yield next;
   }

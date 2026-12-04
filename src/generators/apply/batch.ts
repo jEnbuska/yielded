@@ -6,7 +6,6 @@ import type {
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAborted.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -62,13 +61,12 @@ export function* batchSync<T>(
 }
 
 export async function* batchAsync<T>(
-  pipeline: IYieldedSignalHolder | undefined,
-  generator: IYieldedAsyncGenerator<T>,
+  generator: AsyncIterable<T>,
   predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T[]> {
   let index = 0;
   let acc: T[] = [];
-  for await (const next of untilAbortedAsync(generator, pipeline?.signal)) {
+  for await (const next of generator) {
     acc.push(next);
     if (await predicate(acc, index++)) continue;
     yield acc;

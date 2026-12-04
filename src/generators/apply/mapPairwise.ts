@@ -4,8 +4,6 @@ import type {
   IYieldedFlow,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAborted.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -47,12 +45,11 @@ export function* mapPairwiseSync<T, TOut>(
 }
 
 export async function* mapPairwiseAsync<T, TOut>(
-  pipeline: IYieldedSignalHolder | undefined,
-  generator: IYieldedAsyncGenerator<T>,
+  generator: AsyncIterable<T>,
   mapper: (previous: T, next: T) => IMaybeAsync<TOut>,
 ): IYieldedAsyncGenerator<TOut> {
   let previous: { value: T } | undefined = undefined;
-  for await (const next of untilAbortedAsync(generator, pipeline?.signal)) {
+  for await (const next of generator) {
     if (previous) {
       yield mapper(previous.value, next);
     }
