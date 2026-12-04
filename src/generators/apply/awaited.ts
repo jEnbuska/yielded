@@ -24,8 +24,10 @@ export interface IYieldedAwaited<T> {
    * `awaited()` is the one that aborts. A signal that is already aborted when
    * the resolver starts rejects before anything is read. Iterating with
    * `for await` throws the same way. Once the resolver settles, the pipeline
-   * no longer listens to the signal. The signal isn't passed to the
-   * callbacks.
+   * no longer listens to the signal. No callback starts after the abort: one
+   * already running isn't stopped, but its result goes no further. The signal
+   * isn't passed to the callbacks, except to `lift`'s middleware, as its
+   * second argument.
    *
    * A pipeline has one signal: if it already has one, from `Yielded.from`, an
    * earlier `awaited()` or a `parallel()`, passing another, even the same
