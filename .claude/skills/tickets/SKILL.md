@@ -50,7 +50,7 @@ Slice tickets so their PRs touch different files and can merge in any order. Two
 One session per ticket, as the root says. Before starting one:
 
 1. Check that nobody is working the ticket: it has `todo`, not `in progress`, and no open PR closes it: `gh issue view <N> --json labels,closedByPullRequestsReferences`. In the Claude desktop app, `list_sessions` with `linked: true` shows the sessions already started.
-2. Check that the ticket's body has everything in section 1, and fix it first if not.
+2. Check that the ticket's body has everything in section 1, and that it still matches `origin/dev`, as the root's "Tickets and sessions" says a ticket session checks it. Fix the body first if not.
 
 ### The worktree
 
