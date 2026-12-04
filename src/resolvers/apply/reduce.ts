@@ -99,25 +99,30 @@ export async function reduceAsync(
 }
 
 export function reduceParallel<T>(
+  signal: AbortSignal | undefined,
   reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
 ): IParallelResolverSubConfig<T, T>;
 export function reduceParallel<T, TOut>(
+  signal: AbortSignal | undefined,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
   initialValue: TOut,
 ): IParallelResolverSubConfig<T, TOut>;
 export function reduceParallel(
+  signal: AbortSignal | undefined,
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): IParallelResolverSubConfig<unknown, unknown> {
   let acc: unknown | symbol = rest.length ? rest[0]! : getEmptySlot();
   let index = 0;
   // One reducer call at a time, in the order the items resolve. Once one
-  // rejects, the chain skips the rest, so the reducer isn't called again.
+  // rejects, or the signal aborts, the chain skips the rest, so the reducer
+  // isn't called again.
   let reduced: Promise<void> = Promise.resolve();
   return {
     name: "reduce",
     onNext(value) {
       reduced = reduced.then(async () => {
+        signal?.throwIfAborted();
         if (isEmptySlot(acc)) {
           acc = value;
           index++;
