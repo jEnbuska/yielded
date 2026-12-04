@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
-import { sleep } from "../utils/sleep.ts";
 
 function createTrackedSource(count: number) {
   const state = { pulled: [] as number[], closed: false };
@@ -51,22 +50,32 @@ describe("forEach", () => {
   describe("ignores the callback's return value, like Iterator.prototype.forEach", () => {
     createTestSets([1, 2, 3]).modes.forEach(({ yielded, mode }) => {
       test(mode, async () => {
+        // The callbacks' Promises settle only once the test releases them, so
+        // none can have finished when forEach resolves, however slow the run.
+        const release = Promise.withResolvers<void>();
         const finished: number[] = [];
         const returned: Promise<void>[] = [];
-        const result = await yielded.forEach((next) => {
-          const promise = (async () => {
-            await sleep(5);
-            finished.push(next);
-            if (next === 2) throw new Error("boom");
-          })();
-          returned.push(promise);
-          return promise;
-        });
-        // Resolved without awaiting the returned Promises, and without
-        // rejecting with the error of the one that rejects.
-        expect(result).toBeUndefined();
-        expect(finished).toStrictEqual([]);
-        const settled = await Promise.allSettled(returned);
+        let settled: PromiseSettledResult<void>[];
+        try {
+          const result = await yielded.forEach((next) => {
+            const promise = (async () => {
+              await release.promise;
+              finished.push(next);
+              if (next === 2) throw new Error("boom");
+            })();
+            returned.push(promise);
+            return promise;
+          });
+          // Resolved without awaiting the returned Promises, and without
+          // rejecting with the error of the one that rejects.
+          expect(result).toBeUndefined();
+          expect(finished).toStrictEqual([]);
+        } finally {
+          // Settled even when an assertion above fails, so the "boom"
+          // rejection is never left unhandled.
+          release.resolve();
+          settled = await Promise.allSettled(returned);
+        }
         expect(finished.toSorted()).toStrictEqual([1, 2, 3]);
         expect(settled.filter((it) => it.status === "rejected")).toHaveLength(
           1,
