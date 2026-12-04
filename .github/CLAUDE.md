@@ -36,5 +36,5 @@ What runs when:
 These are set in GitHub, not in files. They're listed here so a change to the workflows can be checked against them, and CONTRIBUTING.md's "Where the rules are enforced" explains them. Sessions change them only when the user asks.
 
 - Default branch `dev`. Merge method: "Rebase and merge" only; merged branches are deleted.
-- Rulesets `dev` and `main`, with no bypass: no deletion, no force-push, linear history, changes only through PRs (rebase), the code scanning rule (CodeQL), and the required checks `Lint, format, typecheck & build`, `Test (Node 22)`, `(24)`, `(26)`, `Node example (22)`, `(24)`, `(26)`, `Browser example (chromium)`, `(firefox)`, `(webkit)` and `PR rules`, with branches up to date before merging.
+- Rulesets `dev` and `main`, with no bypass: no deletion, no force-push, linear history, changes only through PRs (rebase), the code scanning rule (CodeQL), and the required checks `Lint, format, typecheck & build`, `Test (Node 22)`, `(24)`, `(26)`, `Node example (22)`, `(24)`, `(26)`, `Browser example (chromium)`, `(firefox)`, `(webkit)` and `PR rules`. `main` also requires a PR to be up to date with it before merging; `dev` doesn't, so a PR into `dev` that's only behind can merge.
 - Secret scanning with push protection, Dependabot alerts, private vulnerability reporting and CodeQL default setup are on.
