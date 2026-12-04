@@ -47,6 +47,7 @@ export class ParallelYielded<T>
     const nextGenerator = ParallelGenerator.create({
       generator: this.generator,
       parallel: this._parallel,
+      pipeline: this.source,
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
@@ -57,7 +58,7 @@ export class ParallelYielded<T>
   }
 
   batch(...args: Parameters<IParallelYielded<T>["batch"]>) {
-    return this.#next(batchParallel, ...args);
+    return this.#next(batchParallel, this.source, ...args);
   }
 
   chunkBy(...args: Parameters<IParallelYielded<T>["chunkBy"]>) {
@@ -83,7 +84,7 @@ export class ParallelYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
   ) {
-    return this.#next(flatMapParallel, callback);
+    return this.#next(flatMapParallel, this.source, callback);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
@@ -140,7 +141,7 @@ export class ParallelYielded<T>
     count = toParallelCount(count);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded(
-      parallelUpdate(this.generator, this._parallel, count),
+      parallelUpdate(this.source, this.generator, this._parallel, count),
       count,
       this.source,
     );

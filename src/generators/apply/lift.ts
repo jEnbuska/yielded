@@ -1,7 +1,9 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
+import type { IYieldedSignalHolder } from "../source.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { IYieldedGenerator } from "../types.ts";
+import { untilAbortedAsync } from "./utils/untilAborted.ts";
 
 export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   /**
@@ -20,6 +22,15 @@ export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
    *
    * The middleware is called lazily, when the pipeline is first pulled, not
    * when `lift` is called.
+   *
+   * In the async flow, its second argument is the pipeline's `signal`, given
+   * to `Yielded.from` for an async source, to `awaited()` or to `parallel()`,
+   * or `undefined` when there's none: the one callback the signal is passed
+   * to. Once it aborts, the resolver rejects with its reason and nothing
+   * pulls the middleware's generator again, but work the middleware is
+   * waiting on goes on unless the middleware stops it, for example by
+   * passing the signal on to `fetch`. A middleware that takes only
+   * `generator` works as before. The sync flow has no signal.
    *
    * @example
    * ```ts
@@ -52,10 +63,25 @@ export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
    *   })
    *   .first() satisfies string | undefined // "a.b.c"
    * ```
+   * ```ts
+   * const controller = new AbortController();
+   * Yielded.from(urls)
+   *   .awaited({ signal: controller.signal })
+   *   .lift(async function* fetchAll(generator, signal) {
+   *     for await (const url of generator) {
+   *       const response = await fetch(url, { signal });
+   *       yield await response.text();
+   *     }
+   *   })
+   *   .toArray() satisfies Promise<string[]>
+   * // controller.abort() rejects it with controller.signal.reason, and
+   * // cancels the fetch in progress
+   * ```
    */
   lift<TOut = never>(
     middleware: (
       generator: IYieldedGenerator<T, TFlow>,
+      ...signal: TFlow extends "async" ? [signal: AbortSignal | undefined] : []
     ) => IYieldedGenerator<TOut, TFlow>,
   ): INextYielded<TOut, TFlow>;
 }
@@ -72,10 +98,19 @@ export function* liftSync<T, TOut>(
 }
 
 export async function* liftAsync<T, TOut>(
+  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T>,
-  middleware: (generator: IYieldedAsyncGenerator<T>) => AsyncGenerator<TOut>,
+  middleware: (
+    generator: IYieldedAsyncGenerator<T>,
+    signal: AbortSignal | undefined,
+  ) => AsyncGenerator<TOut>,
 ): IYieldedAsyncGenerator<TOut> {
-  for await (const next of middleware(generator)) {
+  // Read when it runs: awaited() or parallel() may give it after this step.
+  const signal = pipeline?.signal;
+  for await (const next of untilAbortedAsync(
+    middleware(generator, signal),
+    signal,
+  )) {
     yield next;
   }
 }

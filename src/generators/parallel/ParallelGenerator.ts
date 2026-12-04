@@ -3,6 +3,7 @@ import {
   assertIsValidParallel,
   throttle,
 } from "../../general/utils/parallel.ts";
+import type { IYieldedSignalHolder } from "../source.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import { ParallelAbortError } from "./ParallelAbortError.ts";
 import type {
@@ -47,12 +48,17 @@ export class ParallelGenerator<
 
   readonly #generator: IYieldedParallelGenerator<T>;
 
+  readonly #pipeline?: IYieldedSignalHolder;
+
   static create<T, TOut = T>(options: {
     name: IParallelGeneratorName;
     generator: IYieldedGenerator<T, IYieldedFlow>;
     onNext?: IParallelGeneratorOnNext<T, TOut>;
     onDone?: IParallelGeneratorOnDone<TOut>;
     parallel: number;
+    /** Where it reads the pipeline's signal, whose abort stops this step as
+     * `return()` does. */
+    pipeline?: IYieldedSignalHolder;
   }): IYieldedParallelGenerator<TOut> {
     const {
       generator,
@@ -60,6 +66,7 @@ export class ParallelGenerator<
       onNext = ParallelGenerator.#defaultOnNext<TOut>,
       onDone,
       name,
+      pipeline,
     } = options as any;
     return new ParallelGenerator<T, TOut>(
       name,
@@ -67,6 +74,7 @@ export class ParallelGenerator<
       parallel,
       onNext,
       onDone,
+      pipeline,
     );
   }
 
@@ -79,13 +87,15 @@ export class ParallelGenerator<
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     onNext: IParallelGeneratorOnNext<T, TOut>,
-    onDone?: IParallelGeneratorOnDone<TOut>,
+    onDone: IParallelGeneratorOnDone<TOut> | undefined,
+    pipeline: IYieldedSignalHolder | undefined,
   ) {
     assertIsValidParallel(parallel);
     this.#generator = generator;
     this.#onNext = onNext;
     this.#onDone = onDone;
     this.#parallel = parallel;
+    this.#pipeline = pipeline;
     this.next = throttle(this.#parallel, this.next.bind(this));
   }
 
@@ -137,12 +147,16 @@ export class ParallelGenerator<
   }
 
   #getState() {
+    // The pipeline's signal aborts this step as `return()` does, without
+    // waiting for `return()` to reach it: an `awaited()` after it passes
+    // `return()` on only once its own wait is over.
+    if (this.#pipeline?.signal?.aborted) this.#setState("aborted");
     return this.#state;
   }
 
   async next(): Promise<IteratorResult<TOut, void>> {
     if (this.#error) throw this.#error;
-    if (this.#state === "aborted") return returnResult;
+    if (this.#getState() === "aborted") return returnResult;
     const resolvable = Promise.withResolvers<IteratorResult<TOut, void>>();
     this.#queue.push(resolvable);
     if (this.#state === "done") {
@@ -233,7 +247,7 @@ export class ParallelGenerator<
   }
 
   async #getNextFromBuffer() {
-    while (this.#buffer.length && this.#state !== "aborted") {
+    while (this.#buffer.length && this.#getState() !== "aborted") {
       const iterable = this.#buffer.shift()!;
       const next = await iterable.next();
       if (this.#getState() === "aborted") break;

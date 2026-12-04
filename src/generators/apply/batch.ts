@@ -5,6 +5,8 @@ import type {
 } from "../../general/types.ts";
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
+import type { IYieldedSignalHolder } from "../source.ts";
+import { untilAbortedAsync } from "./utils/untilAborted.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -60,12 +62,13 @@ export function* batchSync<T>(
 }
 
 export async function* batchAsync<T>(
+  pipeline: IYieldedSignalHolder | undefined,
   generator: IYieldedAsyncGenerator<T>,
   predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T[]> {
   let index = 0;
   let acc: T[] = [];
-  for await (const next of generator) {
+  for await (const next of untilAbortedAsync(generator, pipeline?.signal)) {
     acc.push(next);
     if (await predicate(acc, index++)) continue;
     yield acc;
@@ -75,11 +78,15 @@ export async function* batchAsync<T>(
 }
 
 export function batchParallel<T>(
+  pipeline: IYieldedSignalHolder | undefined,
   predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
 ): IParallelGeneratorSubConfig<T, T[]> {
   let index = 0;
   let acc: T[] = [];
   const handleNext = throttle(1, async function onNext(next) {
+    // The items in flight wait here for the predicate one at a time: once
+    // the signal has aborted, the ones still waiting start no predicate.
+    if (pipeline?.signal?.aborted) return [];
     acc.push(next);
     const match = await predicate(acc, index++);
     if (match) return [];

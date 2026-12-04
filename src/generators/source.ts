@@ -41,7 +41,8 @@ class PipelineSignal {
  * ends, so no step reads from the source after the abort. It doesn't throw:
  * the resolver does (see AsyncResolversDisposableParent). A sync source has a
  * signal only once `awaited()` or `parallel()` gives it one: the sync steps
- * before them stop at its abort this way.
+ * before them stop at its abort this way. The async source also drops an
+ * item whose read was in progress when the signal aborted.
  *
  * It isn't a generator, because a generator that hasn't started doesn't
  * close what it wraps when it's returned. `return()` closes the source's
@@ -135,6 +136,8 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     try {
       const result = await this.#iterator.next();
       if (result.done) this.#closed = Promise.resolve();
+      // The read was in progress when the signal aborted: drop what it gave.
+      else if (this.signal?.aborted) return this.return();
       return result;
     } catch (error) {
       this.#closed = Promise.resolve();
@@ -160,3 +163,11 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
 
 /** A pipeline's source, sync or async. */
 export type IYieldedSource = SyncSource<unknown> | AsyncSource<unknown>;
+
+/**
+ * Where an operator reads the pipeline's signal: the pipeline's source, which
+ * every step shares. The operator reads it when it runs, not when it's built,
+ * because `awaited()` or `parallel()` may give the signal after the operator
+ * is built.
+ */
+export type IYieldedSignalHolder = { readonly signal: AbortSignal | undefined };
