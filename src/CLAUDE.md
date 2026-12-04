@@ -25,7 +25,7 @@ Rules:
 
 - An operator or resolver behaves the same in every flow it exists in, apart from what the flow itself changes (sync vs. `Promise`, order and concurrency in `parallel`). Where `parallel` gives a different order or buffers, its docs say so ("Docs" below).
 - A sync resolver never returns a `Promise`. Wire each class to its own flow's implementation: `<name>Sync` or the native helper for `Yielded`, `<name>Async` for `AsyncYielded`, `<name>Parallel` for `ParallelYielded`.
-- Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer (`sorted`, `reversed`, `takeLast`, `dropLast`) says so in its docs ("Docs" below).
+- Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer, such as `dropLast`, says so in its docs ("Docs" below).
 - Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run.
 - Errors thrown by a callback or a source reach the caller, from the resolver, in every flow. Invalid arguments throw a `RangeError` or `TypeError` when the method is called, not when the pipeline runs, with a message that names the method and the value.
 
