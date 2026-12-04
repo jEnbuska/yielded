@@ -116,24 +116,17 @@ describe("check", () => {
 
   test("passes valid ticket files and skips changes/README.md", () => {
     writeChanges({ "39.md": "### Fixed\n\n- x\n" });
-    expect(check(readTicketFiles(changes), header + previous, issues)).toEqual(
-      [],
-    );
+    expect(check(readTicketFiles(changes), issues)).toEqual([]);
   });
 
-  test("reports every problem: format, a PR number, a missing issue, [Unreleased]", () => {
+  test("reports every problem: format, a PR number, a missing issue", () => {
     writeChanges({
       "141.md": "### Fixed\n\n- x\n",
       "39.md": "### Bugs\n\n- x\n",
       "999.md": "### Fixed\n\n- x\n",
     });
-    const problems = check(
-      readTicketFiles(changes),
-      `${header}## [Unreleased]\n\n${previous}`,
-      issues,
-    );
+    const problems = check(readTicketFiles(changes), issues);
     expect(problems).toEqual([
-      expect.stringMatching(/^CHANGELOG.md: has an \[Unreleased\] section/),
       expect.stringMatching(/^141.md: #141 is a pull request/),
       expect.stringMatching(/^39.md:1: headings are/),
       expect.stringMatching(/^999.md: #999 is not an issue/),
