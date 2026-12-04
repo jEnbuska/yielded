@@ -25,8 +25,11 @@ Always run pnpm from the repository root. The root package is the library, and [
 | `pnpm lint`          | [oxlint](https://oxc.rs/docs/guide/usage/linter)                                                   |
 | `pnpm knip`          | Unused files, exports and dependencies ([knip](https://knip.dev)), with an explanation per finding |
 | `pnpm format`        | Formats everything with [oxfmt](https://oxc.rs/docs/guide/usage/formatter); `format:check` checks  |
-| `pnpm test`          | Vitest                                                                                             |
-| `pnpm test:coverage` | Tests with a coverage report in `coverage/`                                                        |
+| `pnpm test`          | Vitest, the library's tests                                                                        |
+| `pnpm test:scripts`  | The tests of `scripts/`, which are slow                                                            |
+| `pnpm test:perf`     | The stress tests: large datasets and timing-based benchmarks                                       |
+| `pnpm test:all`      | All of the above, as CI runs them                                                                  |
+| `pnpm test:coverage` | The library's tests with a coverage report in `coverage/`                                          |
 | `pnpm changelog`     | `check` checks the files in `changes/`; `release <version>` adds them to `CHANGELOG.md`            |
 | `pnpm build`         | Builds `dist/` with tsdown and checks the package with publint and Are The Types Wrong             |
 | `pnpm test:examples` | Builds the library and runs both examples                                                          |
@@ -35,7 +38,7 @@ The browser example needs Playwright's browsers once: `pnpm --filter react-vite-
 
 ### Before you push
 
-Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm changelog check`, `pnpm test` and `pnpm build`, and `pnpm test:examples` when you change `src/` or the examples. CI runs the same checks on every PR.
+Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm changelog check`, `pnpm test` and `pnpm build`, `pnpm test:scripts` when you change `scripts/` or `tests/scripts/`, `pnpm test:perf` when your change is about performance or touches `tests/stress/`, and `pnpm test:examples` when you change `src/` or the examples. CI runs the same checks on every PR, with `pnpm test:all` for the tests.
 
 ## How the code is organised
 
