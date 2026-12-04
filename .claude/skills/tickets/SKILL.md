@@ -11,7 +11,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
 ## 1. Writing a ticket
 
-Before writing one, check it isn't there already: `gh issue list --state all --search "<words>"`. A vulnerability never becomes an issue: follow the root's "Security vulnerabilities" instead.
+Before writing one, check it isn't there already: `gh issue list --state all --search "<words>"`. If it's a big change, push back first, as the root's "Pushing back on big changes" says. A vulnerability never becomes an issue: follow the root's "Security vulnerabilities" instead.
 
 A ticket has:
 
