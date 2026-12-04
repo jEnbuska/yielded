@@ -98,9 +98,9 @@ export class AsyncYieldedResolver<T>
   }
 
   toSortedIncrementally(
-    ...args: Parameters<IAsyncYieldedResolver<T>["toSortedIncrementally"]>
-  ) {
-    return this.resolve(toSortedIncrementallyAsync, ...args);
+    compare?: (previous: T, next: T) => IMaybeAsync<number>,
+  ): Promise<T[]> {
+    return this.resolve(toSortedIncrementallyAsync, compare);
   }
 
   toReversed() {

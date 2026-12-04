@@ -111,9 +111,9 @@ export class ParallelYieldedResolver<T>
   }
 
   toSortedIncrementally(
-    ...args: Parameters<IParallelYieldedResolver<T>["toSortedIncrementally"]>
-  ) {
-    return this.#apply(toSortedIncrementallyParallel, ...args);
+    compare?: (previous: T, next: T) => IMaybeAsync<number>,
+  ): Promise<T[]> {
+    return this.#apply(toSortedIncrementallyParallel, compare);
   }
 
   toReversed() {
