@@ -1,0 +1,137 @@
+# `Yielded.from(source, options?)`
+
+Starts a pipeline over `source`: a sync pipeline over a sync iterable, an async one over an async iterable or a `Promise`.
+
+```ts
+Yielded.from([1, 2, 3])
+  .map((n) => n * 2)
+  .toArray();
+// => [2, 4, 6]
+```
+
+## Base behaviour
+
+- `source` is read item by item, as the pipeline runs. `Yielded.from` itself reads nothing: it only gets the source's iterator ([Laziness](../topics/flows.md#laziness)).
+- The flow of the pipeline depends on the source ([The three flows](../topics/flows.md)):
+
+  | `source`                                                                        | Flow  |
+  | ------------------------------------------------------------------------------- | ----- |
+  | A sync iterable: an array, a string, a `Set`, a `Map`, a generator, an iterator | Sync  |
+  | An async iterable or an async generator                                         | Async |
+  | A `Promise` of a sync iterable or of an async iterable                          | Async |
+
+- `options.signal` is an `AbortSignal` for the whole pipeline, for an async source only ([Abort signals](../topics/abort-signals.md)).
+
+## In each flow
+
+### Sync
+
+Any object with a `[Symbol.iterator]()` method gives a sync pipeline, and its resolvers return the value itself:
+
+```ts
+Yielded.from("abc").toArray();
+// => ["a", "b", "c"]
+
+Yielded.from(new Set([1, 2, 2, 3])).toArray();
+// => [1, 2, 3]
+
+Yielded.from(new Map([["a", 1]])).toArray();
+// => [["a", 1]]
+
+function* naturals() {
+  let n = 1;
+  while (true) yield n++;
+}
+
+Yielded.from(naturals()).take(3).toArray();
+// => [1, 2, 3]
+```
+
+The items aren't awaited: an array of `Promise`s gives the `Promise`s. Call `awaited()` or `parallel(count)` to await them:
+
+```ts
+await Yielded.from([Promise.resolve(1), 2])
+  .awaited()
+  .toArray();
+// => [1, 2]
+```
+
+### Async
+
+An async iterable or an async generator gives an async pipeline, and its resolvers return a `Promise`:
+
+```ts
+async function* pages() {
+  yield "page 1";
+  yield "page 2";
+}
+
+await Yielded.from(pages()).toArray();
+// => ["page 1", "page 2"]
+```
+
+**A `Promise` gives an async pipeline too.** The pipeline awaits it when it runs, then reads the iterable it resolves to, sync or async:
+
+```ts
+await Yielded.from(Promise.resolve([1, 2, 3])).toArray();
+// => [1, 2, 3]
+```
+
+An async source can take the pipeline's signal: `Yielded.from(source, { signal })`. It's the same as giving it to a later `awaited()` or `parallel(count)` ([Where a signal goes](../topics/abort-signals.md#where-a-signal-goes)).
+
+```ts
+const controller = new AbortController();
+
+const done = Yielded.from(pages(), { signal: controller.signal })
+  .map((page) => page.toUpperCase())
+  .toArray();
+```
+
+### Parallel
+
+`Yielded.from` never gives a parallel pipeline: call [`parallel(count)`](parallel.md) on what it returns, over a sync or an async source.
+
+```ts
+await Yielded.from(pages())
+  .parallel(2)
+  .map(async (page) => page.length)
+  .toArray();
+// => [6, 6]
+```
+
+## Stopping and closing
+
+When the pipeline stops before the source runs out, with `take`, `first`, an error or an abort, the source's iterator is closed with its `return()`, so a generator's `finally` blocks run ([Stopping early](../topics/stopping-early.md)). A source that was never read isn't started, so a generator's `finally` doesn't run then, as for any generator closed before its first `next()`.
+
+## Errors
+
+- A source that throws, or a `Promise` that rejects, rejects the resolver, or throws from it in the sync flow ([Errors](../topics/errors.md)):
+
+  ```ts
+  await Yielded.from(Promise.reject(new Error("no data")))
+    .toArray()
+    .catch((error) => error.message);
+  // => "no data"
+  ```
+
+- A signal with a sync source throws a `TypeError` when `Yielded.from` is called. TypeScript rejects it too: the sync overload has no options.
+
+  ```ts
+  Yielded.from([1, 2, 3], { signal: new AbortController().signal });
+  // throws TypeError: Yielded.from: a sync source takes no signal. ...
+  ```
+
+- `null` and `undefined` throw a `TypeError` when `Yielded.from` is called.
+
+## Edge cases
+
+- An empty source gives an empty pipeline: `Yielded.from([]).toArray()` is `[]`.
+- An endless source is fine, as long as something stops the pipeline: `take`, [`takeWhile`](takeWhile.md), `find` and the like.
+- A source is read once. To read the same array again, call `Yielded.from` again; a generator object can only be read once anyway.
+- `{ signal: undefined }`, or an empty options object, gives no signal, with any source.
+- A string is iterated by its characters, as `for...of` does.
+
+## See also
+
+- Topics: [The three flows](../topics/flows.md), [Abort signals](../topics/abort-signals.md), [Errors](../topics/errors.md), [Stopping early](../topics/stopping-early.md).
+- Operators: [`awaited`](awaited.md) and [`parallel`](parallel.md), to switch flows.

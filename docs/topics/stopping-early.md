@@ -6,8 +6,8 @@ A pipeline stops before its source runs out when its result is decided early. Th
 
 - Operators that end the pipeline: `take` once it has its items, and `takeWhile` at its predicate's first `false`.
 - Resolvers that know their result before the end: `first`, `find` and `some` at the first match, and `every` at the first item that fails.
-- An error thrown by a callback or the source.
-- An aborted `AbortSignal`.
+- An error thrown by a callback or the source ([Errors](errors.md)).
+- An aborted `AbortSignal` ([Abort signals](abort-signals.md)).
 - `break`, `return` or `throw` in a `for...of` or `for await` loop over the pipeline.
 
 ## The source is closed
