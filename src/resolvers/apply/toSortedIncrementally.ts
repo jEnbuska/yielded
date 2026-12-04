@@ -1,25 +1,24 @@
-import { throttle } from "../../general/utils/parallel.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 
 export interface IYieldedToSortedIncrementally<T> {
   /**
    * Returns the items produced by the generator in sorted order as a new
-   * array, inserting each item into the sorted result **as it arrives**,
-   * with an async `compare`.
+   * array, inserting each item into the sorted result **as soon as it's
+   * read**, with an async `compare`. Each insertion takes O(log n)
+   * comparisons, awaited one at a time. The sort is stable.
    *
-   * The comparisons run while the source is still being read, so a slow
-   * `compare` overlaps with waiting for the source, and a `compare` that
-   * throws or rejects stops reading and closes the source. Each insertion
-   * takes O(log n) comparisons, awaited one at a time. The sort is stable.
+   * Each item is inserted before the next one is read, so a `compare` that
+   * throws or rejects stops reading, closes the source, and is the error the
+   * returned Promise rejects with. `compare` isn't called again after that.
+   * With `parallel(n)` and `n` of 2 or more, the next items are read while
+   * one is being inserted; they're inserted one at a time, in the order they
+   * resolve.
    *
    * `compare` follows the contract of `Array.prototype.sort`, but returns a
    * Promise of the number. Without `compare`, items are compared as strings.
    * As with `Array.prototype.toSorted`, `undefined` items always come last
    * and are never passed to `compare`.
-   *
-   * In the parallel flow, items are inserted in the order they resolve, one
-   * at a time.
    *
    * @example
    * ```ts
@@ -33,71 +32,66 @@ export interface IYieldedToSortedIncrementally<T> {
   ): Promise<T[]>;
 }
 
-/** How many items a chunk of `SortedChunks` holds before it's split. */
+type ICompare<T> = (a: T, b: T) => Promise<number> | number;
+
+/** How many items a chunk holds before it's split in two. */
 const MAX_CHUNK_SIZE = 1024;
 
 /**
- * A sorted list that takes one item at a time: the items sit in sorted
+ * A sorted list that takes one item at a time. The items sit in sorted
  * chunks of at most `MAX_CHUNK_SIZE` items, so an insertion takes O(log n)
  * comparisons and moves at most one chunk, instead of half of one big array.
- * Equal items go after the ones already there, so the sort is stable.
  */
-class SortedChunks<T> {
-  readonly #chunks: T[][] = [];
-
-  readonly #compare: (a: T, b: T) => Promise<number> | number;
-
-  #undefinedCount = 0;
-
-  constructor(compare: (a: T, b: T) => Promise<number> | number) {
-    this.#compare = compare;
-  }
-
-  async insert(item: T): Promise<void> {
-    if (item === undefined) {
-      this.#undefinedCount++;
-      return;
-    }
-    const chunks = this.#chunks;
-    if (!chunks.length) {
-      chunks.push([item]);
-      return;
-    }
-    // The first chunk whose last item comes after `item`, or the last chunk
-    let low = 0;
-    let high = chunks.length - 1;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if ((await this.#compare(item, chunks[middle]!.at(-1)!)) < 0) {
-        high = middle;
-      } else {
-        low = middle + 1;
+function createSortedList<T>(compare: ICompare<T>) {
+  const chunks: T[][] = [[]];
+  let undefinedCount = 0;
+  return {
+    async insert(item: T) {
+      if (item === undefined) {
+        undefinedCount++;
+        return;
       }
-    }
-    const chunkIndex = low;
-    const chunk = chunks[chunkIndex]!;
-    // The first item in the chunk that comes after `item`
-    low = 0;
-    high = chunk.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if ((await this.#compare(item, chunk[middle]!)) < 0) {
-        high = middle;
-      } else {
-        low = middle + 1;
+      // The first chunk whose last item comes after `item`, or the last one
+      const index = await upperBound(chunks.length - 1, (i) =>
+        compare(item, chunks[i]!.at(-1)!),
+      );
+      const chunk = chunks[index]!;
+      const position = await upperBound(chunk.length, (i) =>
+        compare(item, chunk[i]!),
+      );
+      chunk.splice(position, 0, item);
+      if (chunk.length > MAX_CHUNK_SIZE) {
+        chunks.splice(index + 1, 0, chunk.splice(MAX_CHUNK_SIZE / 2));
       }
-    }
-    chunk.splice(low, 0, item);
-    if (chunk.length > MAX_CHUNK_SIZE) {
-      chunks.splice(chunkIndex + 1, 0, chunk.splice(MAX_CHUNK_SIZE / 2));
-    }
-  }
+    },
+    toArray(): T[] {
+      const arr: T[] = chunks.flat();
+      for (let i = 0; i < undefinedCount; i++) arr.push(undefined as T);
+      return arr;
+    },
+  };
+}
 
-  toArray(): T[] {
-    const arr = this.#chunks.flat();
-    for (let i = 0; i < this.#undefinedCount; i++) arr.push(undefined as T);
-    return arr;
+/**
+ * The first index below `length` whose item comes after the one being
+ * inserted (`compareAt(index) < 0`), or `length`. Equal items go after the
+ * ones already there, which keeps the sort stable.
+ */
+async function upperBound(
+  length: number,
+  compareAt: (index: number) => Promise<number> | number,
+): Promise<number> {
+  let low = 0;
+  let high = length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((await compareAt(middle)) < 0) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
   }
+  return low;
 }
 
 /** The order of `Array.prototype.sort` without a comparator. */
@@ -111,9 +105,9 @@ function defaultCompare(a: unknown, b: unknown): number {
 
 export async function toSortedIncrementallyAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
-  compareFn: (a: T, b: T) => Promise<number> | number = defaultCompare,
+  compareFn: ICompare<T> = defaultCompare,
 ): Promise<T[]> {
-  const sorted = new SortedChunks(compareFn);
+  const sorted = createSortedList(compareFn);
   for await (const next of generator) {
     await sorted.insert(next);
   }
@@ -121,12 +115,18 @@ export async function toSortedIncrementallyAsync<T>(
 }
 
 export function toSortedIncrementallyParallel<T>(
-  compareFn: (a: T, b: T) => Promise<number> | number = defaultCompare,
+  compareFn: ICompare<T> = defaultCompare,
 ): IParallelResolverSubConfig<T, T[]> {
-  const sorted = new SortedChunks(compareFn);
+  const sorted = createSortedList(compareFn);
+  // One insertion at a time, in the order the items resolve. Once one
+  // rejects, the chain skips the rest, so `compare` isn't called again.
+  let inserted = Promise.resolve();
   return {
     name: "toSortedIncrementally",
-    onNext: throttle(1, (value: T) => sorted.insert(value)),
+    onNext(value: T) {
+      inserted = inserted.then(() => sorted.insert(value));
+      return inserted;
+    },
     onDone(resolve) {
       resolve(sorted.toArray());
     },
