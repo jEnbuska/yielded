@@ -58,88 +58,76 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     return [source];
   }
 
-  /** Creates Yielded from any Iterable (Array, Set, Generator, ...)
+  /**
+   * Starts a sync pipeline over `iterable`: an array, a string, a `Set`, a
+   * `Map`, a generator or any other iterable. It reads nothing until a
+   * resolver or a loop consumes the pipeline, and its resolvers return the
+   * value itself.
    *
-   * See {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/from}
+   * A sync source takes no signal. To stop the pipeline from outside, give
+   * the signal to `awaited({ signal })` or `parallel(count, { signal })`: it
+   * covers the steps before them too.
    *
-   * A sync source takes no signal, and a pipeline that stays sync has none:
-   * nothing else runs while it runs. To stop it from outside, give the signal
-   * to `awaited({ signal })` or `parallel(count, { signal })`: it then covers
-   * the whole pipeline, the sync steps before them included. Passing a signal
-   * here throws a `TypeError`.
-   *
-   * @example
-   * Yielded<number>.from([1,2,3])
    * @example
    * ```ts
-   * const controller = new AbortController();
-   * try {
-   *   await Yielded.from([1, 2, 3, 4, 5])
-   *     .map((n) => n * 10)
-   *     .awaited({ signal: controller.signal })
-   *     .forEach((n) => {
-   *       if (n === 20) controller.abort();
-   *     }); // sees 10 and 20, then rejects
-   * } catch (error) {
-   *   error === controller.signal.reason; // true: an AbortError
-   * }
+   * Yielded.from([1, 2, 3])
+   *   .map((n) => n * 2)
+   *   .toArray(); // => [2, 4, 6]
+   *
+   * Yielded.from("abc").toArray(); // => ["a", "b", "c"]
    * ```
-   * */
+   *
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   */
   static from<T>(iterable: Iterable<T, unknown, unknown>): IYielded<T>;
 
-  /** Creates AsyncYielded from a Promise of an array
+  /**
+   * Starts an async pipeline over the iterable `promise` resolves to. The
+   * pipeline awaits it when it runs, and its resolvers return a `Promise`. A
+   * rejected `promise` rejects the resolver.
    *
-   * `options.signal` is an `AbortSignal` for the whole pipeline: every
-   * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
-   * aborts before the resolver settles, the resolver rejects with the signal's
-   * `reason` right away, as `fetch` does (an `AbortError` `DOMException`,
-   * unless `abort(reason)` was given one), and every step of the pipeline is
-   * closed, the source included (its `finally` blocks run). A signal that is
-   * already aborted when the resolver starts rejects before anything is read.
-   * Iterating with `for await` throws the same way. Once the resolver settles,
-   * the pipeline no longer listens to the signal. No callback starts after the
-   * abort: one already running isn't stopped, but its result goes no further.
-   * The signal isn't passed to the callbacks, except to `lift`'s middleware, as
-   * its second argument. A pipeline has one signal: giving `awaited()` or
-   * `parallel()` another one throws a `TypeError`.
+   * `options.signal` is an `AbortSignal` for the whole pipeline: when it
+   * aborts, the resolver rejects with its `reason`, and every step is closed,
+   * the source included. A pipeline has one signal at most.
    *
    * @example
-   * Yielded<number>.from(Promise.resolve([1,2,3]))
+   * ```ts
+   * await Yielded.from(Promise.resolve([1, 2, 3]))
+   *   .map((n) => n * 2)
+   *   .toArray(); // => [2, 4, 6]
+   * ```
+   *
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
    */
   static from<T>(
     promise: Promise<Iterable<T>>,
     options?: IYieldedSignalOptions,
   ): IAsyncYielded<T>;
 
-  /** Creates AsyncYielded from any AsyncIterable
+  /**
+   * Starts an async pipeline over `asyncIterable`, an async generator or any
+   * other async iterable, or a `Promise` of one. It reads nothing until a
+   * resolver or a `for await` loop consumes the pipeline, and its resolvers
+   * return a `Promise`.
    *
-   * `options.signal` is an `AbortSignal` for the whole pipeline: every
-   * operator, `awaited()` and `parallel(n)` after `from` carries it. If it
-   * aborts before the resolver settles, the resolver rejects with the signal's
-   * `reason` right away, as `fetch` does (an `AbortError` `DOMException`,
-   * unless `abort(reason)` was given one), and every step of the pipeline is
-   * closed, the source included (its `finally` blocks run). A signal that is
-   * already aborted when the resolver starts rejects before anything is read.
-   * Iterating with `for await` throws the same way. Once the resolver settles,
-   * the pipeline no longer listens to the signal. No callback starts after the
-   * abort: one already running isn't stopped, but its result goes no further.
-   * The signal isn't passed to the callbacks, except to `lift`'s middleware, as
-   * its second argument. A pipeline has one signal: giving `awaited()` or
-   * `parallel()` another one throws a `TypeError`.
+   * `options.signal` is an `AbortSignal` for the whole pipeline: when it
+   * aborts, the resolver rejects with its `reason`, and every step is closed,
+   * the source included. A pipeline has one signal at most.
    *
-   * @example
-   * Yielded.from(asyncGeneratorFunction())
    * @example
    * ```ts
-   * const controller = new AbortController();
-   * const result = await Yielded.from(fetchPages(), { signal: controller.signal })
-   *   .parallel(10)
-   *   .map(async (page) => await processPage(page))
-   *   .toArray();
-   * // controller.abort() rejects it with controller.signal.reason, and closes
-   * // the pipeline, the source included
+   * async function* pages() {
+   *   yield "page 1";
+   *   yield "page 2";
+   * }
+   *
+   * await Yielded.from(pages())
+   *   .map((page) => page.toUpperCase())
+   *   .toArray(); // => ["PAGE 1", "PAGE 2"]
    * ```
-   * */
+   *
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   */
   static from<T>(
     asyncIterable: IMaybeAsync<
       AsyncIterable<T, unknown, unknown> | AsyncGenerator<T, unknown, unknown>

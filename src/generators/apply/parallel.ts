@@ -10,66 +10,29 @@ import { parallelToAwaited } from "./awaited.ts";
 
 export type IYieldedParallel<T> = {
   /**
-   * Runs up to `count` items concurrently through the operations that follow it.
-   * NOTE. Parallelization adds some overhead and only truly benefits operations that involve independent asynchronous work,
+   * Switches the pipeline to the parallel flow: up to `count` items, an
+   * integer from 1 to 50, run at once through the steps after it, up to the
+   * next `awaited()` or `parallel(m)`. The resolvers return a `Promise`.
    *
-   * The execution and the order of the items are not guaranteed to be the same as the original input order. Instead, items are yielded in the order they complete.
+   * Items come out in the order they finish in, not the source's, and the
+   * source is read up to `count` items ahead, so stopping early may leave up
+   * to `count` items read and started. Use it for independent async work,
+   * such as requests: for sync callbacks it only adds overhead.
    *
-   * By default, items are processed sequentially (one at a time).
-   * Every operation after `parallel(count)`, up to the next `awaited()` or
-   * `parallel(m)`, shares the same `count` slots: at most `count` items are
-   * in flight through that part of the pipeline at once.
-   *
-   * This setting does not change earlier operations in the pipeline:
-   * an `awaited()` before `parallel(count)` still awaits its items one
-   * at a time, in order.
-   *
-   * As soon as one item completes, the next pending item
-   * is started, keeping at most `count` items in flight.
-   *
-   * Results are yielded in **order of completion**, not in the
-   * original input order.
-   *
-   * This is useful for increasing throughput when performing
-   * independent asynchronous work such as network requests,
-   * timers, or I/O.
+   * `options.signal` is an `AbortSignal` for the whole pipeline, the steps
+   * before `parallel(count)` included: when it aborts, the resolver rejects
+   * with its `reason` right away, and every step is closed, the source
+   * included. A pipeline has one signal at most.
    *
    * @example
    * ```ts
-   * Yielded.from([550, 450, 300, 10, 100])
-   *  .parallel(3)
-   *  .map((m) => sleep(m).then(() => m))
-   *  .toArray() // Promise<[300, 10, 100, 450, 550]>
+   * await Yielded.from([300, 100, 200])
+   *   .parallel(3)
+   *   .map((ms) => sleep(ms).then(() => ms))
+   *   .toArray(); // => [100, 200, 300]
    * ```
    *
-   * `options.signal` is an `AbortSignal` for the whole pipeline: the steps
-   * before `parallel(count)`, the source included, and every step after it. If
-   * it aborts before the resolver settles, the resolver rejects with the
-   * signal's `reason` right away, without waiting for the items in flight, as
-   * `fetch` does (an `AbortError` `DOMException`, unless `abort(reason)` was
-   * given one), and every step of the pipeline is closed, the source included
-   * (its `finally` blocks run). The source reads nothing more, also when a sync
-   * callback before `parallel(count)` is the one that aborts. A signal that is
-   * already aborted when the resolver starts rejects before anything is read.
-   * Iterating with `for await` throws the same way. Once the resolver settles,
-   * the pipeline no longer listens to the signal. No callback starts after the
-   * abort: one already running isn't stopped, but its result goes no further.
-   * The signal isn't passed to the callbacks, except to `lift`'s middleware, as
-   * its second argument.
-   *
-   * A pipeline has one signal: if it already has one, from `Yielded.from`,
-   * `awaited()` or an earlier `parallel()`, passing another, even the same
-   * one, throws a `TypeError`. `{ signal: undefined }` gives no signal.
-   *
-   * @example
-   * ```ts
-   * const controller = new AbortController();
-   * const done = Yielded.from(urls)
-   *  .parallel(5, { signal: controller.signal })
-   *  .map(async (url) => (await fetch(url)).json())
-   *  .toArray();
-   * controller.abort(); // done rejects with controller.signal.reason
-   * ```
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/parallel.md | parallel in the docs}
    */
   parallel(
     count: number,
