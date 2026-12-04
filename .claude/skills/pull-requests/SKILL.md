@@ -10,8 +10,9 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 ## 1. Start
 
 1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is. It keeps that title: the PR's number never goes in it (the root's "Tickets and sessions"). In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
-2. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
-3. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, that's the reproduction PR (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
+2. Check the ticket against `origin/dev` as it is now, and handle what's out of date, as the root's "Tickets and sessions" says.
+3. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
+4. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, that's the reproduction PR (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
 
    ```bash
    git commit --allow-empty -m "<N> Start"

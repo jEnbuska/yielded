@@ -71,6 +71,12 @@ Vulnerabilities are reported privately, through the repository's [Report a vulne
 
 - Every change starts from a GitHub issue. Work found along the way that isn't the ticket's gets its own ticket, not a place in the current PR.
 - Every open issue has a status label: `todo` when it isn't started (add it when creating the issue) and `in progress` from the moment work starts. Swap them with `gh issue edit <N> --add-label "in progress" --remove-label todo`. `remove-status-labels.yml` removes both when an issue closes, and `label-issues-on-pr.yml` adds `PR Opened` to the issues a new PR into `dev` closes.
+- Tickets go stale as `dev` moves. Before starting work, a session checks its ticket against `origin/dev` as it is now: the files, functions and API it names still exist and work as it says, a bug still reproduces, and nothing in it is already done or changed by a later ticket. Where the ticket is out of date, the session:
+  - says so in its chat, naming the difference;
+  - updates the ticket's body (`gh issue edit <N> --body-file <file>`), keeping the maintainer's quoted decisions as they are and saying what changed and why;
+  - asks the maintainer before going on if the difference changes what to build or touches a decision they made;
+  - reports a bug that no longer reproduces rather than fixing it, and the maintainer decides whether to close it;
+  - closes a ticket that's already fully done, with a comment linking what did it.
 - Bugs are labeled `bug`, and each has a minimal reproduction, the expected and the actual result. Its fix comes with a regression test that fails without it, proven first by a reproduction PR ("Branches, commits and PRs"). The bug's session owns both its PRs.
 - Split a ticket that's too big for one PR: pieces that can't be built on their own become sub-issues (`gh issue create --parent <N>`), and work that can becomes a separate ticket.
 - One session handles one ticket. Never give a session a group of tickets; the one exception is two tickets so tightly coupled that one PR closes both, which stay with that PR's session.
