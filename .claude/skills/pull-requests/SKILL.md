@@ -98,7 +98,7 @@ Don't run `rebase-prs` or rebase other PRs that fell behind: the user or each PR
 
 ## 9. A bug's two PRs
 
-A bug fix comes in two PRs, both this session's own, as the root's "Branches, commits and PRs" says. Bug PRs opened before them (#227) keep going as they are.
+A bug fix comes in two PRs, both this session's own, as the root's "Branches, commits and PRs" says.
 
 The session has a worktree for each branch, both named after their branch (the `tickets` skill, section 3): it starts in `.claude/worktrees/<N>-repro`, and creates `.claude/worktrees/<N>-<name>` beside it for the fix. It goes between them with `cd`, never `git switch`, and keeps each branch in its own folder. The commands below start in the folder named before each block. In the Claude desktop app, add the fix worktree to the session's folders once it's made (`request_directory` with its absolute path): a `cd` into a folder outside them doesn't last past the command, and the force-push hook checks the branch of the folder the session is in.
 

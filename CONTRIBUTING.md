@@ -74,7 +74,7 @@ A bug fix comes in two PRs into `dev`, so the bug is proven by red CI before it'
 1. **The reproduction PR**: a draft from `<N>-repro`, with only the new failing tests and `Reproduces #N` instead of `Closes #N`. Its red test jobs are the proof. It's never merged.
 2. **The fix PR**: `<N>-<name>`, on top of `<N>-repro`, with the fix, `Closes #N` and green CI.
 
-The details are in [`CLAUDE.md`](CLAUDE.md)'s "Branches, commits and PRs". Bug PRs opened before this flow ([#227](https://github.com/jEnbuska/yielded/issues/227)) keep going as they are.
+The details are in [`CLAUDE.md`](CLAUDE.md)'s "Branches, commits and PRs".
 
 ## When a PR can merge
 
