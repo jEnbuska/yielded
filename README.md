@@ -144,10 +144,11 @@ try {
 
 - If the signal aborts before the resolver settles, the resolver rejects with the signal's `reason` right away, without waiting for the items in progress, as `fetch` does: an `AbortError` `DOMException`, unless you passed one to `abort(reason)`. Every step of the pipeline is closed, the source and the steps before `awaited()` or `parallel()` included (its `finally` blocks run).
 - The source reads nothing more, also when a sync callback before `awaited()` or `parallel()` is the one that aborts.
+- No callback starts after the abort, and no step reads on from `flatMap`'s inner iterables or `lift`'s middleware: a callback already running isn't stopped, but what it returns goes no further.
 - A signal that is already aborted when the resolver starts rejects before anything is read from the source.
 - Iterating with `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
-- The signal isn't passed to your callbacks: give it to the work they do yourself, such as `fetch(url, { signal })`.
+- The signal isn't passed to your callbacks, except to [`lift`](#liftmiddleware)'s middleware in the async flow, as its second argument: give it to the work they do yourself, such as `fetch(url, { signal })`.
 
 ## API Reference
 
@@ -412,6 +413,21 @@ Yielded.from([1, 2, 3])
   })
   .toArray();
 // => [1, 10, 2, 20, 3, 30]
+```
+
+In the async flow, the middleware's second argument is the pipeline's `signal` (`undefined` without one), so it can stop the work it waits on when the pipeline is aborted. A middleware that takes only the generator works as before.
+
+```typescript
+Yielded.from(urls)
+  .awaited({ signal: controller.signal })
+  .lift(async function* (gen, signal) {
+    for await (const url of gen) {
+      const response = await fetch(url, { signal });
+      yield await response.text();
+    }
+  })
+  .toArray();
+// controller.abort() rejects it, and cancels the fetch in progress
 ```
 
 ### Terminal Operations (Resolvers)
