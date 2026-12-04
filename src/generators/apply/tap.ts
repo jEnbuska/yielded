@@ -1,7 +1,5 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAborted.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 
@@ -50,12 +48,11 @@ export function* tapSync<T>(
 }
 
 export async function* tapAsync<T>(
-  pipeline: IYieldedSignalHolder | undefined,
-  generator: IYieldedAsyncGenerator<T>,
+  generator: AsyncIterable<T>,
   consumer: (next: T, index: number) => void,
 ): IYieldedAsyncGenerator<T> {
   let index = 0;
-  for await (const next of untilAbortedAsync(generator, pipeline?.signal)) {
+  for await (const next of generator) {
     consumer(next, index++);
     yield next;
   }

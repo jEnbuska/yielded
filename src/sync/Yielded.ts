@@ -3,6 +3,7 @@ import type { IAsyncYielded } from "../async/types.ts";
 import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
+import { untilAborted } from "../generators/apply/utils/untilAborted.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
@@ -237,7 +238,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
     this.source?.setSignal(options?.signal, "awaited");
     return new AsyncYielded<Awaited<T>>(
-      syncToAwaited(this.source, this.generator),
+      syncToAwaited(untilAborted(this.generator, this.source)),
       this.source,
     );
   }

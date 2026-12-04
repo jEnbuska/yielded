@@ -1,37 +1,61 @@
+import type { IYieldedSignalHolder } from "../../source.ts";
+
 const done = { done: true, value: undefined } as const;
 
 /**
- * Iterates `iterable` until `signal` aborts. Once it has, the next `next()`
- * closes `iterable` and ends instead of reading on, and an item whose read
- * finished after the abort is dropped. Without a signal it's `iterable`
- * itself, so a pipeline without one pays nothing for it.
+ * Iterates `iterable` until the pipeline's signal aborts. Once it has, the
+ * next `next()` closes `iterable` and ends instead of reading on, and an item
+ * whose read finished after the abort is dropped.
  *
- * An operator iterates its input through it, so a step that was waiting when
- * the signal aborted, or that a `parallel(n)` after it pulls again, calls no
- * callback and reads nothing more. The operator reads the signal when it
- * runs: `awaited()` or `parallel()` may give it after the operator is built.
+ * It reads the signal when iteration starts, not when it's called: a step is
+ * built before an `awaited()` or `parallel()` after it may give the signal.
+ * Without a signal, iterating it is iterating `iterable` itself, so a pipeline
+ * without one pays nothing per item.
+ *
+ * The pipeline wraps an operator's input in it, so a step that was waiting
+ * when the signal aborted, or that a `parallel(n)` after it pulls again,
+ * calls no callback and reads nothing more.
  */
 export function untilAborted<T>(
   iterable: Iterable<T>,
-  signal: AbortSignal | undefined,
+  pipeline: IYieldedSignalHolder | undefined,
 ): Iterable<T> {
-  if (!signal) return iterable;
-  return new UntilAborted(iterable[Symbol.iterator](), signal);
+  return {
+    [Symbol.iterator]() {
+      const signal = pipeline?.signal;
+      const iterator = iterable[Symbol.iterator]();
+      return signal ? new UntilAborted(iterator, signal) : iterator;
+    },
+  };
 }
 
 /**
  * {@link untilAborted}, for what `for await` reads: an async iterable, or a
- * sync one, such as `flatMap`'s inner iterable.
+ * sync one, such as `flatMap`'s inner iterable, which stays sync so that
+ * `for await` still awaits its items.
  */
 export function untilAbortedAsync<T>(
+  iterable: AsyncIterable<T>,
+  pipeline: IYieldedSignalHolder | undefined,
+): AsyncIterable<T>;
+export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
-  signal: AbortSignal | undefined,
+  pipeline: IYieldedSignalHolder | undefined,
+): AsyncIterable<T> | Iterable<T>;
+export function untilAbortedAsync<T>(
+  iterable: AsyncIterable<T> | Iterable<T>,
+  pipeline: IYieldedSignalHolder | undefined,
 ): AsyncIterable<T> | Iterable<T> {
-  if (!signal) return iterable;
-  if (Symbol.asyncIterator in iterable) {
-    return new UntilAbortedAsync(iterable[Symbol.asyncIterator](), signal);
+  if (!(Symbol.asyncIterator in iterable)) {
+    return untilAborted(iterable, pipeline);
   }
-  return new UntilAborted(iterable[Symbol.iterator](), signal);
+  return {
+    [Symbol.asyncIterator]() {
+      const signal = pipeline?.signal;
+      const iterator = iterable[Symbol.asyncIterator]();
+      return signal ? new UntilAbortedAsync(iterator, signal) : iterator;
+    },
+  };
 }
 
 class UntilAborted<T> extends Iterator<T, undefined, undefined> {

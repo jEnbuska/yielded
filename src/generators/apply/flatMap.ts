@@ -98,14 +98,12 @@ export async function* flatMapAsync<T, TOut>(
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
 ): IYieldedAsyncGenerator<TOut> {
-  // Read when it runs: awaited() or parallel() may give it after this step.
-  const signal = pipeline?.signal;
   let index = 0;
-  for await (const next of untilAbortedAsync(generator, signal)) {
+  for await (const next of untilAbortedAsync(generator, pipeline)) {
     const out = await callback(next, index++);
     assertFlattenable<TOut>(out);
     const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
-    for await (const item of untilAbortedAsync(inner, signal)) {
+    for await (const item of untilAbortedAsync(inner, pipeline)) {
       yield item;
     }
   }

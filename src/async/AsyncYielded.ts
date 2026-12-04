@@ -17,6 +17,7 @@ import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
+import { untilAbortedAsync } from "../generators/apply/utils/untilAborted.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type {
   IYieldedSignalHolder,
@@ -50,12 +51,31 @@ export class AsyncYielded<T>
   }
 
   /**
-   * `#next`, for an operator that reads the pipeline's signal: it gets the
-   * pipeline's source first, and reads the signal from it when it runs, since
-   * a `parallel()` after it may give the signal. Each of them iterates its
-   * input through `untilAbortedAsync`, so a step that was waiting when the
-   * signal aborted, or that a `parallel(n)` after it pulls again, calls no
+   * `#next`, for an operator whose input stops at the abort of the
+   * pipeline's signal: it gets its input through `untilAbortedAsync`, which
+   * reads the signal once the operator starts reading, since a `parallel()`
+   * after it may give the signal. A step that was waiting when the signal
+   * aborted, or that a `parallel(n)` after it pulls again, then calls no
    * callback and reads nothing more.
+   */
+  #nextUntilAborted<TNext, TArgs extends any[]>(
+    next: (
+      generator: AsyncIterable<T>,
+      ...args: TArgs
+    ) => IYieldedAsyncGenerator<TNext>,
+    ...args: TArgs
+  ) {
+    return new AsyncYielded<TNext>(
+      next(untilAbortedAsync(this.generator, this.source), ...args),
+      this.source,
+    );
+  }
+
+  /**
+   * `#next`, for an operator that checks the pipeline's signal itself,
+   * beyond its input: it gets the pipeline's source first, and reads the
+   * signal from it when it runs, since a `parallel()` after it may give the
+   * signal.
    */
   #nextWithSignal<TNext, TArgs extends any[]>(
     next: (
@@ -72,11 +92,11 @@ export class AsyncYielded<T>
   }
 
   batch(...args: Parameters<IAsyncYielded<T>["batch"]>) {
-    return this.#nextWithSignal(batchAsync, ...args);
+    return this.#nextUntilAborted(batchAsync, ...args);
   }
 
   chunkBy(...args: Parameters<IAsyncYielded<T>["chunkBy"]>) {
-    return this.#nextWithSignal(chunkByAsync, ...args);
+    return this.#nextUntilAborted(chunkByAsync, ...args);
   }
 
   filter<TOut extends T>(
@@ -87,7 +107,7 @@ export class AsyncYielded<T>
 
   filter(...args: unknown[]) {
     // @ts-expect-error
-    return this.#nextWithSignal(filterAsync, ...args);
+    return this.#nextUntilAborted(filterAsync, ...args);
   }
 
   flat<Depth extends number = 1>(
@@ -115,7 +135,7 @@ export class AsyncYielded<T>
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
-    return this.#nextWithSignal(mapAsync, mapper);
+    return this.#nextUntilAborted(mapAsync, mapper);
   }
 
   drop(count: number) {
@@ -139,11 +159,11 @@ export class AsyncYielded<T>
   }
 
   takeWhile(...args: Parameters<IAsyncYielded<T>["takeWhile"]>) {
-    return this.#nextWithSignal(takeWhileAsync, ...args);
+    return this.#nextUntilAborted(takeWhileAsync, ...args);
   }
 
   tap(...args: Parameters<IAsyncYielded<T>["tap"]>) {
-    return this.#nextWithSignal(tapAsync, ...args);
+    return this.#nextUntilAborted(tapAsync, ...args);
   }
 
   reversed() {
@@ -168,6 +188,6 @@ export class AsyncYielded<T>
   }
 
   mapPairwise<TOut>(mapper: (previous: T, next: T) => IMaybeAsync<TOut>) {
-    return this.#nextWithSignal(mapPairwiseAsync, mapper);
+    return this.#nextUntilAborted(mapPairwiseAsync, mapper);
   }
 }

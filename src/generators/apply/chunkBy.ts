@@ -4,8 +4,6 @@ import type {
   IYieldedFlow,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAborted.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -73,13 +71,12 @@ export function* chunkBySync<T, TIdentifier = any>(
 }
 
 export async function* chunkByAsync<T, TIdentifier = any>(
-  pipeline: IYieldedSignalHolder | undefined,
-  generator: IYieldedAsyncGenerator<T>,
+  generator: AsyncIterable<T>,
   keySelector: (next: T) => IMaybeAsync<TIdentifier>,
 ): IYieldedAsyncGenerator<T[]> {
   const acc: T[][] = [];
   const indexMap = new Map<TIdentifier, number>();
-  for await (const next of untilAbortedAsync(generator, pipeline?.signal)) {
+  for await (const next of generator) {
     // Start waiting for the next one even though resolving the key might take a while
     const key = await keySelector(next);
     if (!indexMap.has(key)) {
