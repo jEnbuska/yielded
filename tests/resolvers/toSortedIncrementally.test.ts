@@ -105,11 +105,95 @@ describe("toSortedIncrementally", () => {
       key: index % 7,
       index,
     }));
-    test("async", async () => {
-      const sorted = await Yielded.from(items)
-        .awaited()
-        .toSortedIncrementally(async (a, z) => a.key - z.key);
-      expect(sorted).toStrictEqual(items.toSorted((a, z) => a.key - z.key));
+    const flows = [
+      ["async", () => Yielded.from(items).awaited()],
+      // parallel(1) inserts the items in the source's order
+      ["parallel(1)", () => Yielded.from(items).parallel(1)],
+    ] as const;
+    flows.forEach(([mode, create]) => {
+      test(mode, async () => {
+        const sorted = await create().toSortedIncrementally(
+          async (a, z) => a.key - z.key,
+        );
+        expect(sorted).toStrictEqual(items.toSorted((a, z) => a.key - z.key));
+      });
+    });
+  });
+
+  describe("makes O(log n) comparisons per item, on random, sorted and reversed input", () => {
+    const n = 2000;
+    const inputs = {
+      random: Array.from({ length: n }, () => Math.random()),
+      sorted: Array.from({ length: n }, (_, i) => i),
+      reversed: Array.from({ length: n }, (_, i) => n - i),
+    };
+    Object.entries(inputs).forEach(([name, items]) => {
+      test(name, async () => {
+        let comparisons = 0;
+        const sorted = await Yielded.from(items)
+          .awaited()
+          .toSortedIncrementally(async (a, z) => {
+            comparisons++;
+            return a - z;
+          });
+        expect(sorted).toStrictEqual(items.toSorted((a, z) => a - z));
+        // Two binary searches per item: the chunk, then the position in it
+        expect(comparisons).toBeLessThanOrEqual(n * (Math.log2(n) + 2));
+      });
+    });
+  });
+
+  describe("awaits one comparison at a time", () => {
+    const flows = [
+      ["async", (it: number[]) => Yielded.from(it).awaited()],
+      ["parallel(4)", (it: number[]) => Yielded.from(it).parallel(4)],
+    ] as const;
+    flows.forEach(([mode, create]) => {
+      test(mode, async () => {
+        const items = Array.from({ length: 30 }, () => Math.random());
+        let running = 0;
+        let mostRunning = 0;
+        const sorted = await create(items).toSortedIncrementally(
+          async (a, z) => {
+            mostRunning = Math.max(mostRunning, ++running);
+            await sleep(1);
+            running--;
+            return a - z;
+          },
+        );
+        expect(sorted).toStrictEqual(items.toSorted((a, z) => a - z));
+        expect(mostRunning).toBe(1);
+      });
+    });
+  });
+
+  describe("reads the next items while comparing only with parallel(n) and n of 2 or more", () => {
+    const flows = [
+      ["async", (it: Iterable<number>) => Yielded.from(it).awaited(), false],
+      [
+        "parallel(1)",
+        (it: Iterable<number>) => Yielded.from(it).parallel(1),
+        false,
+      ],
+      [
+        "parallel(4)",
+        (it: Iterable<number>) => Yielded.from(it).parallel(4),
+        true,
+      ],
+    ] as const;
+    flows.forEach(([mode, create, readsAhead]) => {
+      test(mode, async () => {
+        const { state, source } = createTrackedSource(10);
+        const readAfterCompare: number[] = [];
+        await create(source()).toSortedIncrementally(async (a, z) => {
+          await sleep(5);
+          readAfterCompare.push(state.pulled.length);
+          return a - z;
+        });
+        // The first comparison is item 2 against item 1
+        if (readsAhead) expect(readAfterCompare[0]).toBeGreaterThan(2);
+        else expect(readAfterCompare[0]).toBe(2);
+      });
     });
   });
 
@@ -208,6 +292,63 @@ describe("toSortedIncrementally", () => {
         await expect(result).rejects.toThrowError("boom");
         await sleep(50);
         expect(calls).toBe(1);
+      });
+    });
+  });
+
+  describe("rejects with the source's error and closes it", () => {
+    trackedFlows.forEach(({ mode, create }) => {
+      test(mode, async () => {
+        const { state, source } = createTrackedSource(3, true);
+        await expect(
+          create(source()).toSortedIncrementally(asyncCompare),
+        ).rejects.toThrowError("source boom");
+        expect(state.closed).toBe(true);
+      });
+    });
+  });
+
+  // #253: once the pipeline's signal aborts, no callback starts
+  describe("doesn't call compare after the pipeline's signal aborts", () => {
+    const flows = [
+      [
+        "async",
+        (it: Iterable<number>, signal: AbortSignal) =>
+          Yielded.from(it).awaited({ signal }),
+      ],
+      [
+        "parallel(1)",
+        (it: Iterable<number>, signal: AbortSignal) =>
+          Yielded.from(it).parallel(1, { signal }),
+      ],
+      [
+        "parallel(4)",
+        (it: Iterable<number>, signal: AbortSignal) =>
+          Yielded.from(it).parallel(4, { signal }),
+      ],
+    ] as const;
+    flows.forEach(([mode, create]) => {
+      test(mode, async () => {
+        const controller = new AbortController();
+        const reason = new Error("aborted by the test");
+        const { state, source } = createTrackedSource(200);
+        let calls = 0;
+        let callsAfterAbort = 0;
+        const result = create(
+          source(),
+          controller.signal,
+        ).toSortedIncrementally(async (a, z) => {
+          calls++;
+          if (controller.signal.aborted) callsAfterAbort++;
+          // Abort in the middle of an insertion's binary search
+          if (calls === 20) controller.abort(reason);
+          await sleep(1);
+          return z - a;
+        });
+        await expect(result).rejects.toBe(reason);
+        await sleep(50);
+        expect(callsAfterAbort).toBe(0);
+        expect(state.closed).toBe(true);
       });
     });
   });
