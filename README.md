@@ -21,32 +21,24 @@ A TypeScript library for composing and transforming values from synchronous iter
 
 ## Compatibility
 
-**Node.js Requirements**
-
-This library requires **Node.js 22 or newer**. CI tests it on Node 22, 24 and 26.
+**Node.js:** 22 or newer. CI tests the library on Node.js 22, 24 and 26.
 
 > **Why 22?** The library calls the native [Iterator helpers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator#iterator_helper_methods) and `Promise.withResolvers` directly, with no polyfills, and Node 22 is the oldest maintained release that has both. Node 20 reached end of life in April 2026.
 
-**Browser Support:**
+**Browsers:** Chrome 122, Firefox 131 and Safari 18.4 or newer, the first versions with the native Iterator helpers. Edge is Chromium-based, so Edge 122 or newer works too. The published bundle is ES2022 syntax with no runtime dependencies, so it needs no extra configuration.
 
-- ✅ **Chrome** 122+
-- ✅ **Firefox** 131+
-- ✅ **Edge** 122+
-- ✅ **Safari** 18.4+
+CI runs the browser example ([`examples/react-vite`](examples/react-vite)) with Playwright in its current Chromium, Firefox and WebKit builds, WebKit standing in for Safari. It doesn't test the minimum versions above.
 
-These are the first versions with the native Iterator helpers, which the library uses without polyfills. The published bundle targets ES2022 syntax and has no runtime dependencies, so it needs no additional configuration in these browsers.
+**TypeScript:** the published types use `Iterator`, `Symbol.dispose` and `Symbol.asyncDispose`, which TypeScript declares in the `ESNext` lib, and `AbortSignal` for the `signal` option:
 
-**TypeScript Configuration**
+| Environment | `lib`               | `AbortSignal` comes from                          |
+| ----------- | ------------------- | ------------------------------------------------- |
+| Node.js     | `["ESNext"]`        | `@types/node`, listed in `types` in TypeScript 6+ |
+| Browser     | `["ESNext", "DOM"]` | the `DOM` lib                                     |
 
-No special TypeScript `lib` settings are needed specifically for this package. The table below shows what standard configs already cover everything:
+With `skipLibCheck: true`, TypeScript doesn't check the package's declarations, so an older `lib` such as `["ES2022"]` works too. Both examples are set up that way, and CI type-checks them with TypeScript 5.9.
 
-| Environment                | Recommended `lib`            | Notes                                                                 |
-| -------------------------- | ---------------------------- | --------------------------------------------------------------------- |
-| Node.js                    | `["ES2022"]` or `["ESNext"]` | `AbortSignal` (for the `signal` option) is included via `@types/node` |
-| Browser (React, Vue, etc.) | `["ES2022", "DOM"]`          | Standard browser config; `AbortSignal` comes from the `DOM` lib       |
-
-> **`DOM.Iterable` is NOT required by `@jenbuska/yielded`.**  
-> You may see it in the `examples/react-vite` project — that is standard boilerplate for Vite browser apps (it adds `Symbol.iterator` support to DOM APIs such as `NodeList` and `HTMLCollection`) and has nothing to do with this library's types. Include it in your own config if your application code iterates over DOM collections directly.
+`DOM.Iterable` isn't needed. `examples/react-vite` has it only because it's standard boilerplate for Vite apps.
 
 ## Installation
 
@@ -742,21 +734,6 @@ const asyncNumbers: IAsyncYielded<number> = Yielded.from(asyncGenerator());
 - Simple array operations where you need all data immediately (use native array methods)
 - Very small datasets where overhead isn't worth it
 - When you need random access to elements
-
-## Browser and Node.js Support
-
-**Node.js** (tested in CI on every supported major version):
-
-- ✅ Node.js 22
-- ✅ Node.js 24
-- ✅ Node.js 26
-
-**Browsers** (tested with Playwright in CI):
-
-- ✅ Chrome 122+
-- ✅ Firefox 131+
-- ✅ Edge 122+
-- ✅ Safari 18.4+
 
 ## Contributing
 
