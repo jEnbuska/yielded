@@ -240,6 +240,41 @@ describe("flatMap", () => {
     });
   });
 
+  // The parallel flow closes its in-flight inner iterators when it stops
+  // early (#184), and wraps a plain one with a return() that forwards to it
+  // (#183). Which inner iterators start depends on timing, so every one whose
+  // next() ran must be closed.
+  describe("parallel: stopping early closes every started plain inner iterator", () => {
+    [1, 3].forEach((concurrency) => {
+      test(`parallel(${concurrency})`, async () => {
+        const started = new Set<number>();
+        const closed: number[] = [];
+        const result = await Yielded.from([1, 2, 3])
+          .parallel(concurrency)
+          .flatMap((x): Iterator<number> => {
+            let i = 0;
+            return {
+              next: () => {
+                started.add(x);
+                return { value: x, done: i++ > 3 };
+              },
+              return: () => {
+                closed.push(x);
+                return { done: true, value: undefined };
+              },
+            };
+          })
+          .take(1)
+          .toArray();
+        expect(result).toHaveLength(1);
+        expect(started).toContain(result[0]);
+        await vi.waitFor(() => {
+          expect(closed.toSorted()).toStrictEqual([...started].toSorted());
+        });
+      });
+    });
+  });
+
   describe("generators", () => {
     const expected = [1, 10, 2, 3, 4, 5, 3, 30];
     describe("from generator", () => {
