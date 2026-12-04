@@ -11,7 +11,8 @@ export interface IYieldedToSortedIncrementally<T> {
    *
    * Each item is inserted before the next one is read, so a `compare` that
    * throws or rejects stops reading, closes the source, and is the error the
-   * returned Promise rejects with. `compare` isn't called again after that.
+   * returned Promise rejects with. `compare` isn't called again after that,
+   * or once the pipeline's signal aborts.
    * With `parallel(n)` and `n` of 2 or more, the next items are read while
    * one is being inserted; they're inserted one at a time, in the order they
    * resolve.
@@ -48,8 +49,14 @@ const MAX_CHUNK_SIZE = 256;
  * A sorted list that takes one item at a time. The items sit in sorted
  * chunks of at most `MAX_CHUNK_SIZE` items, so an insertion takes O(log n)
  * comparisons and moves at most one chunk, instead of half of one big array.
+ * Once `signal` aborts, an insertion throws its reason instead of starting
+ * another comparison (#253).
  */
-function createSortedList<T>(compare: ICompare<T>) {
+function createSortedList<T>(compareFn: ICompare<T>, signal?: AbortSignal) {
+  const compare: ICompare<T> = (a, b) => {
+    signal?.throwIfAborted();
+    return compareFn(a, b);
+  };
   const chunks: T[][] = [[]];
   let undefinedCount = 0;
   return {
@@ -113,8 +120,9 @@ function defaultCompare(a: unknown, b: unknown): number {
 export async function toSortedIncrementallyAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
   compareFn: ICompare<T> = defaultCompare,
+  signal?: AbortSignal,
 ): Promise<T[]> {
-  const sorted = createSortedList(compareFn);
+  const sorted = createSortedList(compareFn, signal);
   for await (const next of generator) {
     await sorted.insert(next);
   }
@@ -123,10 +131,12 @@ export async function toSortedIncrementallyAsync<T>(
 
 export function toSortedIncrementallyParallel<T>(
   compareFn: ICompare<T> = defaultCompare,
+  signal?: AbortSignal,
 ): IParallelResolverSubConfig<T, T[]> {
-  const sorted = createSortedList(compareFn);
+  const sorted = createSortedList(compareFn, signal);
   // One insertion at a time, in the order the items resolve. Once one
-  // rejects, the chain skips the rest, so `compare` isn't called again.
+  // rejects, or the signal aborts, the chain skips the rest, so `compare`
+  // isn't called again.
   let inserted = Promise.resolve();
   return {
     name: "toSortedIncrementally",
