@@ -79,6 +79,10 @@ describe("flow switches", () => {
     expectTypeOf(parallel()).not.toHaveProperty("reversed");
     expectTypeOf(awaited()).not.toHaveProperty("awaited");
   });
+
+  test("the sync flow has no toSortedIncrementally", () => {
+    expectTypeOf(sync()).not.toHaveProperty("toSortedIncrementally");
+  });
 });
 
 describe("sync", () => {
@@ -450,6 +454,14 @@ describe("async", () => {
         Promise<number[]>
       >();
     },
+    toSortedIncrementally: () => {
+      expectTypeOf(awaited().toSortedIncrementally()).toEqualTypeOf<
+        Promise<number[]>
+      >();
+      expectTypeOf(
+        awaited().toSortedIncrementally(async (a, b) => a - b),
+      ).toEqualTypeOf<Promise<number[]>>();
+    },
     toReversed: () => {
       expectTypeOf(awaited().toReversed()).toEqualTypeOf<Promise<number[]>>();
     },
@@ -676,6 +688,14 @@ describe("parallel", () => {
       expectTypeOf(parallel().toSorted((a, b) => a - b)).toEqualTypeOf<
         Promise<number[]>
       >();
+    },
+    toSortedIncrementally: () => {
+      expectTypeOf(parallel().toSortedIncrementally()).toEqualTypeOf<
+        Promise<number[]>
+      >();
+      expectTypeOf(
+        parallel().toSortedIncrementally(async (a, b) => a - b),
+      ).toEqualTypeOf<Promise<number[]>>();
     },
     toReversed: () => {
       expectTypeOf(parallel().toReversed()).toEqualTypeOf<Promise<number[]>>();
