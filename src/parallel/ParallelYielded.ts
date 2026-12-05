@@ -16,7 +16,6 @@ import { mapPairwiseParallel } from "../generators/apply/mapPairwise.ts";
 import { parallelUpdate } from "../generators/apply/parallel.ts";
 import { takeParallel } from "../generators/apply/take.ts";
 import { takeLastParallel } from "../generators/apply/takeLast.ts";
-import { takeWhileParallel } from "../generators/apply/takeWhile.ts";
 import { tapParallel } from "../generators/apply/tap.ts";
 import { getEmptyAsyncGenerator } from "../generators/apply/utils/take.ts";
 import { ParallelGenerator } from "../generators/parallel/ParallelGenerator.ts";
@@ -116,10 +115,6 @@ export class ParallelYielded<T>
   takeLast(count: number) {
     count = toCount("takeLast", count);
     return this.#next(takeLastParallel<T>, count);
-  }
-
-  takeWhile(...args: Parameters<IParallelYielded<T>["takeWhile"]>) {
-    return this.#next(takeWhileParallel, ...args);
   }
 
   tap(...args: Parameters<IAsyncYielded<T>["tap"]>) {
