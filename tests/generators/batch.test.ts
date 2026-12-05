@@ -13,7 +13,7 @@ describe("batch", () => {
     createTestSets([1, 2, 3]).orderedModes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .batch((_, index) => index < 2)
+          .batch((_, index) => (index + 1) % 3 !== 0)
           .toArray()) satisfies number[][];
 
         expect(result).toStrictEqual([[1, 2, 3]]);
@@ -25,7 +25,7 @@ describe("batch", () => {
     createTestSets([1, 2, 3, 4]).orderedModes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .batch((_, index) => index < 2)
+          .batch((_, index) => (index + 1) % 3 !== 0)
           .toArray()) satisfies number[][];
 
         expect(result).toStrictEqual([[1, 2, 3], [4]]);
@@ -38,7 +38,7 @@ describe("batch", () => {
       ({ mode, yielded }) => {
         test(mode, async () => {
           const result = (await yielded
-            .batch((_, index) => index < 2)
+            .batch((_, index) => (index + 1) % 3 !== 0)
             .toArray()) satisfies number[][];
           expect(result).toStrictEqual([
             [1, 2, 3],
@@ -51,21 +51,21 @@ describe("batch", () => {
 
   describe("the predicate's arguments", () => {
     test.each(batchFlows)(
-      "%s: gets each item as latest, with its index in the batch",
+      "%s: gets each item as latest, with its index among all items",
       async (flow) => {
         const calls: [number, number][] = [];
         const result = await fromFlow(flow, [1, 2, 3, 4, 5])
           .batch((latest: number, index: number) => {
             calls.push([latest, index]);
-            return index < 2;
+            return (index + 1) % 3 !== 0;
           })
           .toArray();
         expect(calls).toStrictEqual([
           [1, 0],
           [2, 1],
           [3, 2],
-          [4, 0],
-          [5, 1],
+          [4, 3],
+          [5, 4],
         ]);
         expect(result).toStrictEqual([
           [1, 2, 3],
@@ -75,7 +75,7 @@ describe("batch", () => {
     );
 
     test.each(batchFlows)(
-      "%s: false closes the batch with latest in it, and index restarts at 0",
+      "%s: false closes the batch with latest in it, and index goes on counting",
       async (flow) => {
         const indexes: number[] = [];
         const result = await fromFlow(flow, [1, 0, 2, 3, 0, 4])
@@ -84,8 +84,18 @@ describe("batch", () => {
             return latest !== 0;
           })
           .toArray();
-        expect(indexes).toStrictEqual([0, 1, 0, 1, 2, 0]);
+        expect(indexes).toStrictEqual([0, 1, 2, 3, 4, 5]);
         expect(result).toStrictEqual([[1, 0], [2, 3, 0], [4]]);
+      },
+    );
+
+    test.each(batchFlows)(
+      "%s: false on the first item closes a batch of one",
+      async (flow) => {
+        const result = await fromFlow(flow, [0, 1, 2])
+          .batch((latest: number) => latest !== 0)
+          .toArray();
+        expect(result).toStrictEqual([[0], [1, 2]]);
       },
     );
   });
@@ -96,7 +106,7 @@ describe("batch", () => {
         .parallel(4)
         .map((n: number) => sleep(n === 1 ? 30 : 0).then(() => n))
         .awaited()
-        .batch((_, index) => index < 1)
+        .batch((_, index) => (index + 1) % 2 !== 0)
         .toArray();
       expect(result.flat().at(-1)).toBe(1);
       expect(result.map((batch) => batch.length)).toStrictEqual([2, 2]);
@@ -107,7 +117,7 @@ describe("batch", () => {
         .parallel(1)
         .map((n: number) => sleep(n === 1 ? 10 : 0).then(() => n))
         .awaited()
-        .batch((_, index) => index < 1)
+        .batch((_, index) => (index + 1) % 2 !== 0)
         .toArray();
       expect(result).toStrictEqual([
         [1, 2],
