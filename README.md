@@ -167,7 +167,7 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 | `drop(count)`          | Skips the first `count` items and yields the rest.                                                                                                                                                    |
 | `takeLast(count)`      | Yields the last `count` items, once the source has ended. Holds up to `count` items.                                                                                                                  |
 | `dropLast(count)`      | Yields all but the last `count` items, holding `count` items back as it goes.                                                                                                                         |
-| `takeWhile(predicate)` | Yields items while `predicate` returns `true`, and stops the pipeline at the first `false`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md). |
+| `takeWhile(predicate)` | Yields items while `predicate` is `true`, then stops the pipeline. Not after `parallel(n)`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md). |
 
 #### Transforming
 

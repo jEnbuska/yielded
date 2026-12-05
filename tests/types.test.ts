@@ -73,6 +73,10 @@ describe("flow switches", () => {
     >();
   });
 
+  test("the parallel flow has no takeWhile", () => {
+    expectTypeOf(parallel()).not.toHaveProperty("takeWhile");
+  });
+
   test("the async flow has no awaited()", () => {
     expectTypeOf(awaited()).not.toHaveProperty("awaited");
   });
@@ -547,11 +551,6 @@ describe("parallel", () => {
       expectTypeOf(parallel().takeLast(1)).toEqualTypeOf<
         IParallelYielded<number>
       >();
-    },
-    takeWhile: () => {
-      expectTypeOf(
-        parallel().takeWhile(async (next) => next < 2),
-      ).toEqualTypeOf<IParallelYielded<number>>();
     },
     filter: () => {
       expectTypeOf(parallel().filter(async (next) => next > 1)).toEqualTypeOf<

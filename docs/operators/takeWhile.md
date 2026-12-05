@@ -49,19 +49,18 @@ await Yielded.from([1, 2, 3, 4])
 
 ### Parallel
 
-After `parallel(count)`. Items reach `takeWhile` in the order the steps before it finish in, not in the source's order ([Order and concurrency in the parallel flow](../topics/parallel-order.md)). Right after `parallel(count)` on a source, that's the source order.
-
-**With a sync predicate**, every item that reaches `takeWhile` before the first `false` is yielded, and none after it:
+`takeWhile` isn't in the parallel flow. After `parallel(count)`, call `awaited()` first, to switch to the async flow:
 
 ```ts
-await Yielded.from([1, 2, 5, 3])
+await Yielded.from(pages)
   .parallel(3)
-  .takeWhile((n) => n < 4)
+  .map(fetchPage)
+  .awaited()
+  .takeWhile((page) => page.hasMore)
   .toArray();
-// => [1, 2]
 ```
 
-After an async step, "before" means "finished earlier":
+**`takeWhile` then sees the items in the order the parallel steps finish in, not the source's order.** `awaited()` takes them one at a time, in the order they arrive, and doesn't bring back the source's order ([Order and concurrency in the parallel flow](../topics/parallel-order.md)). The first item to finish with `false` stops the pipeline, even if items before it in the source are still running:
 
 ```ts
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,44 +71,32 @@ await Yielded.from([30, 10, 50, 20])
     await sleep(n);
     return n;
   })
+  .awaited()
   .takeWhile((n) => n < 40)
   .toArray();
 // => [10, 20, 30]
 ```
 
-**With an async predicate, the result can be unexpected.** Up to `count` predicates run at once, and `takeWhile` follows the order they finish in. Once one returns `false`, nothing more is yielded: an item whose predicate returns `true` after that is dropped, even if it came earlier in the source. The result can change from run to run.
+To stop at the first `false` in the source's order, keep the steps before `takeWhile` in order: use `awaited()` instead of `parallel(count)`, or `parallel(1)`:
 
 ```ts
-await Yielded.from([1, 2, 5])
-  .parallel(3)
-  .takeWhile(async (n) => {
-    await sleep(100 / n);
-    return n < 3;
+await Yielded.from([30, 10, 50, 20])
+  .parallel(1)
+  .map(async (n) => {
+    await sleep(n);
+    return n;
   })
-  .toArray();
-// => [], because 5's predicate finishes first, with false
-```
-
-For a predictable result, use a sync predicate, or `awaited()` before `takeWhile` to check the items one at a time, in the order they arrive:
-
-```ts
-await Yielded.from([1, 2, 5])
-  .parallel(3)
   .awaited()
-  .takeWhile(async (n) => {
-    await sleep(100 / n);
-    return n < 3;
-  })
+  .takeWhile((n) => n < 40)
   .toArray();
-// => [1, 2]
+// => [30, 10]
 ```
 
 ## Buffering and reading ahead
 
 `takeWhile` buffers nothing.
 
-- **Sync and async:** it reads one item past the last one it yields, the one its predicate returns `false` for, and then closes the source.
-- **Parallel:** the steps before it keep up to `count` items in flight, so when the first `false` comes, up to `count` more items may already have been read from the source ([Reading ahead](../topics/parallel-order.md#reading-ahead)). They're dropped. With a sync predicate, it isn't called for them. With an async predicate, the ones already running aren't stopped, but their results are dropped.
+It reads one item past the last one it yields, the one its predicate returns `false` for, and then closes the source. After `parallel(count)` and `awaited()`, the parallel steps keep up to `count` items in flight, so when the first `false` comes, up to `count` more items may already have been read from the source ([Reading ahead](../topics/parallel-order.md#reading-ahead)). They're dropped, and the predicate isn't called for them.
 
 ## Stopping and closing
 
@@ -131,12 +118,12 @@ Yielded.from(numbers())
 // => [1, 2]
 ```
 
-In the parallel flow, they're closed right away, without waiting for the predicates or the callbacks before `takeWhile` that are still running.
+After `parallel(count)` and `awaited()`, the parallel steps are closed right away, without waiting for their callbacks that are still running.
 
 ## Errors
 
 - An error thrown before the first `false`, by the predicate, a step before `takeWhile` or the source, reaches the caller from the resolver, as usual, and closes the source.
-- After the first `false`, nothing more runs in the sync and async flows. In the parallel flow, an error thrown by a predicate or a callback before `takeWhile` that was still running is ignored: the result is already decided ([Errors after the stop are ignored](../topics/stopping-early.md#errors-after-the-stop-are-ignored)).
+- After the first `false`, the predicate isn't called again. After `parallel(count)` and `awaited()`, an error thrown by a parallel step's callback that was still running is ignored: the result is already decided ([Errors after the stop are ignored](../topics/stopping-early.md#errors-after-the-stop-are-ignored)).
 
 ## Edge cases
 
@@ -149,5 +136,5 @@ In the parallel flow, they're closed right away, without waiting for the predica
 ## See also
 
 - Topics: [Order and concurrency in the parallel flow](../topics/parallel-order.md), [Stopping early](../topics/stopping-early.md).
-- Operators: `take`, to stop after a number of items; `filter`, to skip items without stopping.
+- Operators: `take`, to stop after a number of items, also in the parallel flow; `filter`, to skip items without stopping; `awaited()`, to switch from the parallel flow to the async one.
 - Resolvers: `find` and `some`, to stop at the first match.
