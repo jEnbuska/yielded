@@ -3,7 +3,7 @@ import {
   assertIsValidParallel,
   throttle,
 } from "../../general/utils/parallel.ts";
-import { oneAtATime, stop } from "../step.ts";
+import { type IAbort, oneAtATime, stop } from "../step.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import type {
   IParallelGeneratorName,
@@ -132,12 +132,14 @@ export class ParallelGenerator<
   }
 
   /**
-   * Stops this step and every step before it, at once. It settles once
-   * they're closed, without waiting for the items in progress, and rejects
-   * with an error from closing them.
+   * Stops this step and every step before it, at once: the parallel flow's
+   * `stop()` (src/STOPPING.md). It settles once they're closed, without
+   * waiting for the items in progress, and rejects with an error from
+   * closing them. A stop by the abort makes its reads reject with its reason.
    */
-  async stop(): Promise<void> {
-    await this.#halt();
+  async stop(abort?: IAbort): Promise<void> {
+    if (abort && this.#getState() !== "stopped") this.#error ??= abort.reason;
+    await this.#halt(abort);
   }
 
   async [Symbol.asyncDispose]() {
@@ -178,7 +180,7 @@ export class ParallelGenerator<
    * Stops at once: settles the reads waiting for it, and closes its input
    * and the `onNext` generators it holds (flatMap's inner iterables).
    */
-  #halt(): Promise<unknown> {
+  #halt(abort?: IAbort): Promise<unknown> {
     if (this.#getState() !== "stopped") {
       this.#state = "stopped";
       for (const next of this.#queue) {
@@ -188,7 +190,7 @@ export class ParallelGenerator<
       this.#doneResolvable.resolve();
       const buffered = this.#buffer.splice(0);
       this.#closed = Promise.all([
-        this.#closeInput(),
+        this.#closeInput(abort),
         ...buffered.map((generator) => generator.return(undefined)),
       ]);
       this.#closed.catch(ignore);
@@ -197,8 +199,8 @@ export class ParallelGenerator<
   }
 
   /** Stops its input, once. */
-  #closeInput(): Promise<unknown> {
-    this.#closingInput ??= stop(this.#generator);
+  #closeInput(abort?: IAbort): Promise<unknown> {
+    this.#closingInput ??= stop(this.#generator, abort);
     this.#closingInput.catch(ignore);
     return this.#closingInput;
   }

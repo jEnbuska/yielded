@@ -1,5 +1,9 @@
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
+import type { SyncSource } from "../../generators/source.ts";
+import {
+  close,
+  ResolversDisposableParent,
+} from "../ResolversDisposableParent.ts";
 
 /**
  * The sync flow's resolvers. A pipeline that stays sync has no signal: only
@@ -11,6 +15,16 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
 > {
   [Symbol.dispose](): void {
     this.dispose();
+  }
+
+  /**
+   * Closes the pipeline: its last step, which closes every step before it
+   * that has started, and its source, for when one of them hasn't. A
+   * generator that hasn't started doesn't close what it reads.
+   */
+  protected dispose(): void {
+    close(this.generator);
+    close(this.source as SyncSource<unknown>);
   }
 
   /** Runs `resolver` over `iterate()`, and closes the pipeline. */

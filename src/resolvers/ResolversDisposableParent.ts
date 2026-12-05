@@ -9,10 +9,10 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 }
 
 /**
- * The base of every resolver: it holds the pipeline's last step and its
- * source, which every step of the pipeline shares. A resolver closes the
- * pipeline once it settles: `SyncResolversDisposableParent` and
- * `AsyncResolversDisposableParent` do that for their flows.
+ * The base of every resolver: it holds the pipeline's last step and what
+ * holds its signal. A resolver stops or closes the pipeline once it settles:
+ * `SyncResolversDisposableParent` and `AsyncResolversDisposableParent` do
+ * that for their flows.
  */
 export class ResolversDisposableParent<
   T extends IteratorObject<any> | AsyncGenerator<any>,
@@ -24,28 +24,5 @@ export class ResolversDisposableParent<
   constructor(generator: T, source?: IPipelineSource) {
     this.generator = generator;
     this.source = source;
-  }
-
-  /**
-   * Closes the pipeline without waiting: its last step, which closes every
-   * step before it that has started, and its source, for when one of them
-   * hasn't. A generator that hasn't started doesn't close what it reads.
-   */
-  protected dispose(): void {
-    close(this.generator);
-    if (this.source) close(this.source);
-  }
-
-  /**
-   * Like `dispose()`, but it waits for the last step's `return()`, then for
-   * the source's, so the source's async cleanup has finished when it
-   * settles.
-   */
-  protected async disposeAsync(): Promise<void> {
-    try {
-      await this.generator.return?.(undefined);
-    } finally {
-      await this.source?.return();
-    }
   }
 }

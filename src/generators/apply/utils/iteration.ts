@@ -20,32 +20,19 @@ export function isIterable<T>(value: unknown): value is Iterable<T> {
   );
 }
 
-export function asyncIterableProviderToAsyncIterable<T>(
+/**
+ * What `flatMap`'s mapper returned, as an iterator for `asyncStep`: an async
+ * iterable's or a sync iterable's own, or the iterator itself. A sync one's
+ * items are awaited where `flatMap` yields them.
+ */
+export function toIterator<T>(
   value: IYieldedIterableSource<T, "async">,
-): AsyncIterable<T> | Iterable<T> {
-  if (isAsyncIterable<T>(value)) {
-    return value;
-  }
-  if (isIterable<T>(value)) {
-    return value;
-  }
-  const iterator = value as Iterator<T> | AsyncIterator<T>;
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<T> {
-      return {
-        async next(): Promise<IteratorResult<T>> {
-          return iterator.next();
-        },
-        // Closing early (break, take, an error) closes the iterator, as the
-        // native Iterator.prototype.flatMap does.
-        async return(): Promise<IteratorResult<T>> {
-          await iterator.return?.();
-          return { done: true, value: undefined };
-        },
-      };
-    },
-  };
+): AsyncIterator<T, unknown, undefined> | Iterator<T, unknown, undefined> {
+  if (isAsyncIterable<T>(value)) return value[Symbol.asyncIterator]();
+  if (isIterable<T>(value)) return value[Symbol.iterator]();
+  return value as Iterator<T> | AsyncIterator<T>;
 }
+
 function isIterableProvider<T>(
   value: unknown,
 ): value is IYieldedIterableSource<T, "sync"> {

@@ -6,13 +6,10 @@ import type {
   IYieldedIterableSource,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import { type IYieldedSource, whileOpen } from "../step.ts";
+import { asyncStep, type IYieldedSource } from "../step.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
-import {
-  asyncIterableProviderToAsyncIterable,
-  isAsyncIterableProvider,
-} from "./utils/iteration.ts";
+import { isAsyncIterableProvider, toIterator } from "./utils/iteration.ts";
 
 /**
  * What flatMap's mapper may return in the given flow: an iterable or an
@@ -97,14 +94,15 @@ export async function* flatMapAsync<T, TOut>(
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
-  // The inner iterables are read only while this step is open: stopping it
-  // stops `input` too (src/STOPPING.md).
-  const isOpen = () => !input.stopped;
   for await (const next of input) {
     const out = await callback(next, index++);
     assertFlattenable<TOut>(out);
-    const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
-    for await (const item of whileOpen(inner, isOpen)) {
+    // Its own step, stopped with this one's (src/STOPPING.md).
+    for await (const item of asyncStep(
+      toIterator<TOut>(out),
+      undefined,
+      input,
+    )) {
       yield item;
     }
   }
@@ -122,11 +120,12 @@ export function flatMapParallel<T, TOut>(
     async *onNext(next, step) {
       const value = await callback(next, index++);
       assertFlattenable<TOut>(value);
-      // Read only while the step is open: nothing of what a mapper still
-      // running at the stop returned.
-      for await (const item of whileOpen(
-        asyncIterableProviderToAsyncIterable<TOut>(value),
-        () => !step.stopped,
+      // Its own step, stopped with the parallel step: nothing of what a
+      // mapper still running at the stop returned is read.
+      for await (const item of asyncStep(
+        toIterator<TOut>(value),
+        undefined,
+        step,
       )) {
         yield item;
       }
