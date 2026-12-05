@@ -102,9 +102,14 @@ describe("sync", () => {
       >();
     },
     batch: () => {
-      expectTypeOf(sync().batch((acc) => acc.length < 2)).toEqualTypeOf<
-        IYielded<number[]>
-      >();
+      expectTypeOf(
+        sync().batch((acc, next, index) => {
+          expectTypeOf(acc).toEqualTypeOf<number[]>();
+          expectTypeOf(next).toEqualTypeOf<number>();
+          expectTypeOf(index).toEqualTypeOf<number>();
+          return acc.length < 2;
+        }),
+      ).toEqualTypeOf<IYielded<number[]>>();
     },
     drop: () => {
       expectTypeOf(sync().drop(1)).toEqualTypeOf<IYielded<number>>();
@@ -286,7 +291,12 @@ describe("async", () => {
     },
     batch: () => {
       expectTypeOf(
-        awaited().batch(async (acc) => acc.length < 2),
+        awaited().batch(async (acc, next, index) => {
+          expectTypeOf(acc).toEqualTypeOf<number[]>();
+          expectTypeOf(next).toEqualTypeOf<number>();
+          expectTypeOf(index).toEqualTypeOf<number>();
+          return acc.length < 2;
+        }),
       ).toEqualTypeOf<IAsyncYielded<number[]>>();
     },
     drop: () => {
