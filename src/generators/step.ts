@@ -152,27 +152,40 @@ export function syncStep<T>(
 
 /**
  * `iterable`, read while `isOpen()` holds: it's checked before each read,
- * and once it doesn't hold, `iterable` is closed and the iteration ends. For
- * what a step reads besides its input, such as `flatMap`'s inner iterables.
+ * and once it doesn't hold, `iterable` is closed, even when nothing was read
+ * from it, and the iteration ends. For what a step reads besides its input,
+ * such as `flatMap`'s inner iterables. A sync iterable stays sync, so a
+ * `for await` over it still awaits its items.
  */
 export function whileOpen<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
   isOpen: () => boolean,
-): AsyncIterable<T> {
+): AsyncIterable<T> | Iterable<T> {
+  if (Symbol.asyncIterator in iterable) {
+    return {
+      [Symbol.asyncIterator]() {
+        const iterator = iterable[Symbol.asyncIterator]();
+        return {
+          next: () =>
+            isOpen()
+              ? iterator.next()
+              : Promise.resolve(iterator.return?.()).then(() => done),
+          return: async () => (await iterator.return?.()) ?? done,
+        };
+      },
+    };
+  }
   return {
-    async *[Symbol.asyncIterator]() {
-      if (!isOpen()) {
-        const iterator =
-          Symbol.asyncIterator in iterable
-            ? iterable[Symbol.asyncIterator]()
-            : iterable[Symbol.iterator]();
-        await iterator.return?.();
-        return;
-      }
-      for await (const item of iterable) {
-        yield item;
-        if (!isOpen()) return;
-      }
+    [Symbol.iterator]() {
+      const iterator = iterable[Symbol.iterator]();
+      return {
+        next() {
+          if (isOpen()) return iterator.next();
+          iterator.return?.();
+          return done;
+        },
+        return: () => iterator.return?.() ?? done,
+      };
     },
   };
 }

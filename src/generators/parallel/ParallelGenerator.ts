@@ -58,8 +58,11 @@ export class ParallelGenerator<
 
   readonly #onDone?: IParallelGeneratorOnDone<TOut>;
 
-  /** Calls `onNext` for an item and reads its first item, unless skipped. */
-  readonly #start: (value: T) => Promise<IStarted<TOut> | undefined>;
+  /**
+   * For a config that's `oneAtATime`: calls `onNext` for an item and reads
+   * its first item, one item at a time, unless skipped.
+   */
+  readonly #start?: (value: T) => Promise<IStarted<TOut> | undefined>;
 
   #queue: Array<PromiseWithResolvers<IteratorResult<TOut, void>>> = [];
 
@@ -117,7 +120,7 @@ export class ParallelGenerator<
     this.#onNext = onNext;
     this.#onDone = onDone;
     this.#parallel = parallel;
-    this.#start = serial ? oneAtATime(this.#startOne) : this.#startOne;
+    this.#start = serial ? oneAtATime(this.#startOne) : undefined;
     this.next = throttle(this.#parallel, this.next.bind(this));
   }
 
@@ -256,9 +259,16 @@ export class ParallelGenerator<
         // An item that arrives once the step has stopped is dropped.
         if (next.done || this.#stopped) return this.#handleDone(resolve);
         if (this.#getState() === "aborted") return returnResult;
-        const started = await this.#start(next.value);
-        if (!started) continue;
-        const { generator, first } = started;
+        let generator: OnNextGenerator<TOut>;
+        let first: IteratorResult<TOut, void | undefined>;
+        if (this.#start) {
+          const started = await this.#start(next.value);
+          if (!started) continue;
+          ({ generator, first } = started);
+        } else {
+          generator = this.#onNext(next.value, this.#step);
+          first = await generator.next();
+        }
         if (this.#getState() === "aborted") {
           ParallelGenerator.#close(generator);
           continue;
