@@ -1,6 +1,10 @@
 import { getEventListeners } from "node:events";
 import { describe, expect, test, vi } from "vitest";
-import { type IAsyncYielded, Yielded } from "../src/index.ts";
+import {
+  type IAsyncYielded,
+  type IParallelYielded,
+  Yielded,
+} from "../src/index.ts";
 import { sleep } from "./utils/sleep.ts";
 
 // #314's prototype: the reproductions of the open stop bugs the design must
@@ -406,5 +410,79 @@ describe("a stop reaches every step that isn't running a callback", () => {
     await sleep(50);
     expect(state.reads).toBeGreaterThan(0);
     expect(state.readsAfter).toBe(0);
+  });
+});
+
+// The steps after a parallel take or takeWhile still get the items it let
+// through: its step.stop() stops only the steps before it. Checked by #295's
+// session on the design.
+describe("a parallel take or takeWhile mid-pipeline stops only the steps before it", () => {
+  async function slow(n: number) {
+    await sleep(5);
+    return n;
+  }
+  const sources: Record<string, () => IParallelYielded<number>> = {
+    "async source": () =>
+      Yielded.from(
+        (async function* () {
+          for (let i = 1; i <= 10; i++) {
+            await sleep(1);
+            yield i;
+          }
+        })(),
+      ).parallel(4),
+    "sync source": () =>
+      Yielded.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).parallel(4),
+  };
+  for (const [name, from] of Object.entries(sources)) {
+    describe(name, () => {
+      test("take(2), then a slow parallel map", async () => {
+        const result = await from().map(slow).take(2).map(slow).toArray();
+        expect(result).toHaveLength(2);
+      });
+
+      test("take(2), then awaited() and a slow map", async () => {
+        const result = await from()
+          .map(slow)
+          .take(2)
+          .awaited()
+          .map(slow)
+          .toArray();
+        expect(result).toHaveLength(2);
+      });
+
+      test("take(2), then a slow async flatMap yielding 3 each", async () => {
+        const result = await from()
+          .map(slow)
+          .take(2)
+          .flatMap(async function* (n) {
+            for (let i = 0; i < 3; i++) {
+              await sleep(2);
+              yield n;
+            }
+          })
+          .toArray();
+        expect(result).toHaveLength(6);
+      });
+
+      test("take(2), then a for await with a slow body", async () => {
+        const seen: number[] = [];
+        for await (const n of from().map(slow).take(2)) {
+          await sleep(5);
+          seen.push(n);
+        }
+        expect(seen).toHaveLength(2);
+      });
+    });
+  }
+
+  test("parallel(1), takeWhile, then a slow map", async () => {
+    const result = await Yielded.from([1, 2, 3, 4, 5, 6])
+      .parallel(1)
+      .map(slow)
+      .takeWhile((n) => n < 4)
+      .map(slow)
+      .toArray();
+    expect(result).toStrictEqual([1, 2, 3]);
   });
 });
