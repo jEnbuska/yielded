@@ -39,7 +39,8 @@ Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`,
 ## Code style
 
 - **Functional by default.** Write small functions and closures, and compose them with higher-order functions, rather than classes and imperative state machines. Keep a class only where the platform or a measured speed cost needs one, and say why in a comment: the public `Yielded` classes are the API, and `SyncSource` extends `Iterator` to inherit the native helpers. This is the maintainer's decision on [#314](https://github.com/jEnbuska/yielded/issues/314).
-- **A rule every step shares lives in the functions the steps are built from,** not in a check added to each step. How the async and parallel flows stop is one: read [STOPPING.md](STOPPING.md) before changing how a step reads, closes or stops.
+- **One place for each piece of logic.** A rule every step shares lives in the functions the steps are built from, not in a check added to each step, and not again in the layer above or below it. Don't extend a class only to share code: share a function.
+- **How the async and parallel flows stop** is one such rule: read [STOPPING.md](STOPPING.md) before changing how a step reads, closes or stops.
 
 ## Docs
 
