@@ -4,6 +4,70 @@ import type { IYieldedSyncGenerator } from "./sync/types.ts";
 const done = { done: true, value: undefined } as const;
 
 /**
+ * What the operators and resolvers that need it get of a pipeline's signal,
+ * instead of the user's `AbortSignal` (src/STOPPING.md). `aborted` is true
+ * once the user's signal has aborted or `abort()` was called. `abort()`
+ * aborts only the pipeline, never the user's signal. `throwIfAborted()`
+ * throws the user's signal's reason once it has aborted. `promise` rejects
+ * at either abort, to race a read or a callback against.
+ */
+interface PipeSignal {
+  abort(): void;
+  readonly aborted: boolean;
+  throwIfAborted(): void;
+  readonly promise: Promise<never>;
+}
+
+/**
+ * A pipeline's `PipeSignal`, for the user's `signal`. `aborted` and
+ * `throwIfAborted()` read `signal` directly, so they need no listener: it
+ * listens to `signal` only once `promise` is read, until `abort()`.
+ */
+class PipeController implements PipeSignal {
+  readonly #resolvable = Promise.withResolvers<never>();
+
+  readonly #signal: AbortSignal | undefined;
+
+  #aborted = false;
+
+  #listening = false;
+
+  readonly #onAbort = () => this.#resolvable.reject(this.#signal?.reason);
+
+  constructor(signal: AbortSignal | undefined) {
+    this.#signal = signal;
+    // It's only ever raced: don't report it as unhandled when nothing waits.
+    this.#resolvable.promise.catch(() => {});
+  }
+
+  abort(): void {
+    this.#aborted = true;
+    this.#resolvable.reject();
+    if (this.#listening) {
+      this.#signal?.removeEventListener("abort", this.#onAbort);
+    }
+  }
+
+  get aborted(): boolean {
+    return this.#aborted || this.#signal?.aborted === true;
+  }
+
+  get promise(): Promise<never> {
+    if (!this.#listening && !this.#aborted && this.#signal) {
+      this.#listening = true;
+      if (this.#signal.aborted) this.#onAbort();
+      else
+        this.#signal.addEventListener("abort", this.#onAbort, { once: true });
+    }
+    return this.#resolvable.promise;
+  }
+
+  throwIfAborted(): void {
+    this.#signal?.throwIfAborted();
+  }
+}
+
+/**
  * A pipeline's source, which `Yielded.from` makes: the first step of the
  * pipeline, shared by every step after it, with the pipeline's signal.
  *
@@ -28,22 +92,26 @@ export class SyncSource<T>
   /** The pipeline's signal, from `Yielded.from`. */
   readonly signal: AbortSignal | undefined;
 
+  readonly controller: PipeController;
+
   #closed = false;
 
   constructor(iterable: Iterable<T>, signal: AbortSignal | undefined) {
     super();
     this.#iterator = iterable[Symbol.iterator]();
     this.signal = signal;
+    this.controller = new PipeController(signal);
   }
 
   next(): IteratorResult<T, void> {
-    if (this.signal?.aborted) return this.return();
+    if (this.controller.aborted) return this.return();
     try {
       const result = this.#iterator.next();
       if (result.done) this.#closed = true;
       return result;
     } catch (error) {
       this.#closed = true;
+      this.controller.abort();
       throw error;
     }
   }
@@ -57,6 +125,7 @@ export class SyncSource<T>
   }
 
   override throw(error: unknown): IteratorResult<T, void> {
+    this.controller.abort();
     this.return();
     throw error;
   }
