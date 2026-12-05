@@ -139,7 +139,7 @@ export class ParallelGenerator<
    */
   async stop(abort?: IAbort): Promise<void> {
     if (abort && this.#getState() !== "stopped") this.#error ??= abort.reason;
-    await this.#halt(abort);
+    await this.#halt();
   }
 
   async [Symbol.asyncDispose]() {
@@ -180,7 +180,7 @@ export class ParallelGenerator<
    * Stops at once: settles the reads waiting for it, and closes its input
    * and the `onNext` generators it holds (flatMap's inner iterables).
    */
-  #halt(abort?: IAbort): Promise<unknown> {
+  #halt(): Promise<unknown> {
     if (this.#getState() !== "stopped") {
       this.#state = "stopped";
       for (const next of this.#queue) {
@@ -190,7 +190,7 @@ export class ParallelGenerator<
       this.#doneResolvable.resolve();
       const buffered = this.#buffer.splice(0);
       this.#closed = Promise.all([
-        this.#closeInput(abort),
+        this.#closeInput(),
         ...buffered.map((generator) => generator.return(undefined)),
       ]);
       this.#closed.catch(ignore);
@@ -199,8 +199,8 @@ export class ParallelGenerator<
   }
 
   /** Stops its input, once. */
-  #closeInput(abort?: IAbort): Promise<unknown> {
-    this.#closingInput ??= stop(this.#generator, abort);
+  #closeInput(): Promise<unknown> {
+    this.#closingInput ??= stop(this.#generator);
     this.#closingInput.catch(ignore);
     return this.#closingInput;
   }

@@ -9,7 +9,10 @@ const done = { done: true, value: undefined } as const;
 
 const ignore = () => {};
 
-/** A stop by the signal's abort carries its reason; any other stop, none. */
+/**
+ * A stop by the signal's abort, on the step the run reads, carries its
+ * reason, so the run's reads reject with it; any other stop, none.
+ */
 export type IAbort = { readonly reason: unknown } | undefined;
 
 /** What a step needs of the step before it: stopping it. */
@@ -54,8 +57,8 @@ function settled(fn: () => unknown): Promise<unknown> {
 }
 
 /** Stops `step` if it can be stopped, and returns it otherwise. */
-export function stop(step: IBefore, abort?: IAbort): Promise<unknown> {
-  return settled(() => (step.stop ? step.stop(abort) : step.return?.()));
+export function stop(step: IBefore): Promise<unknown> {
+  return settled(() => (step.stop ? step.stop() : step.return?.()));
 }
 
 /**
@@ -186,7 +189,9 @@ export function asyncStep<T>(
         else busy?.resolve(done);
         if (running) closeAfterRead = true;
         closed = Promise.all([
-          before && stop(before, abort),
+          // The steps before stop plainly: only the run reads this step, and
+          // only its reads reject with the abort's reason.
+          before && stop(before),
           running ? undefined : busy ? void close()?.catch(ignore) : close(),
         ]);
       }
