@@ -3,34 +3,32 @@ import type { IYieldedSyncGenerator } from "./sync/types.ts";
 const done = { done: true, value: undefined } as const;
 
 /**
- * The pipeline's signal, which every step of the pipeline shares. It's given
- * once: to `Yielded.from` for an async source, or to `awaited()` or
- * `parallel()`. A run reads it when it starts, not when the steps are
+ * Where a pipeline holds its signal, which every step of it shares: a sync
+ * pipeline's `SyncSource`, or a plain object for an async one. The signal
+ * is given once: to `Yielded.from` for an async source, or to `awaited()`
+ * or `parallel()`. A run reads it when it starts, not when the steps are
  * built, so a signal given after the first steps still stops them
- * (src/STOPPING.md). An async pipeline holds it here; a sync one in its
- * `SyncSource`.
+ * (src/STOPPING.md).
  */
-export class PipelineSignal {
-  #signal?: AbortSignal;
+export type IPipelineSource = { signal?: AbortSignal | undefined };
 
-  get signal(): AbortSignal | undefined {
-    return this.#signal;
+/**
+ * Gives `pipeline` its signal. `method` names the method it was given to,
+ * for the error. Throws a `TypeError` if the pipeline already has a signal,
+ * even the same one. `undefined` gives no signal.
+ */
+export function setSignal(
+  pipeline: IPipelineSource | undefined,
+  signal: AbortSignal | undefined,
+  method: string,
+): void {
+  if (!pipeline || signal === undefined) return;
+  if (pipeline.signal) {
+    throw new TypeError(
+      `${method}: the pipeline already has a signal. Give a pipeline one signal only, to Yielded.from for an async source, or to one awaited() or parallel()`,
+    );
   }
-
-  /**
-   * Gives the pipeline `signal`. `method` names the method it was given to,
-   * for the error. Throws a `TypeError` if the pipeline already has a signal,
-   * even the same one. `undefined` gives no signal.
-   */
-  setSignal(signal: AbortSignal | undefined, method: string): void {
-    if (signal === undefined) return;
-    if (this.#signal) {
-      throw new TypeError(
-        `${method}: the pipeline already has a signal. Give a pipeline one signal only, to Yielded.from for an async source, or to one awaited() or parallel()`,
-      );
-    }
-    this.#signal = signal;
-  }
+  pipeline.signal = signal;
 }
 
 /**
@@ -48,9 +46,10 @@ export class SyncSource<T>
   extends Iterator<T, void, void>
   implements IYieldedSyncGenerator<T>
 {
-  readonly #iterator: Iterator<T>;
+  /** The pipeline's signal, once `setSignal` gives it one. */
+  signal?: AbortSignal;
 
-  readonly #signal = new PipelineSignal();
+  readonly #iterator: Iterator<T>;
 
   #closed = false;
 
@@ -59,16 +58,6 @@ export class SyncSource<T>
   constructor(iterable: Iterable<T>) {
     super();
     this.#iterator = iterable[Symbol.iterator]();
-  }
-
-  /** The pipeline's signal, if it has one yet. */
-  get signal(): AbortSignal | undefined {
-    return this.#signal.signal;
-  }
-
-  /** Gives the pipeline its signal: see `PipelineSignal.setSignal`. */
-  setSignal(signal: AbortSignal | undefined, method: string): void {
-    this.#signal.setSignal(signal, method);
   }
 
   /** Whether it has been stopped. */
@@ -107,13 +96,3 @@ export class SyncSource<T>
     throw error;
   }
 }
-
-/** What holds a pipeline's signal: a sync pipeline's source, or an async one's `PipelineSignal`. */
-export type IPipelineSource = SyncSource<unknown> | PipelineSignal;
-
-/**
- * Where a step reads the pipeline's signal. The step reads it when it runs,
- * not when it's built, because `awaited()` or `parallel()` may give the
- * signal after the step is built.
- */
-export type IYieldedSignalHolder = { readonly signal: AbortSignal | undefined };

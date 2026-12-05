@@ -21,8 +21,8 @@ import {
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import {
-  PipelineSignal,
   type IPipelineSource,
+  setSignal,
   SyncSource,
 } from "../generators/source.ts";
 import type { IYieldedGenerator } from "../generators/types.ts";
@@ -138,13 +138,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      // The step over the source's iterator does its reads and its stop.
-      const pipeline = new PipelineSignal();
-      pipeline.setSignal(signal, "Yielded.from");
-      return new AsyncYielded(
-        iterable[Symbol.asyncIterator](),
-        pipeline,
-      ) as any;
+      return new AsyncYielded(iterable[Symbol.asyncIterator](), {
+        signal,
+      }) as any;
     }
     if (signal !== undefined) {
       throw new TypeError(
@@ -229,7 +225,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
-    this.source?.setSignal(options?.signal, "awaited");
+    setSignal(this.source, options?.signal, "awaited");
     // Stopping it stops the sync source at once.
     return new AsyncYielded<Awaited<T>>(
       syncToAwaited(this.generator),
@@ -251,7 +247,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     options?: IYieldedSignalOptions,
   ): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
-    this.source?.setSignal(options?.signal, "parallel");
+    setSignal(this.source, options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
       parallel(this.generator, count),
       count,

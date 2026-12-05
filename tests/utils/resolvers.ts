@@ -1,4 +1,4 @@
-import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import type { IPipelineSource } from "../../src/generators/source.ts";
 import { asyncStep, type IYieldedSource } from "../../src/generators/step.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
@@ -33,16 +33,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): unknown;
   async?(
     input: IYieldedSource<true, any>,
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**
@@ -98,7 +98,7 @@ export function runResolver<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
   const input = tracked(values, { throwOnRead });
-  const pipeline: IYieldedSignalHolder = { signal: undefined };
+  const pipeline: IPipelineSource = { signal: undefined };
   const call = () => {
     switch (flow) {
       case "sync":

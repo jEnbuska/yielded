@@ -24,7 +24,7 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { IPipelineSource } from "../generators/source.ts";
+import { type IPipelineSource, setSignal } from "../generators/source.ts";
 import type { IStep } from "../generators/step.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
@@ -130,7 +130,7 @@ export class ParallelYielded<T>
   }
 
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
-    this.source?.setSignal(options?.signal, "awaited");
+    setSignal(this.source, options?.signal, "awaited");
     return new AsyncYielded<Awaited<T>>(
       parallelToAwaited(this.generator, this._parallel),
       this.source,
@@ -143,7 +143,7 @@ export class ParallelYielded<T>
     options?: IYieldedSignalOptions,
   ): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
-    this.source?.setSignal(options?.signal, "parallel");
+    setSignal(this.source, options?.signal, "parallel");
     return new ParallelYielded(
       parallelUpdate(this.generator, this._parallel, count),
       count,

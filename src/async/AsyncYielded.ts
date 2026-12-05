@@ -18,10 +18,7 @@ import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type {
-  IYieldedSignalHolder,
-  IPipelineSource,
-} from "../generators/source.ts";
+import { type IPipelineSource, setSignal } from "../generators/source.ts";
 import type { IStep, IYieldedSource } from "../generators/step.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
@@ -63,7 +60,7 @@ export class AsyncYielded<T>
   #nextWithPipeline<TNext, TArgs extends any[]>(
     next: (
       step: IYieldedSource<true, T>,
-      ...args: [...TArgs, IYieldedSignalHolder | undefined]
+      ...args: [...TArgs, IPipelineSource | undefined]
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
@@ -162,7 +159,7 @@ export class AsyncYielded<T>
     options?: IYieldedSignalOptions,
   ): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
-    this.source?.setSignal(options?.signal, "parallel");
+    setSignal(this.source, options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
       parallelAsync(this.step, parallelCount),
       parallelCount,

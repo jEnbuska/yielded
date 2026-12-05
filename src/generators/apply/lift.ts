@@ -1,6 +1,6 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
+import type { IPipelineSource } from "../source.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import type { IYieldedSource } from "../step.ts";
@@ -92,7 +92,7 @@ export function* liftSync<T, TOut>(
     generator: IYieldedSyncGenerator<T>,
     signal: AbortSignal | undefined,
   ) => IYieldedSyncGenerator<TOut>,
-  pipeline: IYieldedSignalHolder | undefined,
+  pipeline: IPipelineSource | undefined,
 ): IYieldedSyncGenerator<TOut> {
   // A generator of its own, so the middleware is only called once the
   // pipeline is pulled, and the result is never the generator it was given.
@@ -108,7 +108,7 @@ export async function* liftAsync<T, TOut>(
     generator: IYieldedSource<true, T>,
     signal: AbortSignal | undefined,
   ) => AsyncGenerator<TOut>,
-  pipeline: IYieldedSignalHolder | undefined,
+  pipeline: IPipelineSource | undefined,
 ): IYieldedAsyncGenerator<TOut> {
   // A generator of its own, so the middleware is called only once the
   // pipeline is pulled, with the signal read then: awaited() or parallel()
