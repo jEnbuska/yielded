@@ -24,7 +24,8 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { IYieldedSource } from "../generators/source.ts";
+import { type IPipelineSource, setSignal } from "../generators/source.ts";
+import type { IStep } from "../generators/step.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 
@@ -35,19 +36,20 @@ export class ParallelYielded<T>
   public constructor(
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
+    before?: IStep,
   ) {
-    super(generator, parallel, source);
+    super(generator, parallel, source, before);
   }
 
   #next<TNext, TArgs extends any[]>(
     next: (...args: TArgs) => IParallelGeneratorSubConfig<T, TNext>,
     ...args: TArgs
   ): IParallelYielded<TNext> {
+    // A ParallelGenerator returns the step before it at once by itself.
     const nextGenerator = ParallelGenerator.create({
       generator: this.generator,
       parallel: this._parallel,
-      pipeline: this.source,
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
@@ -58,7 +60,7 @@ export class ParallelYielded<T>
   }
 
   batch(...args: Parameters<IParallelYielded<T>["batch"]>) {
-    return this.#next(batchParallel, ...args, this.source);
+    return this.#next(batchParallel, ...args);
   }
 
   chunkBy(...args: Parameters<IParallelYielded<T>["chunkBy"]>) {
@@ -84,7 +86,7 @@ export class ParallelYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
   ) {
-    return this.#next(flatMapParallel, callback, this.source);
+    return this.#next(flatMapParallel, callback);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
@@ -110,6 +112,7 @@ export class ParallelYielded<T>
       getEmptyAsyncGenerator<T>(),
       this._parallel,
       this.source,
+      this.step,
     );
   }
 
@@ -127,10 +130,11 @@ export class ParallelYielded<T>
   }
 
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
-    this.source?.setSignal(options?.signal, "awaited");
+    setSignal(this.source, options?.signal, "awaited");
     return new AsyncYielded<Awaited<T>>(
       parallelToAwaited(this.generator, this._parallel),
       this.source,
+      this.step,
     );
   }
 
@@ -139,9 +143,9 @@ export class ParallelYielded<T>
     options?: IYieldedSignalOptions,
   ): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
-    this.source?.setSignal(options?.signal, "parallel");
+    setSignal(this.source, options?.signal, "parallel");
     return new ParallelYielded(
-      parallelUpdate(this.generator, this._parallel, count, this.source),
+      parallelUpdate(this.generator, this._parallel, count),
       count,
       this.source,
     );

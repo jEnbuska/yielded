@@ -1,7 +1,7 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedForEach<T, TFlow extends IYieldedFlow> {
   /**
@@ -37,7 +37,7 @@ export interface IYieldedForEach<T, TFlow extends IYieldedFlow> {
 }
 
 export async function forEachAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   callback: (next: T, index: number) => void,
 ): Promise<void> {
   let index = 0;

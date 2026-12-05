@@ -17,12 +17,9 @@ import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type {
-  IYieldedSignalHolder,
-  IYieldedSource,
-} from "../generators/source.ts";
+import { type IPipelineSource, setSignal } from "../generators/source.ts";
+import type { IStep, IYieldedSource } from "../generators/step.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -35,67 +32,51 @@ export class AsyncYielded<T>
 {
   public constructor(
     generator: IYieldedAsyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
+    before?: IStep,
   ) {
-    super(generator, source);
-  }
-
-  #next<TNext, TArgs extends any[]>(
-    next: (
-      generator: IYieldedAsyncGenerator<T>,
-      ...args: TArgs
-    ) => IYieldedAsyncGenerator<TNext>,
-    ...args: TArgs
-  ) {
-    return new AsyncYielded<TNext>(next(this.generator, ...args), this.source);
+    super(generator, source, before);
   }
 
   /**
-   * `#next`, for an operator whose input stops at the abort of the
-   * pipeline's signal: it gets its input through `untilAbortedAsync`, which
-   * reads the signal once the operator starts reading, since a `parallel()`
-   * after it may give the signal. A step that was waiting when the signal
-   * aborted, or that a `parallel(n)` after it pulls again, then calls no
-   * callback and reads nothing more.
+   * The step after this one: `next` gets this step to read, which stops at
+   * once when the pipeline is returned (src/STOPPING.md), then `args`.
    */
-  #nextUntilAborted<TNext, TArgs extends any[]>(
+  #next<TNext, TArgs extends any[]>(
     next: (
-      generator: AsyncIterable<T>,
+      step: IYieldedSource<true, T>,
       ...args: TArgs
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(untilAbortedAsync(this.generator, this.source), ...args),
+      next(this.step, ...args),
       this.source,
+      this.step,
     );
   }
 
-  /**
-   * `#next`, for an operator that checks the pipeline's signal itself,
-   * beyond its input: it gets the pipeline's source last, and reads the
-   * signal from it when it runs, since a `parallel()` after it may give the
-   * signal.
-   */
-  #nextWithSignal<TNext, TArgs extends any[]>(
+  /** `#next`, for a step that also reads the pipeline's signal. */
+  #nextWithPipeline<TNext, TArgs extends any[]>(
     next: (
-      generator: IYieldedAsyncGenerator<T>,
-      ...args: [...TArgs, IYieldedSignalHolder | undefined]
+      step: IYieldedSource<true, T>,
+      ...args: [...TArgs, IPipelineSource | undefined]
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(this.generator, ...args, this.source),
+      next(this.step, ...args, this.source),
       this.source,
+      this.step,
     );
   }
 
   batch(...args: Parameters<IAsyncYielded<T>["batch"]>) {
-    return this.#nextUntilAborted(batchAsync, ...args);
+    return this.#next(batchAsync, ...args);
   }
 
   chunkBy(...args: Parameters<IAsyncYielded<T>["chunkBy"]>) {
-    return this.#nextUntilAborted(chunkByAsync, ...args);
+    return this.#next(chunkByAsync, ...args);
   }
 
   filter<TOut extends T>(
@@ -106,7 +87,7 @@ export class AsyncYielded<T>
 
   filter(...args: unknown[]) {
     // @ts-expect-error
-    return this.#nextUntilAborted(filterAsync, ...args);
+    return this.#next(filterAsync, ...args);
   }
 
   flat<Depth extends number = 1>(
@@ -121,7 +102,7 @@ export class AsyncYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
   ) {
-    return this.#nextWithSignal(flatMapAsync, callback);
+    return this.#next(flatMapAsync, callback);
   }
 
   lift<TOut = never>(
@@ -130,11 +111,11 @@ export class AsyncYielded<T>
       signal: AbortSignal | undefined,
     ) => AsyncGenerator<TOut>,
   ) {
-    return this.#nextWithSignal(liftAsync, middleware);
+    return this.#nextWithPipeline(liftAsync, middleware);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
-    return this.#nextUntilAborted(mapAsync, mapper);
+    return this.#next(mapAsync, mapper);
   }
 
   drop(count: number) {
@@ -158,11 +139,11 @@ export class AsyncYielded<T>
   }
 
   takeWhile(...args: Parameters<IAsyncYielded<T>["takeWhile"]>) {
-    return this.#nextUntilAborted(takeWhileAsync, ...args);
+    return this.#next(takeWhileAsync, ...args);
   }
 
   tap(...args: Parameters<IAsyncYielded<T>["tap"]>) {
-    return this.#nextUntilAborted(tapAsync, ...args);
+    return this.#next(tapAsync, ...args);
   }
 
   reversed() {
@@ -170,7 +151,7 @@ export class AsyncYielded<T>
   }
 
   sorted(compareFn?: (a: T, b: T) => number) {
-    return this.#nextWithSignal(sortedAsync, compareFn);
+    return this.#next(sortedAsync, compareFn);
   }
 
   parallel(
@@ -178,15 +159,15 @@ export class AsyncYielded<T>
     options?: IYieldedSignalOptions,
   ): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
-    this.source?.setSignal(options?.signal, "parallel");
+    setSignal(this.source, options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallelAsync(this.generator, parallelCount, this.source),
+      parallelAsync(this.step, parallelCount),
       parallelCount,
       this.source,
     );
   }
 
   mapPairwise<TOut>(mapper: (previous: T, next: T) => IMaybeAsync<TOut>) {
-    return this.#nextUntilAborted(mapPairwiseAsync, mapper);
+    return this.#next(mapPairwiseAsync, mapper);
   }
 }

@@ -6,8 +6,7 @@ import type {
   IYieldedIterableSource,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
+import type { IYieldedSource } from "../step.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
 import {
@@ -91,20 +90,21 @@ function assertFlattenable<T>(
 }
 
 export async function* flatMapAsync<T, TOut>(
-  generator: IYieldedAsyncGenerator<T>,
+  input: IYieldedSource<true, T>,
   callback: (
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
-  for await (const next of untilAbortedAsync(generator, pipeline)) {
+  for await (const next of input) {
     const out = await callback(next, index++);
+    // Stopped while the mapper ran, or between the inner items: read no more.
+    if (input.stopped) return;
     assertFlattenable<TOut>(out);
-    const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
-    for await (const item of untilAbortedAsync(inner, pipeline)) {
+    for await (const item of asyncIterableProviderToAsyncIterable<TOut>(out)) {
       yield item;
+      if (input.stopped) return;
     }
   }
 }
@@ -114,21 +114,20 @@ export function flatMapParallel<T, TOut>(
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IParallelGeneratorSubConfig<T, Awaited<TOut>> {
   let index = 0;
   return {
     name: "flatMap",
-    async *onNext(next) {
+    async *onNext(next, step) {
       const value = await callback(next, index++);
-      // The mapper was in progress when the signal aborted: don't read what
-      // it returned. ParallelGenerator checks between the inner items.
-      if (pipeline?.signal?.aborted) return;
+      // Stopped while the mapper ran, or between the inner items: read no more.
+      if (step.stopped) return;
       assertFlattenable<TOut>(value);
       for await (const item of asyncIterableProviderToAsyncIterable<TOut>(
         value,
       )) {
         yield item;
+        if (step.stopped) return;
       }
     },
   };

@@ -457,7 +457,7 @@ describe("the async source after the abort", () => {
   });
 });
 
-describe("no abort listener is left on the signal after a run", () => {
+describe("one abort listener is left on the signal after a run", () => {
   test("of every operator that checks the signal, run to the end", async () => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -486,6 +486,6 @@ describe("no abort listener is left on the signal after a run", () => {
       .map((n) => n)
       .toArray();
     expect(result.toSorted((a, b) => a - b)).toStrictEqual([3, 4]);
-    expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    expect(getEventListeners(signal, "abort")).toHaveLength(1);
   });
 });

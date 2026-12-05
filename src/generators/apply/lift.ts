@@ -1,9 +1,9 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
+import type { IPipelineSource } from "../source.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { IYieldedGenerator } from "../types.ts";
-import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   /**
@@ -92,32 +92,27 @@ export function* liftSync<T, TOut>(
     generator: IYieldedSyncGenerator<T>,
     signal: AbortSignal | undefined,
   ) => IYieldedSyncGenerator<TOut>,
-  pipeline: IYieldedSignalHolder | undefined,
+  pipeline: IPipelineSource | undefined,
 ): IYieldedSyncGenerator<TOut> {
   // A generator of its own, so the middleware is only called once the
   // pipeline is pulled, and the result is never the generator it was given.
   // The signal is read then too: an awaited() or parallel() after this step
-  // may give it. The middleware's output isn't wrapped in untilAborted: the
-  // awaited() or parallel() that has the signal already stops pulling the
-  // sync steps at its abort, and yield* keeps passing throw() on to the
-  // middleware.
+  // may give it. Its abort stops the sync source, so the middleware reads
+  // nothing more, and yield* keeps passing throw() on to the middleware.
   yield* middleware(generator, pipeline?.signal);
 }
 
 export async function* liftAsync<T, TOut>(
-  generator: IYieldedAsyncGenerator<T>,
+  input: IYieldedSource<true, T>,
   middleware: (
-    generator: IYieldedAsyncGenerator<T>,
+    generator: IYieldedSource<true, T>,
     signal: AbortSignal | undefined,
   ) => AsyncGenerator<TOut>,
-  pipeline: IYieldedSignalHolder | undefined,
+  pipeline: IPipelineSource | undefined,
 ): IYieldedAsyncGenerator<TOut> {
-  // Read when it runs: awaited() or parallel() may give it after this step.
-  const signal = pipeline?.signal;
-  for await (const next of untilAbortedAsync(
-    middleware(generator, signal),
-    pipeline,
-  )) {
-    yield next;
-  }
+  // A generator of its own, so the middleware is called only once the
+  // pipeline is pulled, with the signal read then: awaited() or parallel()
+  // may give it after this step. The middleware reads `input`, which gives
+  // nothing more once the pipeline stops.
+  yield* middleware(input, pipeline?.signal);
 }

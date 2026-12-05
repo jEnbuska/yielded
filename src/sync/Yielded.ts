@@ -3,7 +3,6 @@ import type { IAsyncYielded } from "../async/types.ts";
 import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
-import { untilAborted } from "../generators/apply/utils/untilAborted.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
@@ -22,8 +21,8 @@ import {
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import {
-  AsyncSource,
-  type IYieldedSource,
+  type IPipelineSource,
+  setSignal,
   SyncSource,
 } from "../generators/source.ts";
 import type { IYieldedGenerator } from "../generators/types.ts";
@@ -36,7 +35,7 @@ import type { IYielded } from "./types.ts";
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     generator: IYieldedSyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
   ) {
     super(generator, source);
   }
@@ -139,8 +138,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      const asyncSource = new AsyncSource(iterable, signal);
-      return new AsyncYielded(asyncSource, asyncSource) as any;
+      return new AsyncYielded(iterable[Symbol.asyncIterator](), {
+        signal,
+      }) as any;
     }
     if (signal !== undefined) {
       throw new TypeError(
@@ -225,10 +225,12 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   }
 
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
-    this.source?.setSignal(options?.signal, "awaited");
+    setSignal(this.source, options?.signal, "awaited");
+    // Stopping it stops the sync source at once.
     return new AsyncYielded<Awaited<T>>(
-      syncToAwaited(untilAborted(this.generator, this.source)),
+      syncToAwaited(this.generator),
       this.source,
+      this.source as SyncSource<unknown>,
     );
   }
 
@@ -245,9 +247,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     options?: IYieldedSignalOptions,
   ): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
-    this.source?.setSignal(options?.signal, "parallel");
+    setSignal(this.source, options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, count, this.source),
+      parallel(this.generator, count),
       count,
       this.source,
     );

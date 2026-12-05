@@ -1,5 +1,5 @@
-import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
-import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import type { IPipelineSource } from "../../src/generators/source.ts";
+import { asyncStep, type IYieldedSource } from "../../src/generators/step.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   reduceAsync,
@@ -33,16 +33,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): unknown;
   async?(
-    input: IYieldedAsyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    input: IYieldedSource<true, any>,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**
@@ -69,8 +69,8 @@ export const resolvers = {
       input.reduce(reducer, ...(initial as [unknown])),
     async: (input, _, reducer: ICallback, ...initial: [] | [unknown]) =>
       reduceAsync(input, reducer, ...(initial as [unknown])),
-    parallel: (pipeline, reducer: ICallback, ...initial: [] | [unknown]) =>
-      reduceParallel(pipeline.signal, reducer, ...(initial as [unknown])),
+    parallel: (_, reducer: ICallback, ...initial: [] | [unknown]) =>
+      reduceParallel(reducer, ...(initial as [unknown])),
     example: { args: [(acc: number, n: number) => acc + n], expected: 6 },
     callback: (hook) => [
       (acc: number, n: number) => after(hook(n), acc + n),
@@ -98,13 +98,17 @@ export function runResolver<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
   const input = tracked(values, { throwOnRead });
-  const pipeline: IYieldedSignalHolder = { signal: undefined };
+  const pipeline: IPipelineSource = { signal: undefined };
   const call = () => {
     switch (flow) {
       case "sync":
         return spec.sync!(input.sync(), pipeline, ...args);
       case "async":
-        return spec.async!(input.async(), pipeline, ...args);
+        return spec.async!(
+          asyncStep(input.async(), undefined),
+          pipeline,
+          ...args,
+        );
       case "parallel":
         return ParallelGeneratorResolver.run({
           generator: input.async(),

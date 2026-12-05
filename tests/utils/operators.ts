@@ -1,9 +1,9 @@
 import { parallelToAwaited } from "../../src/generators/apply/awaited.ts";
 import { mapAsync, mapParallel } from "../../src/generators/apply/map.ts";
-import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
 import { ParallelGenerator } from "../../src/generators/parallel/ParallelGenerator.ts";
 import type { IParallelGeneratorSubConfig } from "../../src/generators/parallel/types.ts";
-import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import type { IPipelineSource } from "../../src/generators/source.ts";
+import { asyncStep, type IYieldedSource } from "../../src/generators/step.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   after,
@@ -28,16 +28,16 @@ export interface IOperatorSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): Iterable<unknown>;
   async?(
-    input: IYieldedAsyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    input: IYieldedSource<true, any>,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): AsyncIterable<unknown>;
   parallel?(
-    pipeline: IYieldedSignalHolder,
+    pipeline: IPipelineSource,
     ...args: TArgs
   ): IParallelGeneratorSubConfig<any, unknown>;
   /**
@@ -94,7 +94,7 @@ export function runOperator<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; output: IOutput } {
   const input = tracked(values, { throwOnRead });
-  const pipeline: IYieldedSignalHolder = { signal: undefined };
+  const pipeline: IPipelineSource = { signal: undefined };
   if (flow === "sync") {
     const iterator = spec.sync!(input.sync(), pipeline, ...args)[
       Symbol.iterator
@@ -110,12 +110,11 @@ export function runOperator<TArgs extends unknown[]>(
   }
   const iterable =
     flow === "async"
-      ? spec.async!(input.async(), pipeline, ...args)
+      ? spec.async!(asyncStep(input.async(), undefined), pipeline, ...args)
       : parallelToAwaited(
           ParallelGenerator.create({
             generator: input.async(),
             parallel,
-            pipeline,
             ...spec.parallel!(pipeline, ...args),
           }),
           parallel,

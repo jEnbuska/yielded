@@ -1,5 +1,4 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
@@ -9,6 +8,7 @@ import {
   handleMaxByParallel,
   handleMaxBySync,
 } from "./maxBy.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedMinBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -74,16 +74,16 @@ export function minBySync(
 }
 
 export async function minByAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   callback: (next: T, index: number) => IMaybeAsync<number>,
 ): Promise<T>;
 export async function minByAsync<T, TDefault>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   callback: (next: T, index: number) => IMaybeAsync<number>,
   defaultValue: TDefault,
 ): Promise<T | TDefault>;
 export async function minByAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   callback: (next: unknown, index: number) => IMaybeAsync<number>,
   ...rest: unknown[]
 ): Promise<unknown> {

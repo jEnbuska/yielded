@@ -1,5 +1,4 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import {
@@ -9,6 +8,7 @@ import {
 import type { IResolverReturn, ISharedYieldedResolver } from "../types.ts";
 import { createGeneratorEmptyMsg } from "./utils/createGeneratorEmptyMsg.ts";
 import { getEmptySlot, isEmptySlot } from "./utils/emptySlot.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedMaxBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -99,16 +99,16 @@ export function handleMaxBySync(
 }
 
 export async function maxByAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   callback: (next: T, index: number) => IMaybeAsync<number>,
 ): Promise<T>;
 export async function maxByAsync<T, TDefault>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   callback: (next: T, index: number) => IMaybeAsync<number>,
   defaultValue: TDefault,
 ): Promise<T | TDefault>;
 export async function maxByAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   callback: (next: unknown, index: number) => IMaybeAsync<number>,
   ...rest: unknown[]
 ): Promise<unknown> {
@@ -117,7 +117,7 @@ export async function maxByAsync(
 
 export async function handleMaxByAsync(
   method: keyof ISharedYieldedResolver<any, "async">,
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   callback: (next: unknown, index: number) => IMaybeAsync<number>,
   rest: unknown[],
 ): Promise<unknown> {

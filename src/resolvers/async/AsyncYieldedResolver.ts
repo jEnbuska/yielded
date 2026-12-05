@@ -1,6 +1,7 @@
 import type { IMaybeAsync } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IYieldedSource } from "../../generators/source.ts";
+import type { IPipelineSource } from "../../generators/source.ts";
+import type { IStep } from "../../generators/step.ts";
 import { consumeAsync } from "../apply/consume.ts";
 import { countAsync } from "../apply/count.ts";
 import { everyAsync } from "../apply/every.ts";
@@ -29,21 +30,22 @@ export class AsyncYieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedAsyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
+    before?: IStep,
   ) {
-    super(generator, source);
+    super(generator, source, before);
   }
 
   [Symbol.asyncIterator]() {
-    return this.iterate(this.generator);
+    return this.iterate(this.step);
   }
 
   next() {
-    return this.pull(this.generator);
+    return this.pull(this.step);
   }
 
   return() {
-    return this.generator.return();
+    return this.step.return();
   }
 
   throw(error: any) {
@@ -100,7 +102,7 @@ export class AsyncYieldedResolver<T>
   toSortedIncrementally(
     compare?: (previous: T, next: T) => IMaybeAsync<number>,
   ): Promise<T[]> {
-    return this.resolve(toSortedIncrementallyAsync, compare, this.signal);
+    return this.resolve(toSortedIncrementallyAsync, compare);
   }
 
   toReversed() {

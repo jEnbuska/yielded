@@ -1,8 +1,8 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
   /**
@@ -35,15 +35,15 @@ export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
 }
 
 export function findAsync<T, TOut extends T = T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   predicate: (value: T, index: number) => value is TOut,
 ): Promise<TOut | undefined>;
 export function findAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   predicate: (value: T, index: number) => unknown,
 ): Promise<T | undefined>;
 export async function findAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   predicate: (value: unknown, index: number) => unknown,
 ): Promise<unknown | undefined> {
   let index = 0;

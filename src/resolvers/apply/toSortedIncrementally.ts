@@ -1,5 +1,5 @@
 import type { IMaybeAsync } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 
 export interface IYieldedToSortedIncrementally<T> {
@@ -49,12 +49,15 @@ const MAX_CHUNK_SIZE = 256;
  * A sorted list that takes one item at a time. The items sit in sorted
  * chunks of at most `MAX_CHUNK_SIZE` items, so an insertion takes O(log n)
  * comparisons and moves at most one chunk, instead of half of one big array.
- * Once `signal` aborts, an insertion throws its reason instead of starting
- * another comparison (#253).
+ * Once `input` is stopped, an insertion throws instead of starting another
+ * comparison (#253): no callback starts after the stop (src/STOPPING.md).
  */
-function createSortedList<T>(compareFn: ICompare<T>, signal?: AbortSignal) {
+function createSortedList<T>(
+  compareFn: ICompare<T>,
+  input: { readonly stopped: boolean },
+) {
   const compare: ICompare<T> = (a, b) => {
-    signal?.throwIfAborted();
+    if (input.stopped) throw new Error("The pipeline was stopped");
     return compareFn(a, b);
   };
   const chunks: T[][] = [[]];
@@ -118,12 +121,11 @@ function defaultCompare(a: unknown, b: unknown): number {
 }
 
 export async function toSortedIncrementallyAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  input: IYieldedSource<true, T>,
   compareFn: ICompare<T> = defaultCompare,
-  signal?: AbortSignal,
 ): Promise<T[]> {
-  const sorted = createSortedList(compareFn, signal);
-  for await (const next of generator) {
+  const sorted = createSortedList(compareFn, input);
+  for await (const next of input) {
     await sorted.insert(next);
   }
   return sorted.toArray();
@@ -131,18 +133,16 @@ export async function toSortedIncrementallyAsync<T>(
 
 export function toSortedIncrementallyParallel<T>(
   compareFn: ICompare<T> = defaultCompare,
-  signal?: AbortSignal,
+  input: { readonly stopped: boolean },
 ): IParallelResolverSubConfig<T, T[]> {
-  const sorted = createSortedList(compareFn, signal);
-  // One insertion at a time, in the order the items resolve. Once one
-  // rejects, or the signal aborts, the chain skips the rest, so `compare`
-  // isn't called again.
-  let inserted = Promise.resolve();
+  const sorted = createSortedList(compareFn, input);
   return {
     name: "toSortedIncrementally",
+    // One insertion at a time, in the order the items resolve, and none once
+    // the resolver has settled.
+    oneAtATime: true,
     onNext(value: T) {
-      inserted = inserted.then(() => sorted.insert(value));
-      return inserted;
+      return sorted.insert(value);
     },
     onDone(resolve) {
       resolve(sorted.toArray());

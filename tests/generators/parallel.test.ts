@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../../src/index.ts";
+import type { IAsyncYielded } from "../../src/index.ts";
 import { delay } from "../utils/delay.ts";
+import { sleep } from "../utils/sleep.ts";
 
 describe("parallel", () => {
   test("Parallel 2, 0 values", async () => {
@@ -134,6 +136,122 @@ describe("parallel", () => {
       expect(awaitedMax).toBe(1);
       expect(parallelMax).toBe(3);
       expect(totalMax).toBe(3);
+    });
+  });
+
+  // parallel(n) keeps up to n reads going on the async steps before it. A
+  // step that yields several items per read has items in hand without reading
+  // its source, so once a step after parallel(n) rejects, none of them may
+  // start more work, as in the async flow without parallel(n).
+  describe("steps before parallel(n) start no work after a later step rejects", () => {
+    type Steps = (
+      yielded: IAsyncYielded<number>,
+      work: () => void,
+    ) => IAsyncYielded<number>;
+
+    const steps: Record<string, Steps> = {
+      "flatMap, sync inner iterable": (yielded, work) =>
+        yielded.flatMap(function* (n) {
+          for (let i = 0; i < 5; i++) {
+            work();
+            yield n;
+          }
+        }),
+      "flatMap, async inner iterable": (yielded, work) =>
+        yielded.flatMap(async function* (n) {
+          for (let i = 0; i < 5; i++) {
+            work();
+            await sleep(15);
+            yield n;
+          }
+        }),
+      "flatMap, then map": (yielded, work) =>
+        yielded
+          .flatMap((n) => [n, n, n, n, n])
+          .map(async (n) => {
+            work();
+            await sleep(15);
+            return n;
+          }),
+      "lift, yielding several items per read": (yielded, work) =>
+        yielded.lift(async function* (generator) {
+          for await (const n of generator) {
+            for (let i = 0; i < 5; i++) {
+              work();
+              await sleep(15);
+              yield n;
+            }
+          }
+        }),
+    };
+
+    for (const [name, step] of Object.entries(steps)) {
+      describe(name, () => {
+        for (const count of [1, 4, 8]) {
+          test(`parallel(${count})`, async () => {
+            let rejected = false;
+            let before = 0;
+            let after = 0;
+            async function* source() {
+              for (let i = 1; i <= 10; i++) {
+                await sleep(5);
+                yield i;
+              }
+            }
+            let calls = 0;
+            const result = step(Yielded.from(source()), () => {
+              if (rejected) after++;
+              else before++;
+            })
+              .parallel(count)
+              .map(async (n) => {
+                const call = ++calls;
+                await sleep(40);
+                // The third call rejects once the steps before parallel(n)
+                // have work under way. From here on the pipeline has
+                // rejected.
+                if (call < 3) return n;
+                rejected = true;
+                throw new Error("boom");
+              })
+              .toArray();
+            await expect(result).rejects.toThrow("boom");
+            await sleep(300);
+            expect(before).toBeGreaterThan(0);
+            expect(after).toBe(0);
+          });
+        }
+      });
+    }
+
+    // The error hasn't stopped the pipeline yet when a lift after awaited()
+    // catches it: what the middleware yields then still reaches the resolver.
+    test("a lift after awaited() that catches the error still yields", async () => {
+      async function* source() {
+        for (let i = 1; i <= 5; i++) {
+          await sleep(5);
+          yield i;
+        }
+      }
+      const result = await Yielded.from(source())
+        .flatMap((n) => [n, n])
+        .parallel(4)
+        .map(async (n) => {
+          await sleep(10);
+          if (n === 3) throw new Error("boom");
+          return n;
+        })
+        .awaited()
+        .lift(async function* (generator) {
+          try {
+            for await (const n of generator) yield n;
+          } catch {
+            yield -1;
+          }
+        })
+        .map(async (n) => n)
+        .toArray();
+      expect(result.at(-1)).toBe(-1);
     });
   });
 });

@@ -357,15 +357,15 @@ describe("the pipeline's signal", () => {
       expect(state.read).toStrictEqual([]);
     });
 
-    test("removes its abort listener once it settles", async () => {
+    test("leaves the one abort listener its signal shares", async () => {
       const { signal } = new AbortController();
       const yielded = Yielded.from([1, 2]).awaited({ signal });
       expect(await yielded.next()).toStrictEqual({ done: false, value: 1 });
-      expect(getEventListeners(signal, "abort")).toHaveLength(0);
+      expect(getEventListeners(signal, "abort")).toHaveLength(1);
     });
   });
 
-  describe("removes its abort listeners once the resolver settles", () => {
+  describe("gives a signal one abort listener, however many runs use it", () => {
     const listeners = (signal: AbortSignal) =>
       getEventListeners(signal, "abort");
 
@@ -380,6 +380,28 @@ describe("the pipeline's signal", () => {
         await Yielded.from([1, 2]).awaited({ signal }).toArray();
       for (let i = 0; i < 5; i++)
         await Yielded.from([1, 2]).parallel(2, { signal }).toArray();
+      expect(listeners(signal)).toHaveLength(1);
+    });
+
+    test("its abort stops every run in progress with it", async () => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      let started = 0;
+      const hang = () => {
+        started++;
+        return new Promise<never>(() => {});
+      };
+      const runs = [
+        Yielded.from([1]).awaited({ signal }).map(hang).toArray(),
+        Yielded.from([1]).parallel(2, { signal }).map(hang).toArray(),
+        Yielded.from(Promise.resolve([1]), { signal })
+          .map(hang)
+          .first(),
+      ];
+      await vi.waitFor(() => expect(started).toBe(3));
+      expect(listeners(signal)).toHaveLength(1);
+      controller.abort(abortReason);
+      for (const run of runs) await expect(run).rejects.toBe(abortReason);
       expect(listeners(signal)).toHaveLength(0);
     });
 
@@ -397,13 +419,13 @@ describe("the pipeline's signal", () => {
       test("toArray", async () => {
         const { signal } = new AbortController();
         await create(mode, [1, 2, 3], signal).toArray();
-        expect(listeners(signal)).toHaveLength(0);
+        expect(listeners(signal)).toHaveLength(1);
       });
 
       test("first", async () => {
         const { signal } = new AbortController();
         await create(mode, [1, 2, 3], signal).first();
-        expect(listeners(signal)).toHaveLength(0);
+        expect(listeners(signal)).toHaveLength(1);
       });
 
       // Breaking out of a parallel pipeline's loop doesn't stop its
@@ -414,7 +436,7 @@ describe("the pipeline's signal", () => {
           const { signal } = new AbortController();
           const yielded = create(mode, [1, 2, 3], signal);
           for await (const _ of yielded) if (breakOut) break;
-          expect(listeners(signal)).toHaveLength(0);
+          expect(listeners(signal)).toHaveLength(1);
         },
       );
     });
@@ -446,14 +468,14 @@ describe("the pipeline's signal", () => {
       await expect(
         Yielded.from([1]).parallel(2, { signal }).map(fail).toArray(),
       ).rejects.toThrow("boom");
-      expect(listeners(signal)).toHaveLength(0);
+      expect(listeners(signal)).toHaveLength(1);
     });
 
     test("parallel, then awaited", async () => {
       const { signal } = new AbortController();
       await Yielded.from([1, 2, 3]).parallel(2, { signal }).awaited().first();
       await Yielded.from([1, 2, 3]).parallel(2, { signal }).awaited().toArray();
-      expect(listeners(signal)).toHaveLength(0);
+      expect(listeners(signal)).toHaveLength(1);
     });
   });
 
