@@ -18,7 +18,7 @@ export interface IYieldedBatch<
    *
    * The predicate is called after each item is added to the current batch.
    * It receives that item (`latest`) and its index in the batch
-   * (`indexInBatch`, from `0` in each batch), and should return `true` to
+   * (`index`, from `0` in each batch), and should return `true` to
    * continue adding items to the batch, or `false` to close it, with the item
    * in it, so that the next item starts a new one. When the source ends, a
    * batch that is still open is fed on too.
@@ -28,12 +28,16 @@ export interface IYieldedBatch<
    *
    * It's in the sync and async flows. After `parallel(count)`, switch to the
    * async flow with `awaited()` first. Items then reach `batch` in the order
-   * the parallel steps finish in, not the source's order.
+   * the parallel steps finish in, not the source's order; `parallel(1)` keeps
+   * the source's order.
+   *
+   * The predicate used to get the batch so far: a size limit
+   * `acc => acc.length < n` is now `(latest, index) => index < n - 1`.
    *
    * @example
    * ```ts
    * Yielded.from([1, 2, 3, 4, 5])
-   *   .batch((_, indexInBatch) => indexInBatch < 2)
+   *   .batch((_, index) => index < 2)
    *   .toArray() satisfies number[][] // [[1, 2, 3], [4, 5]]
    * ```
    * ```ts
@@ -43,16 +47,13 @@ export interface IYieldedBatch<
    * ```
    */
   batch(
-    predicate: (
-      latest: T,
-      indexInBatch: number,
-    ) => ICallbackReturn<boolean, TFlow>,
+    predicate: (latest: T, index: number) => ICallbackReturn<boolean, TFlow>,
   ): INextYielded<T[], TFlow>;
 }
 
 export function* batchSync<T>(
   generator: IYieldedSyncGenerator<T>,
-  predicate: (latest: T, indexInBatch: number) => boolean,
+  predicate: (latest: T, index: number) => boolean,
 ): IYieldedSyncGenerator<T[]> {
   let acc: T[] = [];
   for (const next of generator) {
@@ -66,7 +67,7 @@ export function* batchSync<T>(
 
 export async function* batchAsync<T>(
   generator: AsyncIterable<T>,
-  predicate: (latest: T, indexInBatch: number) => IMaybeAsync<boolean>,
+  predicate: (latest: T, index: number) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T[]> {
   let acc: T[] = [];
   for await (const next of generator) {

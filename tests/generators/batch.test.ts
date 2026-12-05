@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { createTestSets } from "../utils/createTestSets.ts";
+import { sleep } from "../utils/sleep.ts";
 
 // batch isn't in the parallel flow.
 const batchFlows = ["sync", "async"] as const;
@@ -12,7 +13,7 @@ describe("batch", () => {
     createTestSets([1, 2, 3]).orderedModes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .batch((_, indexInBatch) => indexInBatch < 2)
+          .batch((_, index) => index < 2)
           .toArray()) satisfies number[][];
 
         expect(result).toStrictEqual([[1, 2, 3]]);
@@ -24,7 +25,7 @@ describe("batch", () => {
     createTestSets([1, 2, 3, 4]).orderedModes.forEach(({ mode, yielded }) => {
       test(mode, async () => {
         const result = (await yielded
-          .batch((_, indexInBatch) => indexInBatch < 2)
+          .batch((_, index) => index < 2)
           .toArray()) satisfies number[][];
 
         expect(result).toStrictEqual([[1, 2, 3], [4]]);
@@ -37,7 +38,7 @@ describe("batch", () => {
       ({ mode, yielded }) => {
         test(mode, async () => {
           const result = (await yielded
-            .batch((_, indexInBatch) => indexInBatch < 2)
+            .batch((_, index) => index < 2)
             .toArray()) satisfies number[][];
           expect(result).toStrictEqual([
             [1, 2, 3],
@@ -54,9 +55,9 @@ describe("batch", () => {
       async (flow) => {
         const calls: [number, number][] = [];
         const result = await fromFlow(flow, [1, 2, 3, 4, 5])
-          .batch((latest: number, indexInBatch: number) => {
-            calls.push([latest, indexInBatch]);
-            return indexInBatch < 2;
+          .batch((latest: number, index: number) => {
+            calls.push([latest, index]);
+            return index < 2;
           })
           .toArray();
         expect(calls).toStrictEqual([
@@ -74,12 +75,12 @@ describe("batch", () => {
     );
 
     test.each(batchFlows)(
-      "%s: false closes the batch with latest in it, and indexInBatch restarts at 0",
+      "%s: false closes the batch with latest in it, and index restarts at 0",
       async (flow) => {
         const indexes: number[] = [];
         const result = await fromFlow(flow, [1, 0, 2, 3, 0, 4])
-          .batch((latest: number, indexInBatch: number) => {
-            indexes.push(indexInBatch);
+          .batch((latest: number, index: number) => {
+            indexes.push(index);
             return latest !== 0;
           })
           .toArray();
@@ -87,5 +88,31 @@ describe("batch", () => {
         expect(result).toStrictEqual([[1, 0], [2, 3, 0], [4]]);
       },
     );
+  });
+
+  describe("after parallel(), through awaited()", () => {
+    test("batches the items in the order they finish in", async () => {
+      const result = await Yielded.from([1, 2, 3, 4])
+        .parallel(4)
+        .map((n: number) => sleep(n === 1 ? 30 : 0).then(() => n))
+        .awaited()
+        .batch((_, index) => index < 1)
+        .toArray();
+      expect(result.flat().at(-1)).toBe(1);
+      expect(result.map((batch) => batch.length)).toStrictEqual([2, 2]);
+    });
+
+    test("keeps the source's order with parallel(1)", async () => {
+      const result = await Yielded.from([1, 2, 3, 4])
+        .parallel(1)
+        .map((n: number) => sleep(n === 1 ? 10 : 0).then(() => n))
+        .awaited()
+        .batch((_, index) => index < 1)
+        .toArray();
+      expect(result).toStrictEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+    });
   });
 });
