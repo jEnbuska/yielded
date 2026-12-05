@@ -63,6 +63,21 @@ await Yielded.from([100, 200, 50, 10])
 // => [10, 50, 100, 200]
 ```
 
+`awaited()` is also how to use `takeWhile` after `parallel(count)`, since it isn't in the parallel flow ([Methods not in every flow](../topics/flows.md#methods-not-in-every-flow)). It then stops at the first item to finish with `false`, not the first one in the source's order ([`takeWhile`](takeWhile.md#parallel)):
+
+```ts
+await Yielded.from([30, 10, 50, 20])
+  .parallel(4)
+  .map(async (n) => {
+    await sleep(n);
+    return n;
+  })
+  .awaited()
+  .takeWhile((n) => n < 40)
+  .toArray();
+// => [10, 20, 30]
+```
+
 ## Buffering and reading ahead
 
 - **After a sync or async step:** `awaited()` buffers nothing and reads nothing ahead. It reads the next item when the step after it asks for one.
@@ -131,4 +146,4 @@ await Yielded.from(numbers())
 ## See also
 
 - Topics: [The three flows](../topics/flows.md), [Abort signals](../topics/abort-signals.md), [Order and concurrency in the parallel flow](../topics/parallel-order.md), [Errors](../topics/errors.md), [Stopping early](../topics/stopping-early.md).
-- Operators: [`parallel`](parallel.md), to run items at once instead; [`Yielded.from`](from.md), which gives an async pipeline straight from an async source.
+- Operators: [`parallel`](parallel.md), to run items at once instead; [`takeWhile`](takeWhile.md), which is used after `parallel(count)` through `awaited()`; [`Yielded.from`](from.md), which gives an async pipeline straight from an async source.
