@@ -105,7 +105,7 @@ export function runResolver<TArgs extends unknown[]>(
         return spec.sync!(input.sync(), pipeline, ...args);
       case "async":
         return spec.async!(
-          asyncStep(input.async(), undefined, pipeline),
+          asyncStep(input.async(), undefined),
           pipeline,
           ...args,
         );

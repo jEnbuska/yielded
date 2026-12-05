@@ -1,5 +1,4 @@
 import type { IYieldedAsyncGenerator } from "./async/types.ts";
-import type { IYieldedSignalHolder } from "./source.ts";
 
 // How a pipeline stops (src/STOPPING.md): every step reads the step before
 // it, and `stop()` stops a step and every step before it, at once. It's the
@@ -50,42 +49,49 @@ export function stop(step: IBefore) {
 }
 
 /**
- * Whether a step of `pipeline` can be stopped while a read of it is under
- * way. Only an abort or a `parallel()` that reads ahead does that: a
- * pipeline with neither is stopped between reads, so its steps are read
- * directly, with nothing to check per item.
- */
-export function canStopMidRead(pipeline: IYieldedSignalHolder | undefined) {
-  return Boolean(pipeline?.signal || pipeline?.readsAhead);
-}
-
-/**
  * `generator`, the step after `before`, as the step after it reads it.
  *
- * `stop()` takes effect at once: it stops `before` right away, so every step
- * before this one is stopped too, without waiting for a read under way. Then
- * it closes `generator` with its own `return()`. It settles once `generator`
- * and the steps before it are closed, but doesn't wait for a `generator`
- * that's busy with a read: that one closes once its read ends.
+ * It reads `generator` one read at a time: a read starts once the one before
+ * it has settled, and checks whether it's stopped first. So reads asked for
+ * at once (by a `parallel()` after it, or a `lift` middleware) never queue up
+ * inside an async generator, where no stop would reach them (#271).
+ *
+ * `stop()` takes effect at once: no read of it starts after it, and the read
+ * under way gives `done` right away, so the step waiting on it ends too. It
+ * stops `before` right away, so every step before this one is stopped too,
+ * then closes `generator` with its own `return()`. It settles once
+ * `generator` and the steps before it are closed, but doesn't wait for a
+ * `generator` that's busy with a read: that one closes once its read ends.
  *
  * `return()` is `generator`'s own.
  */
 export function asyncStep<T>(
   generator: IYieldedAsyncGenerator<T>,
   before: IBefore | undefined,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedSource<true, T> {
   let stopped = false;
-  let reads = 0;
   let closed: Promise<unknown> | undefined;
-  const read = (result: IteratorResult<T, void>) => {
-    reads--;
-    return stopped ? done : result;
-  };
-  const fail = (error: unknown) => {
-    reads--;
-    if (stopped) return done;
-    throw error;
+  /** Settles the read under way, if there's one: `generator` is busy. */
+  let settleRead: ((result: IteratorResult<T, void>) => void) | undefined;
+  let previous: Promise<unknown> = Promise.resolve();
+  const read = (): Promise<IteratorResult<T, void>> => {
+    if (stopped) return Promise.resolve(done);
+    const { promise, resolve, reject } =
+      Promise.withResolvers<IteratorResult<T, void>>();
+    settleRead = resolve;
+    generator.next().then(
+      (result) => {
+        settleRead = undefined;
+        resolve(stopped ? done : result);
+      },
+      (error: unknown) => {
+        settleRead = undefined;
+        // After the stop, an error is dropped like an item.
+        if (stopped) resolve(done);
+        else reject(error);
+      },
+    );
+    return promise;
   };
   const step: IYieldedSource<true, T> = {
     get stopped() {
@@ -93,21 +99,24 @@ export function asyncStep<T>(
     },
     next() {
       if (stopped) return Promise.resolve(done);
-      reads++;
-      return generator.next().then(read, fail);
+      const next = previous.then(read);
+      previous = next.catch(ignore);
+      return next;
     },
     stop() {
       stopped = true;
+      const busy = settleRead !== undefined;
+      settleRead?.(done);
       closed ??= Promise.all([
         before && stop(before),
-        reads ? void stop(generator).catch(ignore) : stop(generator),
+        busy ? void stop(generator).catch(ignore) : stop(generator),
       ]);
       return closed;
     },
     return: (value) => generator.return(value),
     throw: (error) => generator.throw(error),
     [Symbol.asyncIterator]() {
-      return canStopMidRead(pipeline) ? step : generator;
+      return step;
     },
     async [Symbol.asyncDispose]() {
       await step.stop();

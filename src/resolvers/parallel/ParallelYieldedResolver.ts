@@ -50,11 +50,7 @@ export class ParallelYieldedResolver<T>
 
   [Symbol.asyncIterator]() {
     return this.iterate(
-      asyncStep(
-        parallelToAwaited(this.generator, this._parallel),
-        this.step,
-        this.source,
-      ),
+      asyncStep(parallelToAwaited(this.generator, this._parallel), this.step),
     );
   }
 

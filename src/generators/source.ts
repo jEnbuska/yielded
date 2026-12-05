@@ -13,23 +13,8 @@ const done = { done: true, value: undefined } as const;
 class PipelineSignal {
   #signal?: AbortSignal;
 
-  #readsAhead = false;
-
   get signal(): AbortSignal | undefined {
     return this.#signal;
-  }
-
-  /**
-   * Whether a `parallel()` reads ahead from the pipeline's async steps, so
-   * they can be returned while a read of them is under way.
-   */
-  get readsAhead(): boolean {
-    return this.#readsAhead;
-  }
-
-  /** Called by a `parallel()` after an async step. */
-  readAhead(): void {
-    this.#readsAhead = true;
   }
 
   /**
@@ -88,16 +73,6 @@ export class SyncSource<T>
     this.#signal.set(signal, method);
   }
 
-  /** See `PipelineSignal.readsAhead`. */
-  get readsAhead(): boolean {
-    return this.#signal.readsAhead;
-  }
-
-  /** See `PipelineSignal.readAhead`. */
-  readAhead(): void {
-    this.#signal.readAhead();
-  }
-
   /** No read starts once it's called: the next one closes the source. */
   stop(): void {
     this.#stopped = true;
@@ -130,10 +105,11 @@ export class SyncSource<T>
 }
 
 /**
- * The async flow's `SyncSource`. Once it's stopped or returned, no read of it
- * starts, and it drops an item whose read was under way then. Every
- * `return()` waits until the source's iterator is closed, including one
- * called while another is closing it.
+ * The async flow's `SyncSource`: it holds the pipeline's signal, and closes
+ * the source's iterator once. The step over it does the rest (`asyncStep`):
+ * no read starts once it's stopped, and a read under way then gives `done`.
+ * Every `return()` waits until the source's iterator is closed, including
+ * one called while another is closing it.
  */
 export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   readonly #iterator: AsyncIterator<T>;
@@ -158,16 +134,6 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     this.#signal.set(signal, method);
   }
 
-  /** See `PipelineSignal.readsAhead`. */
-  get readsAhead(): boolean {
-    return this.#signal.readsAhead;
-  }
-
-  /** See `PipelineSignal.readAhead`. */
-  readAhead(): void {
-    this.#signal.readAhead();
-  }
-
   [Symbol.asyncIterator]() {
     return this;
   }
@@ -177,8 +143,6 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     try {
       const result = await this.#iterator.next();
       if (result.done) this.#closed = Promise.resolve();
-      // The read was under way when the source was stopped: drop it.
-      else if (this.#closed) return this.return();
       return result;
     } catch (error) {
       this.#closed = Promise.resolve();
@@ -211,12 +175,9 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
 export type IPipelineSource = SyncSource<unknown> | AsyncSource<unknown>;
 
 /**
- * Where a step reads the pipeline's signal, and whether a `parallel()` reads
- * ahead from it: the pipeline's source, which every step shares. The step
- * reads them when it runs, not when it's built, because `awaited()` or
- * `parallel()` may give the signal after the step is built.
+ * Where a step reads the pipeline's signal: the pipeline's source, which
+ * every step shares. The step reads it when it runs, not when it's built,
+ * because `awaited()` or `parallel()` may give the signal after the step is
+ * built.
  */
-export type IYieldedSignalHolder = {
-  readonly signal: AbortSignal | undefined;
-  readonly readsAhead?: boolean;
-};
+export type IYieldedSignalHolder = { readonly signal: AbortSignal | undefined };

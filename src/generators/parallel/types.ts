@@ -18,17 +18,26 @@ export type OnNextIterable<TOut> = AsyncIteratorObject<
   undefined | void
 >;
 
-export type IParallelGeneratorState = "running" | "done" | "aborted";
+/**
+ * `done`: its input ended, or an `onNext` call ended it, and it yields what
+ * it still holds. `stopped`: stopped by the steps after it or the run, or
+ * failed, and it reads and yields nothing more (src/STOPPING.md).
+ */
+export type IParallelGeneratorState = "running" | "done" | "stopped";
 
 /** What one `onNext` call can ask of the parallel step it runs in. */
 export type IParallelStep = {
   /**
-   * Ends the step after the items this call yields: the steps before it are
-   * returned at once, no `onNext` call starts after it, and what the other
-   * calls yield or throw from now on is dropped (`take`, `takeWhile`).
+   * Ends the step once the `onNext` calls under way have finished: the steps
+   * before it are stopped at once, and no `onNext` call starts after it
+   * (`take`, `takeWhile`).
    */
   stop(): void;
-  /** Whether this call's items are dropped: the step stopped or was returned. */
+  /**
+   * Whether the step has ended or been stopped. A call reads it when it
+   * resumes, to drop what came after the stop: only the call knows whether
+   * its item did (`takeWhile`, `flatMap`).
+   */
   readonly stopped: boolean;
 };
 

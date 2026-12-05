@@ -105,7 +105,7 @@ export class AsyncYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
   ) {
-    return this.#nextWithPipeline(flatMapAsync, callback);
+    return this.#next(flatMapAsync, callback);
   }
 
   lift<TOut = never>(
@@ -163,9 +163,6 @@ export class AsyncYielded<T>
   ): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
     this.source?.setSignal(options?.signal, "parallel");
-    // It reads the steps before it ahead, so they can be returned while a
-    // read of them is under way.
-    this.source?.readAhead();
     return new ParallelYielded<Awaited<T>>(
       parallelAsync(this.step, parallelCount),
       parallelCount,

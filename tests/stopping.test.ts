@@ -340,3 +340,71 @@ describe("#164: parallel take(count) reads no item after the count-th", () => {
     expect(seen).toStrictEqual([1, 2]);
   });
 });
+
+// Two cases beyond the tickets, which the design covers too: a step waiting
+// on a busy step is closed at the abort, and reads asked for at once start
+// none after the stop.
+describe("a stop reaches every step that isn't running a callback", () => {
+  /** A source that counts the reads that start after `signal` aborted. */
+  async function* source(
+    state: { reads: number; readsAfter: number },
+    signal: AbortSignal,
+  ) {
+    for (let i = 1; i <= 10; i++) {
+      if (signal.aborted) state.readsAfter++;
+      state.reads++;
+      await sleep(5);
+      yield i;
+    }
+  }
+
+  test("an abort closes a step that waits on a callback that never settles", async () => {
+    const controller = new AbortController();
+    const closed: string[] = [];
+    const result = Yielded.from(
+      source({ reads: 0, readsAfter: 0 }, controller.signal),
+      { signal: controller.signal },
+    )
+      .map(never)
+      .lift(async function* (generator) {
+        try {
+          for await (const n of generator) yield n;
+        } finally {
+          closed.push("middleware");
+        }
+      })
+      .toArray();
+    setTimeout(() => controller.abort(), 10);
+    const error = await result.catch((reason: unknown) => reason);
+    expect(error).toBe(controller.signal.reason);
+    await sleep(20);
+    expect(closed).toStrictEqual(["middleware"]);
+  });
+
+  test("a lift middleware reading several items at once starts no read after the stop", async () => {
+    const controller = new AbortController();
+    const state = { reads: 0, readsAfter: 0 };
+    const result = Yielded.from(source(state, controller.signal), {
+      signal: controller.signal,
+    })
+      .lift(async function* (generator) {
+        while (true) {
+          const reads = await Promise.all([
+            generator.next(),
+            generator.next(),
+            generator.next(),
+          ]);
+          for (const read of reads) {
+            if (read.done) return;
+            yield read.value;
+          }
+        }
+      })
+      .toArray();
+    setTimeout(() => controller.abort(), 7);
+    await result.catch(() => {});
+    await sleep(50);
+    expect(state.reads).toBeGreaterThan(0);
+    expect(state.readsAfter).toBe(0);
+  });
+});

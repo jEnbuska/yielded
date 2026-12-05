@@ -110,11 +110,7 @@ export function runOperator<TArgs extends unknown[]>(
   }
   const iterable =
     flow === "async"
-      ? spec.async!(
-          asyncStep(input.async(), undefined, pipeline),
-          pipeline,
-          ...args,
-        )
+      ? spec.async!(asyncStep(input.async(), undefined), pipeline, ...args)
       : parallelToAwaited(
           ParallelGenerator.create({
             generator: input.async(),

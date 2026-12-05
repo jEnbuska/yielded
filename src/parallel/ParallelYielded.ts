@@ -145,7 +145,7 @@ export class ParallelYielded<T>
     count = toParallelCount(count);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded(
-      parallelUpdate(this.generator, this._parallel, count, this.source),
+      parallelUpdate(this.generator, this._parallel, count),
       count,
       this.source,
     );

@@ -37,7 +37,7 @@ export class AsyncResolversDisposableParent<
     this.step =
       "stopped" in generator && !before
         ? (generator as IYieldedSource<true, T>)
-        : asyncStep(generator, before, source);
+        : asyncStep(generator, before);
   }
 
   [Symbol.asyncDispose](): Promise<void> {
