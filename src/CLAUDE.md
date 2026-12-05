@@ -36,6 +36,11 @@ Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`,
 - Where the native helper's behaviour is defined (argument coercion, errors, closing the source), the async and parallel versions follow it. For example, `flatMap`'s mapper must return an iterable or an iterator in every flow, and a string or a plain value throws a `TypeError`.
 - Code must run on the oldest runtimes the library supports: Node.js 22 (`engines`) and Chrome/Edge 122, Firefox 131 and Safari 18.4. They all have the Iterator helpers and `Promise.withResolvers`, so use those directly. The bundle's syntax is ES2022 (`tsdown.config.ts`). A built-in newer than these runtimes needs the user's OK, since it raises the supported versions, which is a breaking change.
 
+## Code style
+
+- **Functional by default.** Write small functions and closures, and compose them with higher-order functions, rather than classes and imperative state machines. Keep a class only where the platform or a measured speed cost needs one, and say why in a comment: the public `Yielded` classes are the API, and `SyncSource` extends `Iterator` to inherit the native helpers. This is the maintainer's decision on [#314](https://github.com/jEnbuska/yielded/issues/314).
+- **A rule every step shares lives in the functions the steps are built from,** not in a check added to each step. How the async and parallel flows stop is one: read [STOPPING.md](STOPPING.md) before changing how a step reads, closes or stops.
+
 ## Docs
 
 The docs are in three places, and only one of them is the reference:
