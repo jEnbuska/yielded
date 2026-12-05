@@ -56,7 +56,7 @@ describe("Stress Tests - Large Datasets", () => {
           }
         })(),
       )
-        .batch((acc) => acc.length < 1000)
+        .batch((_, indexInBatch) => indexInBatch < 999)
         .take(3)
         .toArray();
 

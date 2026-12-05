@@ -77,6 +77,10 @@ describe("flow switches", () => {
     expectTypeOf(parallel()).not.toHaveProperty("takeWhile");
   });
 
+  test("the parallel flow has no batch", () => {
+    expectTypeOf(parallel()).not.toHaveProperty("batch");
+  });
+
   test("the async flow has no awaited()", () => {
     expectTypeOf(awaited()).not.toHaveProperty("awaited");
   });
@@ -98,9 +102,9 @@ describe("sync", () => {
       >();
     },
     batch: () => {
-      expectTypeOf(sync().batch((acc) => acc.length < 2)).toEqualTypeOf<
-        IYielded<number[]>
-      >();
+      expectTypeOf(
+        sync().batch((_, indexInBatch) => indexInBatch < 1),
+      ).toEqualTypeOf<IYielded<number[]>>();
     },
     drop: () => {
       expectTypeOf(sync().drop(1)).toEqualTypeOf<IYielded<number>>();
@@ -282,7 +286,7 @@ describe("async", () => {
     },
     batch: () => {
       expectTypeOf(
-        awaited().batch(async (acc) => acc.length < 2),
+        awaited().batch(async (_, indexInBatch) => indexInBatch < 1),
       ).toEqualTypeOf<IAsyncYielded<number[]>>();
     },
     drop: () => {
@@ -509,11 +513,6 @@ describe("parallel", () => {
       expectTypeOf(parallel().parallel(3)).toEqualTypeOf<
         IParallelYielded<number>
       >();
-    },
-    batch: () => {
-      expectTypeOf(
-        parallel().batch(async (acc) => acc.length < 2),
-      ).toEqualTypeOf<IParallelYielded<number[]>>();
     },
     drop: () => {
       expectTypeOf(parallel().drop(1)).toEqualTypeOf<
