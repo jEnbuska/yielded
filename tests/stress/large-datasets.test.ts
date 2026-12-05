@@ -47,24 +47,6 @@ describe("Stress Tests - Large Datasets", () => {
       // Should not process all 1M elements due to lazy evaluation
     });
 
-    test("should handle 100k elements with batch", () => {
-      const size = 100_000;
-      const result = Yielded.from(
-        (function* () {
-          for (let i = 0; i < size; i++) {
-            yield i;
-          }
-        })(),
-      )
-        .batch((acc) => acc.length < 1000)
-        .take(3)
-        .toArray();
-
-      expect(result).toHaveLength(3);
-      expect(result[0]).toHaveLength(1000);
-      expect(result[2]).toHaveLength(1000);
-    });
-
     test("should handle 50k elements with flatMap", () => {
       const size = 50_000;
       const result = Yielded.from(

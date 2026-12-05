@@ -1,6 +1,5 @@
 import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
-import { batchAsync } from "../generators/apply/batch.ts";
 import { chunkByAsync } from "../generators/apply/chunkBy.ts";
 import { dropAsync } from "../generators/apply/drop.ts";
 import { dropLastAsync } from "../generators/apply/dropLast.ts";
@@ -85,10 +84,6 @@ export class AsyncYielded<T>
       next(this.generator, ...args, this.source),
       this.source,
     );
-  }
-
-  batch(...args: Parameters<IAsyncYielded<T>["batch"]>) {
-    return this.#nextUntilAborted(batchAsync, ...args);
   }
 
   chunkBy(...args: Parameters<IAsyncYielded<T>["chunkBy"]>) {

@@ -93,11 +93,6 @@ describe("sync", () => {
         IParallelYielded<number>
       >();
     },
-    batch: () => {
-      expectTypeOf(sync().batch((acc) => acc.length < 2)).toEqualTypeOf<
-        IYielded<number[]>
-      >();
-    },
     chunkBy: () => {
       expectTypeOf(sync().chunkBy((next) => next % 2)).toEqualTypeOf<
         IYielded<number[]>
@@ -280,11 +275,6 @@ describe("async", () => {
       expectTypeOf(awaited().parallel(2)).toEqualTypeOf<
         IParallelYielded<number>
       >();
-    },
-    batch: () => {
-      expectTypeOf(
-        awaited().batch(async (acc) => acc.length < 2),
-      ).toEqualTypeOf<IAsyncYielded<number[]>>();
     },
     chunkBy: () => {
       expectTypeOf(awaited().chunkBy(async (next) => next % 2)).toEqualTypeOf<
@@ -517,11 +507,6 @@ describe("parallel", () => {
       expectTypeOf(parallel().parallel(3)).toEqualTypeOf<
         IParallelYielded<number>
       >();
-    },
-    batch: () => {
-      expectTypeOf(
-        parallel().batch(async (acc) => acc.length < 2),
-      ).toEqualTypeOf<IParallelYielded<number[]>>();
     },
     chunkBy: () => {
       expectTypeOf(parallel().chunkBy(async (next) => next % 2)).toEqualTypeOf<

@@ -4,7 +4,6 @@ import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { parallelToAwaited } from "../generators/apply/awaited.ts";
-import { batchParallel } from "../generators/apply/batch.ts";
 import { chunkByParallel } from "../generators/apply/chunkBy.ts";
 import { dropParallel } from "../generators/apply/drop.ts";
 import { dropLastParallel } from "../generators/apply/dropLast.ts";
@@ -55,10 +54,6 @@ export class ParallelYielded<T>
       this._parallel,
       this.source,
     );
-  }
-
-  batch(...args: Parameters<IParallelYielded<T>["batch"]>) {
-    return this.#next(batchParallel, ...args, this.source);
   }
 
   chunkBy(...args: Parameters<IParallelYielded<T>["chunkBy"]>) {
