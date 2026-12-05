@@ -116,9 +116,6 @@ describe("sync", () => {
     take: () => {
       expectTypeOf(sync().take(1)).toEqualTypeOf<IYielded<number>>();
     },
-    takeLast: () => {
-      expectTypeOf(sync().takeLast(1)).toEqualTypeOf<IYielded<number>>();
-    },
     takeWhile: () => {
       expectTypeOf(sync().takeWhile((next) => next < 2)).toEqualTypeOf<
         IYielded<number>
@@ -228,6 +225,9 @@ describe("sync", () => {
     toReversed: () => {
       expectTypeOf(sync().toReversed()).toEqualTypeOf<number[]>();
     },
+    toLast: () => {
+      expectTypeOf(sync().toLast(1)).toEqualTypeOf<number[]>();
+    },
     toArray: () => {
       expectTypeOf(sync().toArray()).toEqualTypeOf<number[]>();
     },
@@ -305,11 +305,6 @@ describe("async", () => {
     },
     take: () => {
       expectTypeOf(awaited().take(1)).toEqualTypeOf<IAsyncYielded<number>>();
-    },
-    takeLast: () => {
-      expectTypeOf(awaited().takeLast(1)).toEqualTypeOf<
-        IAsyncYielded<number>
-      >();
     },
     takeWhile: () => {
       expectTypeOf(awaited().takeWhile(async (next) => next < 2)).toEqualTypeOf<
@@ -452,6 +447,9 @@ describe("async", () => {
     toReversed: () => {
       expectTypeOf(awaited().toReversed()).toEqualTypeOf<Promise<number[]>>();
     },
+    toLast: () => {
+      expectTypeOf(awaited().toLast(1)).toEqualTypeOf<Promise<number[]>>();
+    },
     toArray: () => {
       expectTypeOf(awaited().toArray()).toEqualTypeOf<Promise<number[]>>();
     },
@@ -544,11 +542,6 @@ describe("parallel", () => {
     },
     take: () => {
       expectTypeOf(parallel().take(1)).toEqualTypeOf<
-        IParallelYielded<number>
-      >();
-    },
-    takeLast: () => {
-      expectTypeOf(parallel().takeLast(1)).toEqualTypeOf<
         IParallelYielded<number>
       >();
     },
@@ -689,6 +682,9 @@ describe("parallel", () => {
     },
     toReversed: () => {
       expectTypeOf(parallel().toReversed()).toEqualTypeOf<Promise<number[]>>();
+    },
+    toLast: () => {
+      expectTypeOf(parallel().toLast(1)).toEqualTypeOf<Promise<number[]>>();
     },
     toArray: () => {
       expectTypeOf(parallel().toArray()).toEqualTypeOf<Promise<number[]>>();

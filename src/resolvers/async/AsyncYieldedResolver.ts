@@ -1,4 +1,5 @@
 import type { IMaybeAsync } from "../../general/types.ts";
+import { toCount } from "../../general/utils/count.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSource } from "../../generators/source.ts";
 import { consumeAsync } from "../apply/consume.ts";
@@ -15,6 +16,7 @@ import { reduceAsync } from "../apply/reduce.ts";
 import { someAsync } from "../apply/some.ts";
 import { sumByAsync } from "../apply/sumBy.ts";
 import { toArrayAsync } from "../apply/toArray.ts";
+import { toLastAsync } from "../apply/toLast.ts";
 import { toReversedAsync } from "../apply/toReversed.ts";
 import { toSetAsync } from "../apply/toSet.ts";
 import { toSortedAsync } from "../apply/toSorted.ts";
@@ -176,5 +178,10 @@ export class AsyncYieldedResolver<T>
   last(...args: unknown[]) {
     // @ts-ignore
     return this.resolve(lastAsync, ...args);
+  }
+
+  toLast(count: number): Promise<T[]> {
+    count = toCount("toLast", count);
+    return this.resolve(toLastAsync<T>, count);
   }
 }

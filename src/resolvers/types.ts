@@ -13,6 +13,7 @@ import type { IYieldedReduce } from "./apply/reduce.ts";
 import type { IYieldedSome } from "./apply/some.ts";
 import type { IYieldedSumBy } from "./apply/sumBy.ts";
 import type { IYieldedToArray } from "./apply/toArray.ts";
+import type { IYieldedToLast } from "./apply/toLast.ts";
 import type { IYieldedToReversed } from "./apply/toReversed.ts";
 import type { IYieldedToSet } from "./apply/toSet.ts";
 import type { IYieldedToSorted } from "./apply/toSorted.ts";
@@ -33,6 +34,7 @@ export interface ISharedYieldedResolver<T, TFlow extends IYieldedFlow>
     IYieldedToArray<T, TFlow>,
     IYieldedFirst<T, TFlow>,
     IYieldedLast<T, TFlow>,
+    IYieldedToLast<T, TFlow>,
     IYieldedConsume<TFlow>,
     IYieldedForEach<T, TFlow>,
     IYieldedToSet<T, TFlow> {}

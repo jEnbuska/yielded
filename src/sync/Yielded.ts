@@ -10,7 +10,6 @@ import { dropLastSync } from "../generators/apply/dropLast.ts";
 import { flatSync } from "../generators/apply/flat.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
-import { takeLastSync } from "../generators/apply/takeLast.ts";
 import { takeWhileSync } from "../generators/apply/takeWhile.ts";
 import { tapSync } from "../generators/apply/tap.ts";
 import {
@@ -196,11 +195,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   dropLast(count: number) {
     count = toCount("dropLast", count);
     return this.#next(dropLastSync, count);
-  }
-
-  takeLast(count: number) {
-    count = toCount("takeLast", count);
-    return this.#next(takeLastSync, count);
   }
 
   takeWhile(...args: Parameters<IYielded<T>["takeWhile"]>) {

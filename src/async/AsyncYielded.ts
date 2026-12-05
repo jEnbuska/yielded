@@ -11,7 +11,6 @@ import { mapAsync } from "../generators/apply/map.ts";
 import { mapPairwiseAsync } from "../generators/apply/mapPairwise.ts";
 import { parallelAsync } from "../generators/apply/parallel.ts";
 import { takeAsync } from "../generators/apply/take.ts";
-import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
 import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
@@ -138,11 +137,6 @@ export class AsyncYielded<T>
   take(count: number) {
     count = toCount("take", count);
     return this.#next(takeAsync, count);
-  }
-
-  takeLast(count: number) {
-    count = toCount("takeLast", count);
-    return this.#next(takeLastAsync, count);
   }
 
   takeWhile(...args: Parameters<IAsyncYielded<T>["takeWhile"]>) {

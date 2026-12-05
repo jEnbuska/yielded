@@ -10,7 +10,6 @@ import type { IYieldedFlatMap } from "./apply/flatMap.ts";
 import type { IYieldedMap } from "./apply/map.ts";
 import type { IYieldedMapPairwise } from "./apply/mapPairwise.ts";
 import type { IYieldedTake } from "./apply/take.ts";
-import type { IYieldedTakeLast } from "./apply/takeLast.ts";
 import type { IYieldedTap } from "./apply/tap.ts";
 import type { IYieldedAsyncGenerator } from "./async/types.ts";
 import type { IYieldedParallelGenerator } from "./parallel/types.ts";
@@ -37,7 +36,6 @@ export interface ISharedYieldedOperations<T, TFlow extends IYieldedFlow>
     IYieldedDrop<T, TFlow>,
     IYieldedDropLast<T, TFlow>,
     IYieldedTake<T, TFlow>,
-    IYieldedTakeLast<T, TFlow>,
     IYieldedFilter<T, TFlow>,
     IYieldedMap<T, TFlow>,
     IYieldedFlatMap<T, TFlow>,

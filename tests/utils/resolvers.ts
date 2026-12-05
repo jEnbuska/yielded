@@ -6,6 +6,11 @@ import {
   reduceParallel,
 } from "../../src/resolvers/apply/reduce.ts";
 import {
+  toLastAsync,
+  toLastParallel,
+  toLastSync,
+} from "../../src/resolvers/apply/toLast.ts";
+import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
 } from "../../src/resolvers/parallel/ParallelGeneratorResolver.ts";
@@ -77,6 +82,12 @@ export const resolvers = {
       0,
     ],
     oneAtATime: true,
+  }),
+  toLast: resolver({
+    sync: (input, _, count: number) => toLastSync(input, count),
+    async: (input, _, count: number) => toLastAsync(input, count),
+    parallel: (_, count: number) => toLastParallel(count),
+    example: { args: [2], expected: [2, 3] },
   }),
 } satisfies Record<string, IResolverSpec<any>>;
 
