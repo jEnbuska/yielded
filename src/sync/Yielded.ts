@@ -8,7 +8,6 @@ import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
 import { flatSync } from "../generators/apply/flat.ts";
-import { liftSync } from "../generators/apply/lift.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { takeLastSync } from "../generators/apply/takeLast.ts";
@@ -24,7 +23,6 @@ import {
   type IYieldedSource,
   SyncSource,
 } from "../generators/source.ts";
-import type { IYieldedGenerator } from "../generators/types.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -193,15 +191,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     flatMapper: (next: T, index: number) => IFlatMapSource<TOut, "sync">,
   ): IYielded<TOut> {
     return this.#next((generator) => generator.flatMap(flatMapper));
-  }
-
-  lift<TOut = never>(
-    middleware: (
-      generator: IYieldedGenerator<T, "sync">,
-      signal: AbortSignal | undefined,
-    ) => IYieldedGenerator<TOut, "sync">,
-  ): IYielded<TOut> {
-    return this.#next(liftSync, middleware, this.source);
   }
 
   dropLast(count: number) {

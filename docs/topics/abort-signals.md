@@ -95,7 +95,7 @@ If the signal aborts before the resolver settles:
   ```
 
 - **Every step of the pipeline is closed**, the source included, so a source generator's `finally` blocks run ([The source is closed](stopping-early.md#the-source-is-closed)). The source reads nothing more, also when a sync callback before `awaited()` or `parallel()` is the one that aborts.
-- **No callback starts after the abort**, and no step reads on from `flatMap`'s inner iterables or `lift`'s middleware. A callback that's already running isn't stopped, but what it returns goes no further, and an error it throws is ignored.
+- **No callback starts after the abort**, and no step reads on from `flatMap`'s inner iterables. A callback that's already running isn't stopped, but what it returns goes no further, and an error it throws is ignored.
 - **Iterating with `for await...of` throws the same way**: the loop throws the signal's `reason`.
 
 ```ts
@@ -136,8 +136,6 @@ const pages = Yielded.from(urls)
   })
   .toArray();
 ```
-
-`lift`'s middleware is the one exception: it gets the pipeline's signal as its second argument, or `undefined` when the pipeline has none.
 
 ## A sync pipeline has no signal
 

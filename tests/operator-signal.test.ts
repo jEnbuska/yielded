@@ -238,37 +238,6 @@ describe("a parallel(n) doesn't resume the async steps before it after the abort
     expect(getEventListeners(signal, "abort")).toHaveLength(0);
   });
 
-  test("lift's middleware", async () => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const gate = createGate();
-    const late = lateCalls(signal);
-    let closed = false;
-    const result = Yielded.from([1, 2])
-      .awaited()
-      .lift(async function* (generator) {
-        try {
-          for await (const next of generator) {
-            for (let i = 0; i < 3; i++) {
-              late.callback();
-              yield await gate.hold(next);
-            }
-          }
-        } finally {
-          closed = true;
-        }
-      })
-      .parallel(3, { signal })
-      .toArray();
-    await gate.reached;
-    controller.abort(abortReason);
-    await expect(result).rejects.toBe(abortReason);
-    gate.open();
-    await settle();
-    expect(late.count).toBe(0);
-    expect(closed).toBe(true);
-  });
-
   test("the sync steps before awaited()", async () => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -405,7 +374,7 @@ describe("an error after the abort, before awaited()", () => {
 });
 
 describe("the async source after the abort", () => {
-  test("drops the item it was reading, even for lift's middleware", async () => {
+  test("drops the item it was reading", async () => {
     const controller = new AbortController();
     const { signal } = controller;
     const gate = createGate();
@@ -418,11 +387,8 @@ describe("the async source after the abort", () => {
       })(),
       { signal },
     )
-      .lift(async function* (generator) {
-        for await (const next of generator) {
-          received.push(next);
-          yield next;
-        }
+      .tap((next) => {
+        received.push(next);
       })
       .toArray();
     await gate.reached;
@@ -440,9 +406,6 @@ describe("no abort listener is left on the signal after a run", () => {
     const { signal } = controller;
     const result = await Yielded.from([3, 1, 2])
       .flatMap((n) => [n])
-      .lift(function* (generator) {
-        yield* generator;
-      })
       .awaited({ signal })
       .map((n) => n)
       .filter(() => true)
@@ -453,9 +416,6 @@ describe("no abort listener is left on the signal after a run", () => {
       .chunkBy((n) => n)
       .batch(() => false)
       .flat(2)
-      .lift(async function* (generator) {
-        yield* generator;
-      })
       .parallel(2)
       .map((n) => n)
       .parallel(3)

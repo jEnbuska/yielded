@@ -73,8 +73,7 @@ describe("flow switches", () => {
     >();
   });
 
-  test("the parallel flow has no awaited-only operators", () => {
-    expectTypeOf(parallel()).not.toHaveProperty("lift");
+  test("the async flow has no awaited()", () => {
     expectTypeOf(awaited()).not.toHaveProperty("awaited");
   });
 
@@ -155,13 +154,6 @@ describe("sync", () => {
     mapPairwise: () => {
       expectTypeOf(
         sync().mapPairwise((previous, next) => `${previous}-${next}`),
-      ).toEqualTypeOf<IYielded<string>>();
-    },
-    lift: () => {
-      expectTypeOf(
-        sync().lift(function* (generator) {
-          for (const next of generator) yield String(next);
-        }),
       ).toEqualTypeOf<IYielded<string>>();
     },
 
@@ -359,13 +351,6 @@ describe("async", () => {
     mapPairwise: () => {
       expectTypeOf(
         awaited().mapPairwise(async (previous, next) => `${previous}-${next}`),
-      ).toEqualTypeOf<IAsyncYielded<string>>();
-    },
-    lift: () => {
-      expectTypeOf(
-        awaited().lift(async function* (generator) {
-          for await (const next of generator) yield String(next);
-        }),
       ).toEqualTypeOf<IAsyncYielded<string>>();
     },
 

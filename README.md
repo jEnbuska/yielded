@@ -137,11 +137,11 @@ try {
 
 - If the signal aborts before the resolver settles, the resolver rejects with the signal's `reason` right away, without waiting for the items in progress, as `fetch` does: an `AbortError` `DOMException`, unless you passed one to `abort(reason)`. Every step of the pipeline is closed, the source and the steps before `awaited()` or `parallel()` included (its `finally` blocks run).
 - The source reads nothing more, also when a sync callback before `awaited()` or `parallel()` is the one that aborts.
-- No callback starts after the abort, and no step reads on from `flatMap`'s inner iterables or `lift`'s middleware: a callback already running isn't stopped, but what it returns goes no further.
+- No callback starts after the abort, and no step reads on from `flatMap`'s inner iterables: a callback already running isn't stopped, but what it returns goes no further.
 - A signal that is already aborted when the resolver starts rejects before anything is read from the source.
 - Iterating with `for await` throws the same way.
 - Once the resolver settles, the pipeline no longer listens to the signal, so one long-lived signal can be shared by many pipelines.
-- The signal isn't passed to your callbacks, except to [`lift`](#transforming)'s middleware, as its second argument: give it to the work they do yourself, such as `fetch(url, { signal })`.
+- The signal isn't passed to your callbacks: give it to the work they do yourself, such as `fetch(url, { signal })`.
 
 ## Operators and resolvers
 
@@ -179,7 +179,6 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 | `flatMap(mapper)`     | Maps each item to an iterable or an iterator and flattens it one level. In the parallel flow, the items of different inner iterables may interleave. |
 | `tap(callback)`       | Calls `callback` with each item, for side effects, and passes the item on unchanged. What it returns is ignored and never awaited, in every flow.    |
 | `mapPairwise(mapper)` | Calls `mapper(previous, next)` with each pair of consecutive items and yields what it returns: one item fewer than the source.                       |
-| `lift(middleware)`    | Transforms the pipeline with your own generator function, which gets the pipeline's generator and its `signal`. Not after `parallel(n)`.             |
 
 #### Ordering and batching
 

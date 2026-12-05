@@ -129,24 +129,9 @@ Most operators and resolvers are in all three flows. These aren't:
 | Method                  | Sync | Async | Parallel |
 | ----------------------- | ---- | ----- | -------- |
 | `awaited()`             | Yes  | No    | Yes      |
-| `lift`                  | Yes  | Yes   | No       |
 | `toSortedIncrementally` | No   | Yes   | Yes      |
 
 - `awaited()` isn't on an async pipeline, which is already awaited.
-- `lift` needs the items in one order, so it isn't after `parallel(count)`. Call `awaited()` first:
-
-  ```ts
-  await Yielded.from([3, 1, 2])
-    .parallel(2)
-    .awaited()
-    .lift(async function* (generator) {
-      let sum = 0;
-      for await (const n of generator) yield (sum += n);
-    })
-    .toArray();
-  // => [3, 4, 6]
-  ```
-
 - `toSortedIncrementally` takes a comparator that may be async, so it's only in the async and parallel flows. In the sync flow, use `toSorted`.
 
 TypeScript reports a method that isn't in the pipeline's flow.

@@ -36,8 +36,7 @@ export type IYieldedSignalOptions = {
    * Stops the whole pipeline when aborted, wherever it's given: the resolver
    * throws the signal's `reason`, and every step is closed, the source and
    * the steps before `awaited()` or `parallel()` included. It isn't passed to
-   * the callbacks, except to `lift`'s middleware, as its second argument. A
-   * pipeline has one signal at most: giving it a second one, even the same
+   * the callbacks. A pipeline has one signal at most: giving it a second one, even the same
    * one, throws a `TypeError`. `undefined` gives no signal.
    */
   signal?: AbortSignal;
