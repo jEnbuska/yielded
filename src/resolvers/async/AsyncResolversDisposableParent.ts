@@ -62,7 +62,12 @@ export class AsyncResolversDisposableParent<
     await this.step.return();
   }
 
-  /** Runs `resolver` over the pipeline, and returns it once it settles. */
+  /**
+   * Runs `resolver` over the pipeline, and returns it once it settles. With a
+   * signal, the run rejects at once at the abort, and the resolver's reads
+   * reject from then on, so a resolver still running doesn't take the end of
+   * the run for the end of the items.
+   */
   protected async resolve<TArgs extends any[], TReturn>(
     resolver: (generator: IStep<T>, ...args: TArgs) => Promise<TReturn>,
     ...args: TArgs
@@ -71,7 +76,7 @@ export class AsyncResolversDisposableParent<
       const watch = this.#watch();
       if (!watch) return await resolver(this.step, ...args);
       try {
-        return await watch.race(resolver(watch.reads(this.step), ...args));
+        return await watch.race(resolver(watch.after(this.step), ...args));
       } finally {
         watch.stop();
       }
@@ -82,7 +87,8 @@ export class AsyncResolversDisposableParent<
 
   /**
    * Iterates `step`, the end of the pipeline, as one run, and returns the
-   * pipeline once the iteration ends.
+   * pipeline once the iteration ends. With a signal, a read under way at
+   * the abort rejects at once.
    */
   protected async *iterate<TItem>(
     step: IStep<TItem>,
@@ -115,9 +121,11 @@ export class AsyncResolversDisposableParent<
   /**
    * Watches the signal for one run: one `abort` listener, which returns the
    * pipeline. `race(promise)` rejects with the signal's reason once it has
-   * aborted, `reads(step)` is `step` with every read raced so, and `stop()`
-   * removes the listener. `undefined` without a signal. If the signal has
-   * already aborted, it returns the pipeline and throws the reason.
+   * aborted, `reads(step)` is `step` with every read raced so, `after(step)`
+   * is `step` with every read that ends after the abort rejecting with its
+   * reason, and `stop()` removes the listener. `undefined` without a signal.
+   * If the signal has already aborted, it returns the pipeline and throws the
+   * reason.
    */
   #watch() {
     const { signal } = this;
@@ -140,22 +148,31 @@ export class AsyncResolversDisposableParent<
       promise.catch(ignore);
       return Promise.race([aborted, promise]);
     };
+    const withReads = <TItem>(
+      step: IStep<TItem>,
+      next: () => Promise<IteratorResult<TItem, void>>,
+    ): IStep<TItem> => ({
+      get returned() {
+        return step.returned;
+      },
+      next,
+      return: () => step.return(),
+      throw: (error) => step.throw(error),
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      [Symbol.asyncDispose]: () => step[Symbol.asyncDispose](),
+    });
+    const checked = <TResult>(result: TResult): TResult => {
+      if (signal.aborted) throw signal.reason;
+      return result;
+    };
     return {
       race,
-      reads<TItem>(step: IStep<TItem>): IStep<TItem> {
-        return {
-          get returned() {
-            return step.returned;
-          },
-          next: () => race(step.next()),
-          return: () => step.return(),
-          throw: (error) => step.throw(error),
-          [Symbol.asyncIterator]() {
-            return this;
-          },
-          [Symbol.asyncDispose]: () => step[Symbol.asyncDispose](),
-        };
-      },
+      reads: <TItem>(step: IStep<TItem>) =>
+        withReads(step, () => race(step.next())),
+      after: <TItem>(step: IStep<TItem>) =>
+        withReads(step, () => step.next().then(checked)),
       stop: () => signal.removeEventListener("abort", onAbort),
     };
   }
