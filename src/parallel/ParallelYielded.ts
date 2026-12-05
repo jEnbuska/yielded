@@ -5,7 +5,6 @@ import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { parallelToAwaited } from "../generators/apply/awaited.ts";
 import { batchParallel } from "../generators/apply/batch.ts";
-import { chunkByParallel } from "../generators/apply/chunkBy.ts";
 import { dropParallel } from "../generators/apply/drop.ts";
 import { dropLastParallel } from "../generators/apply/dropLast.ts";
 import { filterParallel } from "../generators/apply/filter.ts";
@@ -57,10 +56,6 @@ export class ParallelYielded<T>
 
   batch(...args: Parameters<IParallelYielded<T>["batch"]>) {
     return this.#next(batchParallel, ...args, this.source);
-  }
-
-  chunkBy(...args: Parameters<IParallelYielded<T>["chunkBy"]>) {
-    return this.#next(chunkByParallel, ...args);
   }
 
   filter<TOut extends T>(fn: (next: T) => next is TOut): IParallelYielded<T>;

@@ -179,22 +179,22 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 | `tap(callback)`       | Calls `callback` with each item, for side effects, and passes the item on unchanged. What it returns is ignored and never awaited, in every flow.    |
 | `mapPairwise(mapper)` | Calls `mapper(previous, next)` with each pair of consecutive items and yields what it returns: one item fewer than the source.                       |
 
-#### Ordering and batching
+#### Batching
 
-| Operator               | What it does                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `batch(predicate)`     | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
-| `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen.                  |
+| Operator           | What it does                                                                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `batch(predicate)` | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
 
 ### Migrating from removed operators
 
-The `sorted` and `reversed` operators are gone: they read the whole source before yielding anything, which is what a resolver does. Use the resolvers instead:
+The operators below are gone: they read the whole source before yielding anything, which is what a resolver does. Use resolvers instead:
 
-| Operator           | Instead                                                                       |
-| ------------------ | ----------------------------------------------------------------------------- |
-| `sorted(compare?)` | `toSorted(compare?)`, or `toSortedIncrementally`, which sorts as items arrive |
-| `reversed()`       | `toReversed()`                                                                |
-| `takeLast(count)`  | `toLast(count)`                                                               |
+| Operator               | Instead                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sorted(compare?)`     | `toSorted(compare?)`, or `toSortedIncrementally`, which sorts as items arrive                                                                                            |
+| `reversed()`           | `toReversed()`                                                                                                                                                           |
+| `takeLast(count)`      | `toLast(count)`                                                                                                                                                          |
+| `chunkBy(keySelector)` | `reduce`, collecting each key's items in a `Map`: `reduce((chunks, item) => chunks.set(keySelector(item), [...(chunks.get(keySelector(item)) ?? []), item]), new Map())` |
 
 To carry on after one, start a new pipeline from its result:
 

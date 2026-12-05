@@ -281,24 +281,6 @@ describe("Stress Tests - Large Datasets", () => {
       expect(result).toHaveLength(10);
       expect(result[9]).toBe(size - 6); // 9994
     });
-
-    test("should handle chunkBy with large dataset", () => {
-      const size = 100_000;
-      const result = Yielded.from(
-        (function* () {
-          for (let i = 0; i < size; i++) {
-            yield i;
-          }
-        })(),
-      )
-        .chunkBy((n) => Math.floor(n / 1000))
-        .take(5)
-        .toArray();
-
-      expect(result).toHaveLength(5);
-      expect(result[0]).toHaveLength(1000);
-      expect(result[4]).toHaveLength(1000);
-    });
   });
 
   describe("Performance benchmarks", () => {

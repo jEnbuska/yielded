@@ -5,7 +5,6 @@ import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
 import { untilAborted } from "../generators/apply/utils/untilAborted.ts";
 import { batchSync } from "../generators/apply/batch.ts";
-import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
 import { flatSync } from "../generators/apply/flat.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
@@ -232,9 +231,5 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   batch(...args: Parameters<IYielded<T>["batch"]>) {
     return this.#next(batchSync, ...args);
-  }
-
-  chunkBy(...args: Parameters<IYielded<T>["chunkBy"]>) {
-    return this.#next(chunkBySync, ...args);
   }
 }
