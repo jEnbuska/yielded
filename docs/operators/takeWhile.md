@@ -49,7 +49,7 @@ await Yielded.from([1, 2, 3, 4])
 
 ### Parallel
 
-`takeWhile` isn't in the parallel flow. After `parallel(count)`, call `awaited()` first, to switch to the async flow:
+`takeWhile` isn't in the parallel flow ([Methods not in every flow](../topics/flows.md#methods-not-in-every-flow)). After `parallel(count)`, call `awaited()` first, to switch to the async flow:
 
 ```ts
 await Yielded.from(pages)
@@ -136,5 +136,5 @@ After `parallel(count)` and `awaited()`, the parallel steps are closed right awa
 ## See also
 
 - Topics: [Order and concurrency in the parallel flow](../topics/parallel-order.md), [Stopping early](../topics/stopping-early.md).
-- Operators: `take`, to stop after a number of items, also in the parallel flow; `filter`, to skip items without stopping; `awaited()`, to switch from the parallel flow to the async one.
+- Operators: `take`, to stop after a number of items, also in the parallel flow; `filter`, to skip items without stopping; [`awaited`](awaited.md), to switch from the parallel flow to the async one.
 - Resolvers: `find` and `some`, to stop at the first match.
