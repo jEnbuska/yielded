@@ -11,8 +11,6 @@ import { liftAsync } from "../generators/apply/lift.ts";
 import { mapAsync } from "../generators/apply/map.ts";
 import { mapPairwiseAsync } from "../generators/apply/mapPairwise.ts";
 import { parallelAsync } from "../generators/apply/parallel.ts";
-import { reversedAsync } from "../generators/apply/reversed.ts";
-import { sortedAsync } from "../generators/apply/sorted.ts";
 import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
@@ -163,14 +161,6 @@ export class AsyncYielded<T>
 
   tap(...args: Parameters<IAsyncYielded<T>["tap"]>) {
     return this.#nextUntilAborted(tapAsync, ...args);
-  }
-
-  reversed() {
-    return this.#next(reversedAsync);
-  }
-
-  sorted(compareFn?: (a: T, b: T) => number) {
-    return this.#nextWithSignal(sortedAsync, compareFn);
   }
 
   parallel(

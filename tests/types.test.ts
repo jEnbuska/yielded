@@ -75,8 +75,6 @@ describe("flow switches", () => {
 
   test("the parallel flow has no awaited-only operators", () => {
     expectTypeOf(parallel()).not.toHaveProperty("lift");
-    expectTypeOf(parallel()).not.toHaveProperty("sorted");
-    expectTypeOf(parallel()).not.toHaveProperty("reversed");
     expectTypeOf(awaited()).not.toHaveProperty("awaited");
   });
 
@@ -165,15 +163,6 @@ describe("sync", () => {
           for (const next of generator) yield String(next);
         }),
       ).toEqualTypeOf<IYielded<string>>();
-    },
-    sorted: () => {
-      expectTypeOf(sync().sorted()).toEqualTypeOf<IYielded<number>>();
-      expectTypeOf(sync().sorted((a, b) => a - b)).toEqualTypeOf<
-        IYielded<number>
-      >();
-    },
-    reversed: () => {
-      expectTypeOf(sync().reversed()).toEqualTypeOf<IYielded<number>>();
     },
 
     // Resolvers
@@ -378,15 +367,6 @@ describe("async", () => {
           for await (const next of generator) yield String(next);
         }),
       ).toEqualTypeOf<IAsyncYielded<string>>();
-    },
-    sorted: () => {
-      expectTypeOf(awaited().sorted()).toEqualTypeOf<IAsyncYielded<number>>();
-      expectTypeOf(awaited().sorted((a, b) => a - b)).toEqualTypeOf<
-        IAsyncYielded<number>
-      >();
-    },
-    reversed: () => {
-      expectTypeOf(awaited().reversed()).toEqualTypeOf<IAsyncYielded<number>>();
     },
 
     // Resolvers

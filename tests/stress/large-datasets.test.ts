@@ -81,18 +81,16 @@ describe("Stress Tests - Large Datasets", () => {
       expect(result).toStrictEqual([0, 0, 1, 2, 2, 4, 3, 6, 4, 8]);
     });
 
-    test("should handle 10k elements with sorted (requires full consumption)", () => {
+    test("should handle 10k elements with toSorted, then a new pipeline", () => {
       const size = 10_000;
-      const result = Yielded.from(
+      const sorted = Yielded.from(
         (function* () {
           for (let i = size - 1; i >= 0; i--) {
             yield i;
           }
         })(),
-      )
-        .sorted((a, b) => a - b)
-        .take(5)
-        .toArray();
+      ).toSorted((a, b) => a - b);
+      const result = Yielded.from(sorted).take(5).toArray();
 
       expect(result).toStrictEqual([0, 1, 2, 3, 4]);
     });
@@ -312,12 +310,7 @@ describe("Stress Tests - Large Datasets", () => {
       const limit = 2500;
       const ascending = Array.from({ length: size }, (_, i) => i);
       const cases = [
-        ["sync reversed", () => Yielded.from(ascending).reversed().toArray()],
         ["sync toReversed", () => Yielded.from(ascending).toReversed()],
-        [
-          "async reversed",
-          () => Yielded.from(ascending).awaited().reversed().toArray(),
-        ],
         [
           "async toReversed",
           () => Yielded.from(ascending).awaited().toReversed(),
@@ -346,18 +339,8 @@ describe("Stress Tests - Large Datasets", () => {
       const sortedRandom = random.toSorted(compare);
       const cases = [
         [
-          "sync sorted, 300k items",
-          () => Yielded.from(random).sorted(compare).toArray(),
-          sortedRandom,
-        ],
-        [
           "sync toSorted, 300k items",
           () => Yielded.from(random).toSorted(compare),
-          sortedRandom,
-        ],
-        [
-          "async sorted, 300k items",
-          () => Yielded.from(random).awaited().sorted(compare).toArray(),
           sortedRandom,
         ],
         [

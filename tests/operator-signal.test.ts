@@ -128,10 +128,6 @@ describe("an async step's callback doesn't start after the abort", () => {
       name: "batch",
       apply: (p, callback) => p.batch(() => (callback(), true)),
     },
-    {
-      name: "sorted",
-      apply: (p, callback) => p.sorted((a, b) => (callback(), a - b)),
-    },
   ];
 
   test.each(operators)(
@@ -271,25 +267,6 @@ describe("a parallel(n) doesn't resume the async steps before it after the abort
     await settle();
     expect(late.count).toBe(0);
     expect(closed).toBe(true);
-  });
-
-  test("sorted's buffer", async () => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const gate = createGate();
-    const late = lateCalls(signal);
-    const result = Yielded.from([3, 1, 2, 5, 4])
-      .awaited()
-      .sorted((a, b) => a - b)
-      .map((n) => (late.callback(), gate.hold(n)))
-      .parallel(3, { signal })
-      .toArray();
-    await gate.reached;
-    controller.abort(abortReason);
-    await expect(result).rejects.toBe(abortReason);
-    gate.open();
-    await settle();
-    expect(late.count).toBe(0);
   });
 
   test("the sync steps before awaited()", async () => {
@@ -476,7 +453,6 @@ describe("no abort listener is left on the signal after a run", () => {
       .chunkBy((n) => n)
       .batch(() => false)
       .flat(2)
-      .sorted((a, b) => a - b)
       .lift(async function* (generator) {
         yield* generator;
       })

@@ -110,16 +110,6 @@ describe("toSorted", () => {
         (it: Iterable<number>, compare: Compare) =>
           Yielded.from(it).parallel(2).toSorted(compare),
       ],
-      [
-        "sync sorted",
-        (it: Iterable<number>, compare: Compare) =>
-          Yielded.from(it).sorted(compare).toArray(),
-      ],
-      [
-        "async sorted",
-        (it: Iterable<number>, compare: Compare) =>
-          Yielded.from(it).awaited().sorted(compare).toArray(),
-      ],
     ] as const;
     cases.forEach(([name, sort]) => {
       test(`${name}: compare's error, after the source has been read`, async () => {
@@ -160,8 +150,6 @@ describe("toSorted", () => {
     void Yielded.from([1]).awaited().toSorted(asyncCompare);
     // @ts-expect-error compare must return a number
     void Yielded.from([1]).parallel(1).toSorted(asyncCompare);
-    // @ts-expect-error compare must return a number
-    void Yielded.from([1]).awaited().sorted(asyncCompare).toArray();
   });
 
   describe("toSorted numbers", () => {
