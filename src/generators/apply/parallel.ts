@@ -2,7 +2,7 @@ import type { IYieldedSignalOptions } from "../../general/types.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
-import { asyncStep, type IStep, oneAtATime } from "../step.ts";
+import { asyncStep, type IStep, type IStoppable, oneAtATime } from "../step.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import { parallelToAwaited } from "./awaited.ts";
@@ -65,9 +65,12 @@ export function parallelAsync<T>(
 }
 
 /** `step`, with its reads made one at a time. */
-function oneReadAtATime<T>(step: IStep<T>): IYieldedAsyncGenerator<T> {
+function oneReadAtATime<T>(
+  step: IStep<T>,
+): IYieldedAsyncGenerator<T> & IStoppable {
   return {
     next: oneAtATime(() => step.next()),
+    stop: () => step.stop(),
     return: () => step.return(),
     throw: (error) => step.throw(error),
     [Symbol.asyncIterator]() {
@@ -86,7 +89,7 @@ export function parallelUpdate<T>(
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
     parallel: nextParallel,
-    // Returning it returns `generator` at once, not once the awaited() step
+    // Stopping it stops `generator` at once, not once the awaited() step
     // between them gets to it.
     generator: asyncStep(
       parallelToAwaited(generator, currentParallel),

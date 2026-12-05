@@ -52,9 +52,9 @@ class PipelineSignal {
  * A pipeline's source, which `Yielded.from` makes: the first step of the
  * pipeline, shared by every step after it, with the pipeline's signal.
  *
- * Once it's returned, no read of it starts (src/STOPPING.md). `stop()` only
+ * Once it's stopped, no read of it starts (src/STOPPING.md). `stop()` only
  * marks it so: the sync steps after it may be running when the pipeline is
- * returned, and close it once their read ends (see `syncStep`).
+ * stopped, and close it once their read ends (see `syncStep`).
  *
  * It isn't a generator, because a generator that hasn't started doesn't
  * close what it wraps when it's returned. `return()` closes the source's
@@ -130,9 +130,10 @@ export class SyncSource<T>
 }
 
 /**
- * The async flow's `SyncSource`. It also drops an item whose read was under
- * way when it was returned. Every `return()` waits until the source's
- * iterator is closed, including one called while another is closing it.
+ * The async flow's `SyncSource`. Once it's stopped or returned, no read of it
+ * starts, and it drops an item whose read was under way then. Every
+ * `return()` waits until the source's iterator is closed, including one
+ * called while another is closing it.
  */
 export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   readonly #iterator: AsyncIterator<T>;
@@ -176,7 +177,7 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     try {
       const result = await this.#iterator.next();
       if (result.done) this.#closed = Promise.resolve();
-      // The read was under way when the source was returned: drop it.
+      // The read was under way when the source was stopped: drop it.
       else if (this.#closed) return this.return();
       return result;
     } catch (error) {
@@ -189,6 +190,11 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     this.#closed ??= Promise.resolve(this.#iterator.return?.());
     await this.#closed;
     return done;
+  }
+
+  /** Stops it at once, and closes the source's iterator: see `IStep.stop`. */
+  stop(): Promise<unknown> {
+    return this.return();
   }
 
   async throw(error: unknown): Promise<IteratorResult<T, void>> {

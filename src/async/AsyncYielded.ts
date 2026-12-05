@@ -22,7 +22,7 @@ import type {
   IYieldedSignalHolder,
   IYieldedSource,
 } from "../generators/source.ts";
-import type { IReturnable, IStep } from "../generators/step.ts";
+import type { IStoppable, IStep } from "../generators/step.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -36,7 +36,7 @@ export class AsyncYielded<T>
   public constructor(
     generator: IYieldedAsyncGenerator<T>,
     source?: IYieldedSource,
-    before?: IReturnable,
+    before?: IStoppable,
   ) {
     super(generator, source, before);
   }

@@ -2,24 +2,31 @@ import type { IYieldedAsyncGenerator } from "./async/types.ts";
 import type { IYieldedSignalHolder } from "./source.ts";
 
 // How a pipeline stops (src/STOPPING.md): every step reads the step before
-// it, and returning a step returns it and every step before it, at once.
+// it, and `stop()` stops a step and every step before it, at once. It's the
+// library's own: `return()` stays the iterators' own.
 
 const done = { done: true, value: undefined } as const;
 
 const ignore = () => {};
 
-/** What a step needs of the step before it: returning it. */
-export interface IReturnable {
-  return(): unknown;
+/** What a step needs of the step before it: stopping it. */
+export interface IStoppable {
+  stop(): Promise<unknown> | unknown;
 }
 
 /**
- * An async step as the step after it reads it. Once it's returned, no read
- * of it starts, and a read under way when it's returned gives `done`.
+ * An async step as the step after it reads it. Once it's stopped, `next()`
+ * returns `done` without calling its iterator's `next()`, and a read under
+ * way when it's stopped gives `done`.
  */
 export type IStep<T> = IYieldedAsyncGenerator<T> & {
-  /** Whether it has been returned. */
-  readonly returned: boolean;
+  /** Whether it has been stopped. */
+  readonly stopped: boolean;
+  /**
+   * Stops it and every step before it, at once, then closes their
+   * iterators: see `asyncStep`.
+   */
+  stop(): Promise<unknown>;
 };
 
 /** Calls `fn`, turning what it throws into a rejection. */
@@ -31,91 +38,102 @@ function settled(fn: () => unknown): Promise<unknown> {
   }
 }
 
+/** A step before another: stoppable, or an iterator from outside. */
+type IBefore = Partial<IStoppable> & { return?(): unknown };
+
+/** Stops `step` if it can be stopped, and returns it otherwise. */
+export function stop(step: IBefore) {
+  return settled(() => (step.stop ? step.stop() : step.return?.()));
+}
+
 /**
- * Whether a step of `pipeline` can be returned while a read of it is under
+ * Whether a step of `pipeline` can be stopped while a read of it is under
  * way. Only an abort or a `parallel()` that reads ahead does that: a
- * pipeline with neither is returned between reads, so its steps are read
+ * pipeline with neither is stopped between reads, so its steps are read
  * directly, with nothing to check per item.
  */
-export function canReturnMidRead(pipeline: IYieldedSignalHolder | undefined) {
+export function canStopMidRead(pipeline: IYieldedSignalHolder | undefined) {
   return Boolean(pipeline?.signal || pipeline?.readsAhead);
 }
 
 /**
  * `generator`, the step after `before`, as the step after it reads it.
  *
- * `return()` takes effect at once: it returns `before` right away, so every
- * step before this one is returned too, without waiting for a read under
- * way, then returns `generator`. It settles once `generator` and the steps
- * before it are closed, but doesn't wait for a `generator` that's busy with
- * a read: that one closes once its read ends.
+ * `stop()` takes effect at once: it stops `before` right away, so every step
+ * before this one is stopped too, without waiting for a read under way. Then
+ * it closes `generator` with its own `return()`. It settles once `generator`
+ * and the steps before it are closed, but doesn't wait for a `generator`
+ * that's busy with a read: that one closes once its read ends.
+ *
+ * `return()` is `generator`'s own.
  */
 export function asyncStep<T>(
   generator: IYieldedAsyncGenerator<T>,
-  before: IReturnable | undefined,
+  before: IBefore | undefined,
   pipeline: IYieldedSignalHolder | undefined,
 ): IStep<T> {
-  let returned = false;
+  let stopped = false;
   let reads = 0;
-  let closed: Promise<typeof done> | undefined;
+  let closed: Promise<unknown> | undefined;
   const read = (result: IteratorResult<T, void>) => {
     reads--;
-    return returned ? done : result;
+    return stopped ? done : result;
   };
   const fail = (error: unknown) => {
     reads--;
-    if (returned) return done;
+    if (stopped) return done;
     throw error;
   };
   const step: IStep<T> = {
-    get returned() {
-      return returned;
+    get stopped() {
+      return stopped;
     },
     next() {
-      if (returned) return Promise.resolve(done);
+      if (stopped) return Promise.resolve(done);
       reads++;
       return generator.next().then(read, fail);
     },
-    return() {
-      returned = true;
+    stop() {
+      stopped = true;
       closed ??= Promise.all([
-        settled(() => before?.return()),
-        reads ? void generator.return().catch(ignore) : generator.return(),
-      ]).then(() => done);
+        before && stop(before),
+        reads ? void stop(generator).catch(ignore) : stop(generator),
+      ]);
       return closed;
     },
-    throw(error) {
-      return generator.throw(error);
-    },
+    return: (value) => generator.return(value),
+    throw: (error) => generator.throw(error),
     [Symbol.asyncIterator]() {
-      return canReturnMidRead(pipeline) ? step : generator;
+      return canStopMidRead(pipeline) ? step : generator;
     },
     async [Symbol.asyncDispose]() {
-      await step.return();
+      await step.stop();
     },
   };
   return step;
 }
 
 /** A sync pipeline's last step, as `awaited()` or `parallel()` reads it. */
-export type ISyncStep<T> = IterableIterator<T, void, void> & {
-  return(): IteratorReturnResult<void>;
-};
+export type ISyncStep<T> = IterableIterator<T, void, void> &
+  IStoppable & {
+    return(): IteratorReturnResult<void>;
+  };
 
 /**
  * The sync steps from `source` to `generator`, as an `awaited()` or a
- * `parallel()` after them reads them: `syncStep`'s `return()` returns them
- * and `source` at once.
+ * `parallel()` after them reads them: `stop()` stops them and `source` at
+ * once.
  *
- * A sync callback in them can abort the signal, and so return them, while
+ * A sync callback in them can abort the signal, and so stop them, while
  * they run: then `source` stops at once, so they read nothing more from it,
- * and they and `source` are closed once the read under way ends.
+ * and they and `source` are closed once the read under way ends. `return()`
+ * is theirs, as for any iterator.
  */
 export function syncStep<T>(
   generator: Iterator<T, unknown, void>,
-  source: IReturnable & { stop(): void },
+  source: { stop(): void; return(): unknown },
 ): ISyncStep<T> {
-  let returned = false;
+  let stopped = false;
   let reading = false;
   const close = () => {
     try {
@@ -126,21 +144,24 @@ export function syncStep<T>(
   };
   const step: ISyncStep<T> = {
     next() {
-      if (returned) return done;
+      if (stopped) return done;
       reading = true;
       try {
         const result = generator.next() as IteratorResult<T, void>;
-        return returned ? done : result;
+        return stopped ? done : result;
       } finally {
         reading = false;
-        if (returned) close();
+        if (stopped) close();
       }
     },
-    return() {
-      if (returned) return done;
-      returned = true;
+    stop() {
+      if (stopped) return;
+      stopped = true;
       source.stop();
       if (!reading) close();
+    },
+    return() {
+      generator.return?.();
       return done;
     },
     [Symbol.iterator]() {

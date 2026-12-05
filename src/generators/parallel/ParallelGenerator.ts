@@ -3,7 +3,7 @@ import {
   assertIsValidParallel,
   throttle,
 } from "../../general/utils/parallel.ts";
-import { oneAtATime } from "../step.ts";
+import { oneAtATime, stop } from "../step.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import type {
   IParallelGeneratorName,
@@ -23,15 +23,6 @@ const returnResult: IteratorReturnResult<void | undefined> = {
 
 const ignore = () => {};
 
-/** Calls `fn`, turning what it throws into a rejection. */
-function settled(fn: () => unknown): Promise<unknown> {
-  try {
-    return Promise.resolve(fn());
-  } catch (error) {
-    return Promise.reject(error);
-  }
-}
-
 type IStarted<TOut> = {
   generator: OnNextGenerator<TOut>;
   first: IteratorResult<TOut, void | undefined>;
@@ -45,8 +36,8 @@ export class ParallelGenerator<
 
   #error?: any;
 
-  /** Whether an `onNext` call stopped this step (`IParallelStep.stop`). */
-  #stopped = false;
+  /** Whether an `onNext` call ended this step (`IParallelStep.stop`). */
+  #ending = false;
 
   /** Closing its input, once it has started. */
   #closingInput?: Promise<unknown>;
@@ -135,20 +126,25 @@ export class ParallelGenerator<
     return this.#state;
   }
 
-  /** Whether it has been returned or has failed (a step: src/STOPPING.md). */
-  get returned(): boolean {
+  /** Whether it has been stopped or has failed (a step: src/STOPPING.md). */
+  get stopped(): boolean {
     return this.#getState() === "aborted";
+  }
+
+  /**
+   * Stops this step and every step before it, at once. It settles once
+   * they're closed, without waiting for the items in progress, and rejects
+   * with an error from closing them.
+   */
+  async stop(): Promise<void> {
+    await this.#abort();
   }
 
   async [Symbol.asyncDispose]() {
     await this.#abort();
   }
 
-  /**
-   * Returns this step and every step before it, at once. It settles once
-   * they're closed, without waiting for the items in progress, and rejects
-   * with an error from closing them.
-   */
+  /** As `stop()`: this isn't a native iterator, and its input stops with it. */
   async return(): Promise<IteratorReturnResult<void | undefined>> {
     await this.#abort();
     return returnResult;
@@ -200,9 +196,9 @@ export class ParallelGenerator<
     return this.#closed!;
   }
 
-  /** Returns its input, once. */
+  /** Stops its input, once. */
   #closeInput(): Promise<unknown> {
-    this.#closingInput ??= settled(() => this.#generator.return?.());
+    this.#closingInput ??= stop(this.#generator);
     this.#closingInput.catch(ignore);
     return this.#closingInput;
   }
@@ -227,8 +223,8 @@ export class ParallelGenerator<
    * its input at once, and starts no `onNext` call after it.
    */
   #stop = () => {
-    if (this.#getState() === "aborted" || this.#stopped) return;
-    this.#stopped = true;
+    if (this.#getState() === "aborted" || this.#ending) return;
+    this.#ending = true;
     void this.#closeInput();
   };
 
@@ -236,12 +232,12 @@ export class ParallelGenerator<
   readonly #step: IParallelStep = ((generator) => ({
     stop: () => generator.#stop(),
     get stopped() {
-      return generator.#stopped || generator.#getState() === "aborted";
+      return generator.#ending || generator.#getState() === "aborted";
     },
   }))(this);
 
   #startOne = async (value: T): Promise<IStarted<TOut> | undefined> => {
-    if (this.#getState() === "aborted" || this.#stopped) return undefined;
+    if (this.#getState() === "aborted" || this.#ending) return undefined;
     const generator = this.#onNext(value, this.#step);
     return { generator, first: await generator.next() };
   };
@@ -252,12 +248,12 @@ export class ParallelGenerator<
       while (true) {
         const buffered = await this.#getNextFromBuffer();
         if (!buffered?.done) return buffered;
-        if (this.#getState() !== "running" || this.#stopped) {
+        if (this.#getState() !== "running" || this.#ending) {
           return this.#handleDone(resolve);
         }
         const next = await this.#generator.next();
         // An item that arrives once the step has stopped is dropped.
-        if (next.done || this.#stopped) return this.#handleDone(resolve);
+        if (next.done || this.#ending) return this.#handleDone(resolve);
         if (this.#getState() === "aborted") return returnResult;
         let generator: OnNextGenerator<TOut>;
         let first: IteratorResult<TOut, void | undefined>;
@@ -316,7 +312,7 @@ export class ParallelGenerator<
       while (this.#pendingWork.length) await Promise.all(this.#pendingWork);
       // An input that this step returned early (`take`, `takeWhile`): an
       // error from closing it is what the reader gets, as in the async flow.
-      if (this.#stopped) {
+      if (this.#ending) {
         try {
           await this.#closingInput;
         } catch (error) {

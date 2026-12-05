@@ -2,8 +2,8 @@ import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSource } from "../../generators/source.ts";
 import {
   asyncStep,
-  type IReturnable,
   type IStep,
+  type IStoppable,
 } from "../../generators/step.ts";
 import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 
@@ -11,11 +11,11 @@ const ignore = () => {};
 
 /**
  * The async and parallel flows' resolvers. A resolver, or a `for await` over
- * the pipeline, is a run of it (src/STOPPING.md): it returns the pipeline
+ * the pipeline, is a run of it (src/STOPPING.md): it stops the pipeline
  * once it settles. The pipeline's signal, given to `Yielded.from` for an
  * async source, or to `awaited()` or `parallel()`, is one more way to end a
  * run: at the abort, the run rejects with the signal's reason at once,
- * without waiting for the items in progress, and returns the pipeline.
+ * without waiting for the items in progress, and stops the pipeline.
  */
 export class AsyncResolversDisposableParent<
   T,
@@ -29,13 +29,13 @@ export class AsyncResolversDisposableParent<
   constructor(
     generator: IYieldedAsyncGenerator<T>,
     source?: IYieldedSource,
-    before?: IReturnable,
+    before?: IStoppable,
   ) {
     super(generator, source);
-    // A ParallelGenerator is a step itself: it returns the step before it at
-    // once, and reads nothing once it's returned.
+    // A ParallelGenerator is a step itself: it stops the step before it at
+    // once, and reads nothing once it's stopped.
     this.step =
-      "returned" in generator && !before
+      "stopped" in generator && !before
         ? (generator as IStep<T>)
         : asyncStep(generator, before, source);
   }
@@ -52,14 +52,14 @@ export class AsyncResolversDisposableParent<
     return this.source?.signal;
   }
 
-  /** Returns the pipeline without waiting. */
+  /** Stops the pipeline without waiting. */
   protected override dispose(): void {
-    this.step.return().catch(ignore);
+    this.step.stop().catch(ignore);
   }
 
-  /** Returns the pipeline, and waits until it's closed. */
+  /** Stops the pipeline, and waits until it's closed. */
   protected override async disposeAsync(): Promise<void> {
-    await this.step.return();
+    await this.step.stop();
   }
 
   /**
@@ -86,7 +86,7 @@ export class AsyncResolversDisposableParent<
   }
 
   /**
-   * Iterates `step`, the end of the pipeline, as one run, and returns the
+   * Iterates `step`, the end of the pipeline, as one run, and stops the
    * pipeline once the iteration ends. With a signal, a read under way at
    * the abort rejects at once.
    */
@@ -103,7 +103,7 @@ export class AsyncResolversDisposableParent<
       }
     } finally {
       watch?.stop();
-      step.return().catch(ignore);
+      step.stop().catch(ignore);
     }
   }
 
@@ -119,12 +119,12 @@ export class AsyncResolversDisposableParent<
   }
 
   /**
-   * Watches the signal for one run: one `abort` listener, which returns the
+   * Watches the signal for one run: one `abort` listener, which stops the
    * pipeline. `race(promise)` rejects with the signal's reason once it has
    * aborted, `reads(step)` is `step` with every read raced so, `after(step)`
    * is `step` with every read that ends after the abort rejecting with its
    * reason, and `stop()` removes the listener. `undefined` without a signal.
-   * If the signal has already aborted, it returns the pipeline and throws the
+   * If the signal has already aborted, it stops the pipeline and throws the
    * reason.
    */
   #watch() {
@@ -152,10 +152,11 @@ export class AsyncResolversDisposableParent<
       step: IStep<TItem>,
       next: () => Promise<IteratorResult<TItem, void>>,
     ): IStep<TItem> => ({
-      get returned() {
-        return step.returned;
+      get stopped() {
+        return step.stopped;
       },
       next,
+      stop: () => step.stop(),
       return: () => step.return(),
       throw: (error) => step.throw(error),
       [Symbol.asyncIterator]() {

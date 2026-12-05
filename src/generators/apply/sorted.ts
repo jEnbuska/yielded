@@ -51,7 +51,7 @@ export async function* sortedAsync<T = never>(
   compareFn: ((a: T, b: T) => number) | undefined,
 ): IYieldedAsyncGenerator<T> {
   const items = await toArrayAsync(input);
-  // Returned while it read: no callback runs after the stop.
-  if (input.returned) return;
+  // Stopped while it read: no callback runs after the stop.
+  if (input.stopped) return;
   yield* items.sort(compareFn);
 }

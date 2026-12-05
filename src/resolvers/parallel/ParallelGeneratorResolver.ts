@@ -1,6 +1,6 @@
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
-import { oneAtATime } from "../../generators/step.ts";
+import { oneAtATime, stop } from "../../generators/step.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 
 type ResolveCallback<TReturn> = (value: TReturn) => void;
@@ -19,7 +19,7 @@ export type IParallelResolverName =
 
 type IParallelResolversArguments<T, TReturn> = {
   /** What it reads: a ParallelGenerator, or the step over one (src/STOPPING.md). */
-  generator: IYieldedParallelGenerator<T> & { readonly returned?: boolean };
+  generator: IYieldedParallelGenerator<T> & { readonly stopped?: boolean };
   parallel: number;
   onNext?: OnNext<T, TReturn>;
   onDone?: OnDone<TReturn>;
@@ -49,7 +49,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
   readonly #parallel: number;
 
   readonly #generator: IYieldedParallelGenerator<T> & {
-    readonly returned?: boolean;
+    readonly stopped?: boolean;
   };
 
   readonly #onNext?: OnNext<T, TReturn>;
@@ -66,7 +66,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   private constructor(
     _name: IParallelResolverName,
-    generator: IYieldedParallelGenerator<T> & { readonly returned?: boolean },
+    generator: IYieldedParallelGenerator<T> & { readonly stopped?: boolean },
     parallel: number,
     onNext?: OnNext<T, TReturn>,
     onDone?: OnDone<TReturn>,
@@ -78,8 +78,8 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#onNext =
       onNext && serial
         ? oneAtATime(async (value: T, resolve: ResolveCallback<TReturn>) => {
-            // None once the resolver has settled or its input was returned.
-            if (this.#settled() || this.#generator.returned) return;
+            // None once the resolver has settled or its input was stopped.
+            if (this.#settled() || this.#generator.stopped) return;
             return onNext(value, resolve);
           })
         : onNext;
@@ -95,7 +95,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#state = "rejected";
     this.#resolvable.reject(error);
     // The caller has its error: one from closing the pipeline goes nowhere.
-    this.#generator.return().catch(ignore);
+    stop(this.#generator).catch(ignore);
     this.#onNextResolvable.resolve();
   };
 
@@ -103,10 +103,10 @@ export class ParallelGeneratorResolver<T, TReturn> {
     if (this.#settled()) return;
     this.#state = "resolved";
     try {
-      // It returns the pipeline before it resolves, as the async flow's
-      // resolvers do when they stop early: an error from closing it is what
-      // the caller gets.
-      await this.#generator.return();
+      // It stops the pipeline before it resolves, as the async flow's
+      // resolvers close it when they stop early: an error from closing it is
+      // what the caller gets.
+      await stop(this.#generator);
     } catch (error) {
       this.#resolvable.reject(error);
       return;

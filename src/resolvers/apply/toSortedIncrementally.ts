@@ -49,15 +49,15 @@ const MAX_CHUNK_SIZE = 256;
  * A sorted list that takes one item at a time. The items sit in sorted
  * chunks of at most `MAX_CHUNK_SIZE` items, so an insertion takes O(log n)
  * comparisons and moves at most one chunk, instead of half of one big array.
- * Once `input` is returned, an insertion throws instead of starting another
+ * Once `input` is stopped, an insertion throws instead of starting another
  * comparison (#253): no callback starts after the stop (src/STOPPING.md).
  */
 function createSortedList<T>(
   compareFn: ICompare<T>,
-  input: { readonly returned: boolean },
+  input: { readonly stopped: boolean },
 ) {
   const compare: ICompare<T> = (a, b) => {
-    if (input.returned) throw new Error("The pipeline was returned");
+    if (input.stopped) throw new Error("The pipeline was stopped");
     return compareFn(a, b);
   };
   const chunks: T[][] = [[]];
@@ -133,7 +133,7 @@ export async function toSortedIncrementallyAsync<T>(
 
 export function toSortedIncrementallyParallel<T>(
   compareFn: ICompare<T> = defaultCompare,
-  input: { readonly returned: boolean },
+  input: { readonly stopped: boolean },
 ): IParallelResolverSubConfig<T, T[]> {
   const sorted = createSortedList(compareFn, input);
   return {

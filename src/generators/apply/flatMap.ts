@@ -7,7 +7,7 @@ import type {
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
-import { canReturnMidRead, type IStep, whileOpen } from "../step.ts";
+import { canStopMidRead, type IStep, whileOpen } from "../step.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
 import {
@@ -99,15 +99,15 @@ export async function* flatMapAsync<T, TOut>(
   pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
-  // The inner iterables are read only while this step is open: returning it
-  // returns `input` too. A pipeline returned only between reads needs no
-  // check (src/STOPPING.md).
-  const isOpen = () => !input.returned;
+  // The inner iterables are read only while this step is open: stopping it
+  // stops `input` too. A pipeline stopped only between reads needs no check
+  // (src/STOPPING.md).
+  const isOpen = () => !input.stopped;
   for await (const next of input) {
     const out = await callback(next, index++);
     assertFlattenable<TOut>(out);
     const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
-    for await (const item of canReturnMidRead(pipeline)
+    for await (const item of canStopMidRead(pipeline)
       ? whileOpen(inner, isOpen)
       : inner) {
       yield item;
