@@ -181,9 +181,9 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 
 #### Batching
 
-| Operator           | What it does                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `batch(predicate)` | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. Not after `parallel(n)`. |
+| Operator           | What it does                                                                                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `batch(predicate)` | Groups items into arrays: before each item after the first joins, `predicate(acc, next, index)` is called with the batch so far, and `false` yields it and starts a new one with `next`. Not after `parallel(n)`. |
 
 ### Migrating from removed operators
 

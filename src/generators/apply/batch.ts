@@ -16,15 +16,16 @@ export interface IYieldedBatch<
    * provided predicate, then feeds each batch as an array to the next
    * operation in the pipeline.
    *
-   * The predicate is called after each item is added to the current batch.
-   * It receives that batch (`acc`, with the item last) and the item's
-   * `index` among all the items, and should return `true` to continue adding
-   * items to the batch, or `false` to close it, with the item in it, so that
-   * the next item starts a new one. When the source ends, a batch that is
-   * still open is fed on too.
+   * The first item starts the first batch without a call. For each item after
+   * it, the predicate is called before the item joins the current batch. It
+   * receives that batch (`acc`, without the item), the item (`next`) and the
+   * item's `index` among all the items, and should return `true` to add
+   * `next` to the batch, or `false` to feed the batch on and start a new one
+   * with `next`. When the source ends, the open batch is fed on too, so a
+   * batch is never empty.
    *
    * In the async flow the predicate may return a `Promise<boolean>`, which
-   * is awaited before the next item is added.
+   * is awaited before `next` joins a batch.
    *
    * It's in the sync and async flows. After `parallel(count)`, switch to the
    * async flow with `awaited()` first. Items then reach `batch` in the order
@@ -34,46 +35,56 @@ export interface IYieldedBatch<
    * @example
    * ```ts
    * Yielded.from([1, 2, 3, 4, 5])
-   *   .batch(acc => acc.length < 3)
-   *   .toArray() satisfies number[][] // [[1, 2, 3], [4, 5]]
+   *   .batch((acc) => acc.length < 2)
+   *   .toArray() satisfies number[][]
+   * // => [[1, 2], [3, 4], [5]]
    * ```
    * ```ts
-   * Yielded.from<number>([])
-   *   .batch(acc => acc.length < 3)
-   *   .toArray() satisfies number[][] // []
+   * Yielded.from([1, 2, 4, 5, 7])
+   *   .batch((acc, next) => next === acc.at(-1)! + 1)
+   *   .toArray() satisfies number[][]
+   * // => [[1, 2], [4, 5], [7]]
    * ```
    */
   batch(
-    predicate: (acc: T[], index: number) => ICallbackReturn<boolean, TFlow>,
+    predicate: (
+      acc: T[],
+      next: T,
+      index: number,
+    ) => ICallbackReturn<boolean, TFlow>,
   ): INextYielded<T[], TFlow>;
 }
 
 export function* batchSync<T>(
   generator: IYieldedSyncGenerator<T>,
-  predicate: (acc: T[], index: number) => boolean,
+  predicate: (acc: T[], next: T, index: number) => boolean,
 ): IYieldedSyncGenerator<T[]> {
   let index = 0;
   let acc: T[] = [];
   for (const next of generator) {
+    if (acc.length && !predicate(acc, next, index)) {
+      yield acc;
+      acc = [];
+    }
     acc.push(next);
-    if (predicate(acc, index++)) continue;
-    yield acc;
-    acc = [];
+    index++;
   }
   if (acc.length) yield acc;
 }
 
 export async function* batchAsync<T>(
   generator: AsyncIterable<T>,
-  predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
+  predicate: (acc: T[], next: T, index: number) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T[]> {
   let index = 0;
   let acc: T[] = [];
   for await (const next of generator) {
+    if (acc.length && !(await predicate(acc, next, index))) {
+      yield acc;
+      acc = [];
+    }
     acc.push(next);
-    if (await predicate(acc, index++)) continue;
-    yield acc;
-    acc = [];
+    index++;
   }
   if (acc.length) yield acc;
 }
