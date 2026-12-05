@@ -30,9 +30,11 @@ export type IYieldedIterableSource<
 /** `Yielded.from`'s options, which give a pipeline its signal. */
 export type IYieldedSignalOptions = {
   /**
-   * Stops the whole pipeline when aborted: the resolver throws the signal's
-   * `reason`, and every step is closed, the source included. It isn't passed
-   * to the callbacks. `undefined` gives no signal.
+   * Stops the whole pipeline when aborted: every step is closed, the source
+   * included, and an async or parallel resolver rejects with the signal's
+   * `reason`. A pipeline that stays sync only stops reading its source, and
+   * its resolver returns what was read. It isn't passed to the callbacks.
+   * `undefined` gives no signal.
    */
   signal?: AbortSignal;
 };

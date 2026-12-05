@@ -37,7 +37,7 @@ export class SyncSource<T>
   }
 
   next(): IteratorResult<T, void> {
-    if (this.#closed || this.signal?.aborted) return this.return();
+    if (this.signal?.aborted) return this.return();
     try {
       const result = this.#iterator.next();
       if (result.done) this.#closed = true;
