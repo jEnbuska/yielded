@@ -2,7 +2,7 @@ const MAX_PARALLEL = 50;
 
 /**
  * Validates and normalises the `count` argument of `take`, `drop`,
- * `takeLast` and `dropLast` the way the native `Iterator.prototype.take`
+ * `dropLast` and `toLast` the way the native `Iterator.prototype.take`
  * and `drop` do, so every flow accepts the same values and gives the same
  * count as the native helpers:
  *

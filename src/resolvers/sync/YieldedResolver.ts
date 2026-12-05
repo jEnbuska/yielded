@@ -1,3 +1,4 @@
+import { toCount } from "../../general/utils/count.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { IYieldedSource } from "../../generators/source.ts";
 import { consumeSync } from "../apply/consume.ts";
@@ -8,6 +9,7 @@ import { lastSync } from "../apply/last.ts";
 import { maxBySync } from "../apply/maxBy.ts";
 import { minBySync } from "../apply/minBy.ts";
 import { sumBySync } from "../apply/sumBy.ts";
+import { toLastSync } from "../apply/toLast.ts";
 import { toReversedSync } from "../apply/toReversed.ts";
 import { toSetSync } from "../apply/toSet.ts";
 import { toSortedSync } from "../apply/toSorted.ts";
@@ -157,5 +159,10 @@ export class YieldedResolver<T>
   last(...args: unknown[]) {
     // @ts-ignore
     return this.resolve(lastSync, ...args);
+  }
+
+  toLast(count: number): T[] {
+    count = toCount("toLast", count);
+    return this.resolve(toLastSync<T>, count);
   }
 }

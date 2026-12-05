@@ -7,7 +7,7 @@ import { createTestSets } from "../utils/createTestSets.ts";
 // -0.5 -> 0, Infinity stays). Where the native helper throws, the method throws
 // the same error type when it's called, with the library's own message.
 
-type ICountMethod = "take" | "drop" | "takeLast" | "dropLast";
+type ICountMethod = "take" | "drop" | "dropLast" | "toLast";
 
 const source = [1, 2, 3];
 
@@ -29,19 +29,19 @@ const valid: Record<
     [5, []],
     [Infinity, []],
   ],
-  takeLast: [
-    [0, []],
-    [1.5, [3]],
-    [-0.5, []],
-    [5, [1, 2, 3]],
-    [Infinity, [1, 2, 3]],
-  ],
   dropLast: [
     [0, [1, 2, 3]],
     [1.5, [1, 2]],
     [-0.5, [1, 2, 3]],
     [5, []],
     [Infinity, []],
+  ],
+  toLast: [
+    [0, []],
+    [1.5, [3]],
+    [-0.5, []],
+    [5, [1, 2, 3]],
+    [Infinity, [1, 2, 3]],
   ],
 };
 
@@ -94,9 +94,25 @@ const invalid: Array<[count: unknown, message: string]> = [
 const nativeLike = {
   take: "take",
   drop: "drop",
-  takeLast: "take",
   dropLast: "drop",
+  toLast: "take",
 } as const;
+
+type IPipeline = ReturnType<
+  typeof createTestSets<number>
+>["modes"][number]["yielded"];
+
+// What each method gives for a count: the operators' items, or toLast's
+// result.
+const resultOf: Record<
+  ICountMethod,
+  (yielded: IPipeline, count: number) => unknown
+> = {
+  take: (yielded, count) => yielded.take(count).toArray(),
+  drop: (yielded, count) => yielded.drop(count).toArray(),
+  dropLast: (yielded, count) => yielded.dropLast(count).toArray(),
+  toLast: (yielded, count) => yielded.toLast(count),
+};
 
 // The error the native helper throws for this count, or undefined where this
 // runtime's native helper accepts it: Node.js 22 and 24 accept finite counts
@@ -121,7 +137,7 @@ describe("count arguments", () => {
         describe(`${method}(${count})`, () => {
           createTestSets(source).modes.forEach(({ mode, yielded }) => {
             test(mode, async () => {
-              expect(await yielded[method](count).toArray()).toStrictEqual(
+              expect(await resultOf[method](yielded, count)).toStrictEqual(
                 expected,
               );
             });

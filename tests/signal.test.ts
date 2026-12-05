@@ -314,6 +314,7 @@ describe("the pipeline's signal", () => {
       ]),
       ["first with a default", (y) => y.first(-1)],
       ["last with a default", (y) => y.last(-1)],
+      ["toLast", (y) => y.toLast(2)],
     ];
 
     describe.each(resolverCalls)("%s", (_, call) => {

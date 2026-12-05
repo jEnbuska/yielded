@@ -276,8 +276,7 @@ describe("Stress Tests - Large Datasets", () => {
         })(),
       )
         .dropLast(5)
-        .takeLast(10)
-        .toArray();
+        .toLast(10);
 
       expect(result).toHaveLength(10);
       expect(result[9]).toBe(size - 6); // 9994
@@ -472,5 +471,28 @@ describe("Stress Tests - Large Datasets", () => {
         expect(data[i]).toBe(i);
       }
     }, 5000);
+  });
+
+  describe("toLast keeps a large count without copying", () => {
+    const size = 200_000;
+    const count = 100_000;
+    // push and shift() took about 1.7 seconds in the sync flow, the ring
+    // buffer a few milliseconds
+    const limit = 1000;
+    const numbers = Array.from({ length: size }, (_, i) => i);
+    const expected = numbers.slice(-count);
+    const cases = [
+      ["sync", () => Yielded.from(numbers).toLast(count)],
+      ["async", () => Yielded.from(numbers).awaited().toLast(count)],
+      ["parallel", () => Yielded.from(numbers).parallel(1).toLast(count)],
+    ] as const;
+    cases.forEach(([name, run]) => {
+      test(name, async () => {
+        const start = Date.now();
+        const result = await run();
+        expect(Date.now() - start).toBeLessThan(limit);
+        expect(result).toStrictEqual(expected);
+      });
+    });
   });
 });

@@ -1,4 +1,5 @@
 import type { IMaybeAsync } from "../../general/types.ts";
+import { toCount } from "../../general/utils/count.ts";
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import { parallelToAwaited } from "../../generators/apply/awaited.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
@@ -17,6 +18,7 @@ import { reduceParallel } from "../apply/reduce.ts";
 import { someParallel } from "../apply/some.ts";
 import { sumByParallel } from "../apply/sumBy.ts";
 import { toArrayParallel } from "../apply/toArray.ts";
+import { toLastParallel } from "../apply/toLast.ts";
 import { toReversedParallel } from "../apply/toReversed.ts";
 import { toSetParallel } from "../apply/toSet.ts";
 import { toSortedParallel } from "../apply/toSorted.ts";
@@ -189,5 +191,13 @@ export class ParallelYieldedResolver<T>
   last(...args: unknown[]) {
     // @ts-ignore
     return this.#apply(lastParallel, ...args);
+  }
+
+  toLast(count: number): Promise<T[]> {
+    count = toCount("toLast", count);
+    // The parallel resolver starts reading as soon as it runs, so a count
+    // of 0 resolves without it, closing the pipeline unread.
+    if (count === 0) return this.resolve(async () => []);
+    return this.#apply(toLastParallel<T>, count);
   }
 }
