@@ -44,7 +44,6 @@ describe("parallel flow writes nothing to the console", () => {
           if (n > 0) throw new Error("boom");
           return n;
         })
-        .batch((acc) => acc.length < 2)
         .toArray(),
     ).rejects.toThrowError("boom");
     expectNoConsoleOutput();

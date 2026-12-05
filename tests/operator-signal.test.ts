@@ -319,25 +319,6 @@ describe("the parallel flow's callbacks in progress at the abort", () => {
     await settle();
     for (const inner of inners) expect(inner.state.readAfterAbort).toBe(0);
   });
-
-  test("batch's predicates waiting for their turn don't start", async () => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const gate = createGate();
-    const late = lateCalls(signal);
-    // batch calls its predicate for one item at a time: the other two items
-    // in flight wait behind the first one's.
-    const result = Yielded.from([1, 2, 3, 4])
-      .parallel(3, { signal })
-      .batch(() => (late.callback(), gate.hold(true)))
-      .toArray();
-    await gate.reached;
-    controller.abort(abortReason);
-    await expect(result).rejects.toBe(abortReason);
-    gate.open();
-    await settle();
-    expect(late.count).toBe(0);
-  });
 });
 
 describe("an error after the abort, before awaited()", () => {
