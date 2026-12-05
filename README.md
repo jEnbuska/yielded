@@ -186,14 +186,15 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 | `batch(predicate)`     | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
 | `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen.                  |
 
-### Migrating from `sorted` and `reversed`
+### Migrating from `sorted`, `reversed` and `takeLast`
 
-The `sorted` and `reversed` operators are gone: they read the whole source before yielding anything, which is what a resolver does. Use the resolvers instead:
+The `sorted`, `reversed` and `takeLast` operators are gone: they read the whole source before yielding anything, which is what a resolver does. Use the resolvers instead:
 
 | Operator           | Instead                                                                       |
 | ------------------ | ----------------------------------------------------------------------------- |
 | `sorted(compare?)` | `toSorted(compare?)`, or `toSortedIncrementally`, which sorts as items arrive |
 | `reversed()`       | `toReversed()`                                                                |
+| `takeLast(count)`  | `toLast(count)`                                                               |
 
 To carry on after one, start a new pipeline from its result:
 
