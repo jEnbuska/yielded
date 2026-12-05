@@ -1,9 +1,9 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 import { getEmptySlot, isEmptySlot } from "./utils/emptySlot.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
   /**
@@ -65,16 +65,16 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
 }
 
 export async function reduceAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
 ): Promise<T>;
 export async function reduceAsync<T, TOut>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
   initialValue: TOut,
 ): Promise<TOut>;
 export async function reduceAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): Promise<unknown> {

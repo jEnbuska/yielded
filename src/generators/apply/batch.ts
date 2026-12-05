@@ -7,6 +7,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedBatch<T, TFlow extends IYieldedFlow> {
   /**
@@ -59,7 +60,7 @@ export function* batchSync<T>(
 }
 
 export async function* batchAsync<T>(
-  generator: AsyncIterable<T>,
+  generator: IYieldedSource<true, T>,
   predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T[]> {
   let index = 0;

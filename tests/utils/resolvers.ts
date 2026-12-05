@@ -1,5 +1,5 @@
-import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
 import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import { asyncStep, type IYieldedSource } from "../../src/generators/step.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   reduceAsync,
@@ -37,7 +37,7 @@ export interface IResolverSpec<TArgs extends unknown[]> {
     ...args: TArgs
   ): unknown;
   async?(
-    input: IYieldedAsyncGenerator<any>,
+    input: IYieldedSource<true, any>,
     pipeline: IYieldedSignalHolder,
     ...args: TArgs
   ): Promise<unknown>;
@@ -104,7 +104,11 @@ export function runResolver<TArgs extends unknown[]>(
       case "sync":
         return spec.sync!(input.sync(), pipeline, ...args);
       case "async":
-        return spec.async!(input.async(), pipeline, ...args);
+        return spec.async!(
+          asyncStep(input.async(), undefined, pipeline),
+          pipeline,
+          ...args,
+        );
       case "parallel":
         return ParallelGeneratorResolver.run({
           generator: input.async(),

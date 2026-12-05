@@ -2,6 +2,7 @@ import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedTap<T, TFlow extends IYieldedFlow> {
   /**
@@ -48,7 +49,7 @@ export function* tapSync<T>(
 }
 
 export async function* tapAsync<T>(
-  generator: AsyncIterable<T>,
+  generator: IYieldedSource<true, T>,
   consumer: (next: T, index: number) => void,
 ): IYieldedAsyncGenerator<T> {
   let index = 0;

@@ -7,6 +7,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedTakeWhile<T, TFlow extends IYieldedFlow> {
   /**
@@ -48,7 +49,7 @@ export function* takeWhileSync<T>(
 }
 
 export async function* takeWhileAsync<T>(
-  generator: AsyncIterable<T>,
+  generator: IYieldedSource<true, T>,
   predicate: (next: T) => IMaybeAsync<boolean>,
 ): IYieldedAsyncGenerator<T> {
   for await (const next of generator) {

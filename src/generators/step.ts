@@ -15,18 +15,21 @@ export interface IStoppable {
 }
 
 /**
- * An async step as the step after it reads it. Once it's stopped, `next()`
- * returns `done` without calling its iterator's `next()`, and a read under
- * way when it's stopped gives `done`.
+ * What a step is passed to read: the step before it, as an iterable with
+ * `stop()`, async or sync as `TAsync` says. Once it's stopped, it returns
+ * `done` without calling its iterator's `next()`, and a read under way when
+ * it's stopped gives `done`. Its `return()` is its iterator's own.
  */
-export type IStep<T> = IYieldedAsyncGenerator<T> & {
+export type IYieldedSource<TAsync extends boolean, T> = (TAsync extends true
+  ? IYieldedAsyncGenerator<T>
+  : IterableIterator<T, void, void>) & {
   /** Whether it has been stopped. */
   readonly stopped: boolean;
   /**
    * Stops it and every step before it, at once, then closes their
    * iterators: see `asyncStep`.
    */
-  stop(): Promise<unknown>;
+  stop(): TAsync extends true ? Promise<unknown> : void;
 };
 
 /** Calls `fn`, turning what it throws into a rejection. */
@@ -71,7 +74,7 @@ export function asyncStep<T>(
   generator: IYieldedAsyncGenerator<T>,
   before: IBefore | undefined,
   pipeline: IYieldedSignalHolder | undefined,
-): IStep<T> {
+): IYieldedSource<true, T> {
   let stopped = false;
   let reads = 0;
   let closed: Promise<unknown> | undefined;
@@ -84,7 +87,7 @@ export function asyncStep<T>(
     if (stopped) return done;
     throw error;
   };
-  const step: IStep<T> = {
+  const step: IYieldedSource<true, T> = {
     get stopped() {
       return stopped;
     },
@@ -113,12 +116,6 @@ export function asyncStep<T>(
   return step;
 }
 
-/** A sync pipeline's last step, as `awaited()` or `parallel()` reads it. */
-export type ISyncStep<T> = IterableIterator<T, void, void> &
-  IStoppable & {
-    return(): IteratorReturnResult<void>;
-  };
-
 /**
  * The sync steps from `source` to `generator`, as an `awaited()` or a
  * `parallel()` after them reads them: `stop()` stops them and `source` at
@@ -132,7 +129,7 @@ export type ISyncStep<T> = IterableIterator<T, void, void> &
 export function syncStep<T>(
   generator: Iterator<T, unknown, void>,
   source: { stop(): void; return(): unknown },
-): ISyncStep<T> {
+): IYieldedSource<false, T> {
   let stopped = false;
   let reading = false;
   const close = () => {
@@ -142,7 +139,7 @@ export function syncStep<T>(
       source.return();
     }
   };
-  const step: ISyncStep<T> = {
+  const step: IYieldedSource<false, T> = {
     next() {
       if (stopped) return done;
       reading = true;
@@ -153,6 +150,9 @@ export function syncStep<T>(
         reading = false;
         if (stopped) close();
       }
+    },
+    get stopped() {
+      return stopped;
     },
     stop() {
       if (stopped) return;

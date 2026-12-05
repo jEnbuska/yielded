@@ -2,7 +2,7 @@ import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import { toArrayAsync } from "../../resolvers/apply/toArray.ts";
 import { toSortedSync } from "../../resolvers/apply/toSorted.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IStep } from "../step.ts";
+import type { IYieldedSource } from "../step.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 
 export interface IYieldedSorted<
@@ -47,7 +47,7 @@ export function* sortedSync<T>(
 }
 
 export async function* sortedAsync<T = never>(
-  input: IStep<T>,
+  input: IYieldedSource<true, T>,
   compareFn: ((a: T, b: T) => number) | undefined,
 ): IYieldedAsyncGenerator<T> {
   const items = await toArrayAsync(input);

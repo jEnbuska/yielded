@@ -3,7 +3,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { IYieldedGenerator } from "../types.ts";
-import type { IStep } from "../step.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   /**
@@ -105,9 +105,9 @@ export function* liftSync<T, TOut>(
 }
 
 export async function* liftAsync<T, TOut>(
-  input: IStep<T>,
+  input: IYieldedSource<true, T>,
   middleware: (
-    generator: IYieldedAsyncGenerator<T>,
+    generator: IYieldedSource<true, T>,
     signal: AbortSignal | undefined,
   ) => AsyncGenerator<TOut>,
   pipeline: IYieldedSignalHolder | undefined,

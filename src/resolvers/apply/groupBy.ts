@@ -1,9 +1,9 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedGroupBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -96,7 +96,7 @@ export function groupBySync(
 }
 
 export async function groupByAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   keySelector: (next: unknown, index: number) => IMaybeAsync<PropertyKey>,
   groups: PropertyKey[] = [],
 ): Promise<unknown> {

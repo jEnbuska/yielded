@@ -2,7 +2,12 @@ import type { IYieldedSignalOptions } from "../../general/types.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
-import { asyncStep, type IStep, type IStoppable, oneAtATime } from "../step.ts";
+import {
+  asyncStep,
+  type IYieldedSource,
+  type IStoppable,
+  oneAtATime,
+} from "../step.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import { parallelToAwaited } from "./awaited.ts";
@@ -58,7 +63,7 @@ export function parallel<T>(
  * reads itself, where nothing can stop them (src/STOPPING.md).
  */
 export function parallelAsync<T>(
-  step: IStep<T>,
+  step: IYieldedSource<true, T>,
   count: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return parallel(oneReadAtATime(step), count);
@@ -66,7 +71,7 @@ export function parallelAsync<T>(
 
 /** `step`, with its reads made one at a time. */
 function oneReadAtATime<T>(
-  step: IStep<T>,
+  step: IYieldedSource<true, T>,
 ): IYieldedAsyncGenerator<T> & IStoppable {
   return {
     next: oneAtATime(() => step.next()),

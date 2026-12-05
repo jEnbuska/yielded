@@ -22,7 +22,7 @@ import {
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import {
   AsyncSource,
-  type IYieldedSource,
+  type IPipelineSource,
   SyncSource,
 } from "../generators/source.ts";
 import { syncStep } from "../generators/step.ts";
@@ -36,7 +36,7 @@ import type { IYielded } from "./types.ts";
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     generator: IYieldedSyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
   ) {
     super(generator, source);
   }

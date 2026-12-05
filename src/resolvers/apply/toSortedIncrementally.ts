@@ -1,5 +1,5 @@
 import type { IMaybeAsync } from "../../general/types.ts";
-import type { IStep } from "../../generators/step.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 
 export interface IYieldedToSortedIncrementally<T> {
@@ -121,7 +121,7 @@ function defaultCompare(a: unknown, b: unknown): number {
 }
 
 export async function toSortedIncrementallyAsync<T>(
-  input: IStep<T>,
+  input: IYieldedSource<true, T>,
   compareFn: ICompare<T> = defaultCompare,
 ): Promise<T[]> {
   const sorted = createSortedList(compareFn, input);

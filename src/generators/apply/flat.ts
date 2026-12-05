@@ -7,6 +7,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import { toFlatDepth } from "./utils/flat.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
   /**
@@ -61,7 +62,7 @@ export function* flatSync<T, const Depth extends number = 1>(
 }
 
 export async function* flatAsync<T, const Depth extends number = 1>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   depth?: Depth,
 ): IYieldedAsyncGenerator<Awaited<FlatArray<T[], Depth>>> {
   depth = toFlatDepth(depth);

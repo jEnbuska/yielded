@@ -192,7 +192,7 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     return done;
   }
 
-  /** Stops it at once, and closes the source's iterator: see `IStep.stop`. */
+  /** Stops it at once, and closes the source's iterator: see `IYieldedSource.stop`. */
   stop(): Promise<unknown> {
     return this.return();
   }
@@ -208,7 +208,7 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
 }
 
 /** A pipeline's source, sync or async. */
-export type IYieldedSource = SyncSource<unknown> | AsyncSource<unknown>;
+export type IPipelineSource = SyncSource<unknown> | AsyncSource<unknown>;
 
 /**
  * Where a step reads the pipeline's signal, and whether a `parallel()` reads

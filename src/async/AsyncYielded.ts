@@ -20,9 +20,9 @@ import { tapAsync } from "../generators/apply/tap.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type {
   IYieldedSignalHolder,
-  IYieldedSource,
+  IPipelineSource,
 } from "../generators/source.ts";
-import type { IStoppable, IStep } from "../generators/step.ts";
+import type { IStoppable, IYieldedSource } from "../generators/step.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -35,7 +35,7 @@ export class AsyncYielded<T>
 {
   public constructor(
     generator: IYieldedAsyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
     before?: IStoppable,
   ) {
     super(generator, source, before);
@@ -46,7 +46,10 @@ export class AsyncYielded<T>
    * once when the pipeline is returned (src/STOPPING.md), then `args`.
    */
   #next<TNext, TArgs extends any[]>(
-    next: (step: IStep<T>, ...args: TArgs) => IYieldedAsyncGenerator<TNext>,
+    next: (
+      step: IYieldedSource<true, T>,
+      ...args: TArgs
+    ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
@@ -59,7 +62,7 @@ export class AsyncYielded<T>
   /** `#next`, for a step that also reads the pipeline's signal. */
   #nextWithPipeline<TNext, TArgs extends any[]>(
     next: (
-      step: IStep<T>,
+      step: IYieldedSource<true, T>,
       ...args: [...TArgs, IYieldedSignalHolder | undefined]
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs

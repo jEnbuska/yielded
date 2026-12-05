@@ -1,8 +1,8 @@
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IYieldedSource } from "../../generators/source.ts";
+import type { IPipelineSource } from "../../generators/source.ts";
 import {
   asyncStep,
-  type IStep,
+  type IYieldedSource,
   type IStoppable,
 } from "../../generators/step.ts";
 import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
@@ -24,11 +24,11 @@ export class AsyncResolversDisposableParent<
    * This step, as the step after it, or this resolver, reads it: returning
    * it returns every step of the pipeline, at once.
    */
-  protected readonly step: IStep<T>;
+  protected readonly step: IYieldedSource<true, T>;
 
   constructor(
     generator: IYieldedAsyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
     before?: IStoppable,
   ) {
     super(generator, source);
@@ -36,7 +36,7 @@ export class AsyncResolversDisposableParent<
     // once, and reads nothing once it's stopped.
     this.step =
       "stopped" in generator && !before
-        ? (generator as IStep<T>)
+        ? (generator as IYieldedSource<true, T>)
         : asyncStep(generator, before, source);
   }
 
@@ -69,7 +69,10 @@ export class AsyncResolversDisposableParent<
    * the run for the end of the items.
    */
   protected async resolve<TArgs extends any[], TReturn>(
-    resolver: (generator: IStep<T>, ...args: TArgs) => Promise<TReturn>,
+    resolver: (
+      generator: IYieldedSource<true, T>,
+      ...args: TArgs
+    ) => Promise<TReturn>,
     ...args: TArgs
   ): Promise<TReturn> {
     try {
@@ -91,7 +94,7 @@ export class AsyncResolversDisposableParent<
    * the abort rejects at once.
    */
   protected async *iterate<TItem>(
-    step: IStep<TItem>,
+    step: IYieldedSource<true, TItem>,
   ): AsyncGenerator<TItem, void, undefined> {
     const watch = this.#watch();
     const items = watch ? watch.reads(step) : step;
@@ -149,9 +152,9 @@ export class AsyncResolversDisposableParent<
       return Promise.race([aborted, promise]);
     };
     const withReads = <TItem>(
-      step: IStep<TItem>,
+      step: IYieldedSource<true, TItem>,
       next: () => Promise<IteratorResult<TItem, void>>,
-    ): IStep<TItem> => ({
+    ): IYieldedSource<true, TItem> => ({
       get stopped() {
         return step.stopped;
       },
@@ -170,9 +173,9 @@ export class AsyncResolversDisposableParent<
     };
     return {
       race,
-      reads: <TItem>(step: IStep<TItem>) =>
+      reads: <TItem>(step: IYieldedSource<true, TItem>) =>
         withReads(step, () => race(step.next())),
-      after: <TItem>(step: IStep<TItem>) =>
+      after: <TItem>(step: IYieldedSource<true, TItem>) =>
         withReads(step, () => step.next().then(checked)),
       stop: () => signal.removeEventListener("abort", onAbort),
     };

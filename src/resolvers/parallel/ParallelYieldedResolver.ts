@@ -2,7 +2,7 @@ import type { IMaybeAsync } from "../../general/types.ts";
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import { parallelToAwaited } from "../../generators/apply/awaited.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
-import type { IYieldedSource } from "../../generators/source.ts";
+import type { IPipelineSource } from "../../generators/source.ts";
 import { asyncStep, type IStoppable } from "../../generators/step.ts";
 import { consumeParallel } from "../apply/consume.ts";
 import { countParallel } from "../apply/count.ts";
@@ -40,7 +40,7 @@ export class ParallelYieldedResolver<T>
   protected constructor(
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
     before?: IStoppable,
   ) {
     super(generator, source, before);

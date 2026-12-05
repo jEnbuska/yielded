@@ -7,7 +7,7 @@ import type {
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
-import { canStopMidRead, type IStep, whileOpen } from "../step.ts";
+import { canStopMidRead, type IYieldedSource, whileOpen } from "../step.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
 import {
@@ -91,7 +91,7 @@ function assertFlattenable<T>(
 }
 
 export async function* flatMapAsync<T, TOut>(
-  input: IStep<T>,
+  input: IYieldedSource<true, T>,
   callback: (
     next: T,
     index: number,

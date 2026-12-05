@@ -1,8 +1,8 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedToReversed<T, TFlow extends IYieldedFlow> {
   /**
@@ -28,7 +28,7 @@ export function toReversedSync<T>(generator: IYieldedSyncGenerator<T>): T[] {
 }
 
 export async function toReversedAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
 ): Promise<T[]> {
   const arr: T[] = [];
   for await (const next of generator) {
