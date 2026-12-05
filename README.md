@@ -186,9 +186,9 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 | `batch(predicate)`     | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
 | `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen.                  |
 
-### Migrating from `sorted`, `reversed` and `takeLast`
+### Migrating from removed operators
 
-The `sorted`, `reversed` and `takeLast` operators are gone: they read the whole source before yielding anything, which is what a resolver does. Use the resolvers instead:
+The `sorted` and `reversed` operators are gone: they read the whole source before yielding anything, which is what a resolver does. Use the resolvers instead:
 
 | Operator           | Instead                                                                       |
 | ------------------ | ----------------------------------------------------------------------------- |
