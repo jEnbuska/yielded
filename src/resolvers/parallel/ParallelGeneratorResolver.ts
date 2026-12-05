@@ -1,6 +1,6 @@
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
-import { oneAtATime, stop } from "../../generators/step.ts";
+import { oneAtATime } from "../../generators/step.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 
 type ResolveCallback<TReturn> = (value: TReturn) => void;
@@ -95,7 +95,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#state = "rejected";
     this.#resolvable.reject(error);
     // The caller has its error: one from closing the pipeline goes nowhere.
-    stop(this.#generator).catch(ignore);
+    this.#generator.return().catch(ignore);
     this.#onNextResolvable.resolve();
   };
 
@@ -106,7 +106,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
       // It stops the pipeline before it resolves, as the async flow's
       // resolvers close it when they stop early: an error from closing it is
       // what the caller gets.
-      await stop(this.#generator);
+      await this.#generator.return();
     } catch (error) {
       this.#resolvable.reject(error);
       return;

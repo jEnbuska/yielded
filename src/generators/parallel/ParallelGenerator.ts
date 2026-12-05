@@ -3,7 +3,7 @@ import {
   assertIsValidParallel,
   throttle,
 } from "../../general/utils/parallel.ts";
-import { type IAbort, oneAtATime, stop } from "../step.ts";
+import { closeAll, type IStep, oneAtATime } from "../step.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import type {
   IParallelGeneratorName,
@@ -39,21 +39,18 @@ export class ParallelGenerator<
   /** Whether an `onNext` call ended this step (`IParallelStep.stop`). */
   #ending = false;
 
-  /** Closing its input, once it has started. */
+  /** Closing its input, once an `onNext` call ended this step. */
   #closingInput?: Promise<unknown>;
-
-  /** Closing its input and the `onNext` generators it held, once returned. */
-  #closed?: Promise<unknown>;
 
   readonly #onNext: IParallelGeneratorOnNext<T, TOut>;
 
   readonly #onDone?: IParallelGeneratorOnDone<TOut>;
 
   /**
-   * For a config that's `oneAtATime`: calls `onNext` for an item and reads
-   * its first item, one item at a time, unless skipped.
+   * Calls `onNext` for an item and reads its first item, unless this step
+   * has stopped: one item at a time for a config that's `oneAtATime`.
    */
-  readonly #start?: (value: T) => Promise<IStarted<TOut> | undefined>;
+  readonly #start: (value: T) => Promise<IStarted<TOut> | undefined>;
 
   #queue: Array<PromiseWithResolvers<IteratorResult<TOut, void>>> = [];
 
@@ -68,7 +65,7 @@ export class ParallelGenerator<
 
   readonly #buffer: Array<OnNextGenerator<TOut>> = [];
 
-  readonly #generator: IYieldedParallelGenerator<T>;
+  readonly #generator: IYieldedParallelGenerator<T> & IStep;
 
   static create<T, TOut = T>(options: {
     name: IParallelGeneratorName;
@@ -111,7 +108,7 @@ export class ParallelGenerator<
     this.#onNext = onNext;
     this.#onDone = onDone;
     this.#parallel = parallel;
-    this.#start = serial ? oneAtATime(this.#startOne) : undefined;
+    this.#start = serial ? oneAtATime(this.#startOne) : this.#startOne;
     this.next = throttle(this.#parallel, this.next.bind(this));
   }
 
@@ -131,29 +128,46 @@ export class ParallelGenerator<
     return this.#getState() === "stopped";
   }
 
+  /** The step before it, for `closeAll`. */
+  get before(): IStep {
+    return this.#generator;
+  }
+
   /**
-   * Stops this step and every step before it, at once: the parallel flow's
-   * `stop()` (src/STOPPING.md). It settles once they're closed, without
-   * waiting for the items in progress, and rejects with an error from
-   * closing them. A stop by the abort makes its reads reject with its reason.
+   * No more data from it or the steps before it (src/STOPPING.md): it reads
+   * and yields nothing more, and the reads waiting for it end.
    */
-  async stop(abort?: IAbort): Promise<void> {
-    if (abort && this.#getState() !== "stopped") this.#error ??= abort.reason;
-    await this.#halt();
+  stop(): void {
+    if (this.#getState() === "stopped") return;
+    this.#state = "stopped";
+    for (const next of this.#queue) {
+      if (this.#error) next.reject(this.#error);
+      else next.resolve(returnResult);
+    }
+    this.#doneResolvable.resolve();
+    this.#generator.stop?.();
+  }
+
+  /** Closes the `onNext` generators it holds (flatMap's inner iterables). */
+  close(): Promise<unknown> {
+    return Promise.all(
+      this.#buffer.splice(0).map((generator) => generator.return(undefined)),
+    );
   }
 
   async [Symbol.asyncDispose]() {
-    await this.#halt();
+    await this.return();
   }
 
-  /** As `stop()`: this isn't a native iterator, and its input stops with it. */
+  /** Stops it, then closes it and every step before it. */
   async return(): Promise<IteratorReturnResult<void | undefined>> {
-    await this.#halt();
+    this.stop();
+    await closeAll(this);
     return returnResult;
   }
 
   async throw(err: unknown): Promise<IteratorReturnResult<void | undefined>> {
-    this.#halt().catch(ignore);
+    this.return().catch(ignore);
     throw err;
   }
 
@@ -165,60 +179,27 @@ export class ParallelGenerator<
     if (this.#getState() === "done") {
       void this.#drainBuffered()
         .then(this.#onHandleNextResolved)
-        .catch(this.#handleError);
+        .catch(this.#fail);
     } else {
       void this.#handleNext()
         .then(this.#onHandleNextResolved)
-        .catch(this.#handleError);
+        .catch(this.#fail);
     }
     return resolvable.promise;
   }
 
   // ---------------- Internal ----------------
 
-  /**
-   * Stops at once: settles the reads waiting for it, and closes its input
-   * and the `onNext` generators it holds (flatMap's inner iterables).
-   */
-  #halt(): Promise<unknown> {
-    if (this.#getState() !== "stopped") {
-      this.#state = "stopped";
-      for (const next of this.#queue) {
-        if (this.#error) next.reject(this.#error);
-        else next.resolve(returnResult);
-      }
-      this.#doneResolvable.resolve();
-      const buffered = this.#buffer.splice(0);
-      this.#closed = Promise.all([
-        this.#closeInput(),
-        ...buffered.map((generator) => generator.return(undefined)),
-      ]);
-      this.#closed.catch(ignore);
-    }
-    return this.#closed!;
-  }
-
-  /** Stops its input, once. */
-  #closeInput(): Promise<unknown> {
-    this.#closingInput ??= stop(this.#generator);
-    this.#closingInput.catch(ignore);
-    return this.#closingInput;
-  }
-
   #onHandleNextResolved = (result: IteratorResult<TOut, void>) => {
     const resolvable = this.#queue.shift();
     resolvable?.resolve(result);
   };
 
-  #handleError = (error: any) => {
-    this.#fail(error);
-  };
-
-  #fail(error: any) {
+  #fail = (error: any) => {
     if (this.#getState() === "stopped") return;
     this.#error = error;
-    void this.#halt();
-  }
+    this.return().catch(ignore);
+  };
 
   /**
    * Ends this step once the `onNext` calls under way have finished: returns
@@ -227,7 +208,9 @@ export class ParallelGenerator<
   #end = () => {
     if (this.#getState() === "stopped" || this.#ending) return;
     this.#ending = true;
-    void this.#closeInput();
+    this.#generator.stop?.();
+    this.#closingInput = closeAll(this.#generator);
+    this.#closingInput.catch(ignore);
   };
 
   /** What an `onNext` call can ask of this step. */
@@ -245,7 +228,7 @@ export class ParallelGenerator<
   };
 
   async #handleNext(): Promise<IteratorResult<TOut, void>> {
-    const resolve = this.#registerHandleNext();
+    const resolve = ParallelGenerator.#register(this.#pendingWork);
     try {
       while (true) {
         const buffered = await this.#getNextFromBuffer();
@@ -257,16 +240,9 @@ export class ParallelGenerator<
         // An item that arrives once the step has stopped is dropped.
         if (next.done || this.#ending) return this.#handleDone(resolve);
         if (this.#getState() === "stopped") return returnResult;
-        let generator: OnNextGenerator<TOut>;
-        let first: IteratorResult<TOut, void | undefined>;
-        if (this.#start) {
-          const started = await this.#start(next.value);
-          if (!started) continue;
-          ({ generator, first } = started);
-        } else {
-          generator = this.#onNext(next.value, this.#step);
-          first = await generator.next();
-        }
+        const started = await this.#start(next.value);
+        if (!started) continue;
+        const { generator, first } = started;
         if (this.#getState() === "stopped") {
           ParallelGenerator.#close(generator);
           continue;
@@ -295,13 +271,12 @@ export class ParallelGenerator<
     generator.return(undefined).catch(ignore);
   }
 
-  #registerHandleNext() {
+  /** Adds a promise to `pending`, and returns what settles and removes it. */
+  static #register(pending: Promise<unknown>[]): () => void {
     const { resolve, promise } = Promise.withResolvers<void>();
-    const pendingWork = this.#pendingWork;
-    pendingWork.push(promise);
-    return function () {
-      const index = pendingWork.indexOf(promise);
-      void pendingWork.splice(index, 1);
+    pending.push(promise);
+    return () => {
+      pending.splice(pending.indexOf(promise), 1);
       resolve();
     };
   }
@@ -360,7 +335,7 @@ export class ParallelGenerator<
         if (!promisesToRace.length) return returnResult;
         await Promise.race(promisesToRace);
       } else {
-        const resolve = this.#registerDrainBuffer();
+        const resolve = ParallelGenerator.#register(this.#pendingDraining);
         let next: IteratorResult<TOut, void> = returnResult;
         while (this.#buffer.length && this.#getState() !== "stopped") {
           const iterable = this.#buffer.shift()!;
@@ -380,16 +355,5 @@ export class ParallelGenerator<
         if (!next.done) return next;
       }
     }
-  }
-
-  #registerDrainBuffer() {
-    const { resolve, promise } = Promise.withResolvers<void>();
-    const pendingDraining = this.#pendingDraining;
-    pendingDraining.push(promise);
-    return function () {
-      const index = pendingDraining.indexOf(promise);
-      void pendingDraining.splice(index, 1);
-      resolve();
-    };
   }
 }

@@ -25,7 +25,6 @@ import {
   type IPipelineSource,
   SyncSource,
 } from "../generators/source.ts";
-import { asyncStep } from "../generators/step.ts";
 import type { IYieldedGenerator } from "../generators/types.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
@@ -254,11 +253,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     count = toParallelCount(count);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(
-        // Read directly: the parallel step awaits the items, several at once.
-        asyncStep(this.generator, this.source as SyncSource<unknown>),
-        count,
-      ),
+      parallel(this.generator, count),
       count,
       this.source,
     );

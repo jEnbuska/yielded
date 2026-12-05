@@ -119,7 +119,7 @@ try {
 ## Before and after the resolver
 
 - **A signal that's already aborted when the resolver starts** rejects it before anything is read from the source.
-- **Once the resolver settles**, the pipeline no longer listens to the signal: aborting it then does nothing, and one long-lived signal can be shared by many pipelines without adding listeners to it. Building a pipeline adds no listener either; only a running resolver does.
+- **Once the resolver settles**, aborting the signal does nothing to the pipeline. A signal gets one abort listener, the first time a resolver runs with it, and keeps it until it aborts, however many pipelines share it: one long-lived signal can be shared by many pipelines without adding listeners to it. Building a pipeline adds no listener.
 
 ## Giving the signal to your own work
 

@@ -1,39 +1,37 @@
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IPipelineSource } from "../../generators/source.ts";
+import { type IPipelineSource, SyncSource } from "../../generators/source.ts";
 import {
   asyncStep,
-  type IStoppable,
+  closeAll,
+  type IStep,
   type IYieldedSource,
 } from "../../generators/step.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 
 const ignore = () => {};
 
 /**
- * The async and parallel flows' resolvers. A resolver, or a `for await` over
- * the pipeline, is a run of it (src/STOPPING.md): it stops the pipeline once
- * it settles. The pipeline's signal, given to `Yielded.from` for an async
- * source, or to `awaited()` or `parallel()`, is one more way to end a run:
- * at the abort, the run stops the pipeline with the signal's reason, so its
- * reads reject with it, and rejects with it at once.
+ * The async and parallel flows' resolvers. The pipeline's signal is given to
+ * `Yielded.from` for an async source, or to `awaited()` or `parallel()`.
+ * They reject with the signal's reason as soon as the signal aborts, without
+ * waiting for the items in progress, and stop the pipeline then, and once
+ * they settle (src/STOPPING.md).
  */
-export class AsyncResolversDisposableParent<
-  T,
-> extends ResolversDisposableParent<IYieldedAsyncGenerator<T>> {
-  /**
-   * This step, as the step after it, or this resolver, reads it: stopping
-   * it stops every step of the pipeline, at once.
-   */
+export class AsyncResolversDisposableParent<T> {
+  protected readonly generator: IYieldedAsyncGenerator<T>;
+
+  protected readonly source?: IPipelineSource;
+
+  /** This step, as the step after it, or this resolver, reads it. */
   protected readonly step: IYieldedSource<true, T>;
 
   constructor(
     generator: IYieldedAsyncGenerator<T>,
     source?: IPipelineSource,
-    before?: IStoppable,
+    before?: IStep,
   ) {
-    super(generator, source);
-    // A ParallelGenerator is a source itself: it stops the step before it at
-    // once, and reads nothing once it's stopped.
+    this.generator = generator;
+    this.source = source;
+    // A ParallelGenerator stops the step before it itself.
     this.step =
       "stopped" in generator && !before
         ? (generator as IYieldedSource<true, T>)
@@ -41,31 +39,30 @@ export class AsyncResolversDisposableParent<
   }
 
   [Symbol.asyncDispose](): Promise<void> {
-    return this.disposeAsync();
+    return this.dispose();
   }
 
   /**
-   * The pipeline's signal. It's read when the resolver runs, so it's there
-   * even when it was given after this step was built.
+   * Ends the pipeline at `step`, its last step: stops it, which stops every
+   * step before it, and a sync source, which the parallel flow reads through
+   * the sync steps, then closes every step (`closeAll`).
    */
-  protected get signal(): AbortSignal | undefined {
-    return this.source?.signal;
-  }
-
-  /** Stops the pipeline without waiting. */
-  protected dispose(): void {
-    this.step.stop().catch(ignore);
-  }
-
-  /** Stops the pipeline, and waits until it's closed. */
-  protected async disposeAsync(): Promise<void> {
-    await this.step.stop();
+  protected dispose(
+    step: IYieldedSource<true, unknown> = this.step,
+  ): Promise<void> {
+    step.stop();
+    if (this.source instanceof SyncSource) this.source.stop();
+    const closed = closeAll(step);
+    closed.catch(ignore);
+    return closed;
   }
 
   /**
-   * Runs `resolver` over the pipeline, and stops it once it settles. At the
-   * abort it rejects with the signal's reason at once, even while `resolver`
-   * waits for a callback.
+   * Runs `resolver` over the pipeline, read with `pull()`, and ends the
+   * pipeline once it settles. It rejects with the signal's reason as soon as
+   * the signal aborts, also while the resolver waits for one of its own
+   * callbacks. Reads may overlap: the parallel flow's resolvers make several
+   * at a time.
    */
   protected async resolve<TArgs extends any[], TReturn>(
     resolver: (
@@ -75,81 +72,120 @@ export class AsyncResolversDisposableParent<
     ...args: TArgs
   ): Promise<TReturn> {
     try {
-      const watch = this.#watch(this.step);
-      const running = resolver(this.step, ...args);
-      if (!watch) return await running;
-      try {
-        return await watch.race(running);
-      } finally {
-        watch.stop();
-      }
+      return await this.#abortable(() =>
+        resolver(this.#pulled(this.step), ...args),
+      );
     } finally {
       this.dispose();
     }
   }
 
   /**
-   * Iterates `step`, the end of the pipeline, as one run, and stops it once
-   * the iteration ends.
+   * Iterates `source`, the end of the pipeline, with `pull()`, and ends the
+   * pipeline at it once the iteration ends.
    */
   protected async *iterate<TItem>(
-    step: IYieldedSource<true, TItem>,
+    source: IYieldedSource<true, TItem>,
   ): AsyncGenerator<TItem, void, undefined> {
-    const watch = this.#watch(step);
     try {
-      while (true) {
-        const result = await step.next();
-        if (result.done) return;
-        yield result.value;
-      }
+      yield* this.#pulled(source);
     } finally {
-      watch?.stop();
-      step.stop().catch(ignore);
-    }
-  }
-
-  /** `next()` on the pipeline, called by hand: a run of its own. */
-  protected async pull(): Promise<IteratorResult<T, void>> {
-    const watch = this.#watch(this.step);
-    try {
-      return await this.step.next();
-    } finally {
-      watch?.stop();
+      this.dispose(source);
     }
   }
 
   /**
-   * Watches the signal for one run of `step`: one `abort` listener, which
-   * stops `step` with the signal's reason. `race(promise)` rejects with the
-   * reason once it has aborted, and `stop()` removes the listener.
-   * `undefined` without a signal. If the signal has already aborted, it
-   * stops `step` and throws the reason.
+   * `source.next()`, but it rejects with the signal's reason, and ends the
+   * pipeline, as soon as the signal aborts.
    */
-  #watch(step: IYieldedSource<true, unknown>) {
-    const { signal } = this;
-    if (!signal) return undefined;
-    const abort = () => {
-      step.stop({ reason: signal.reason }).catch(ignore);
+  protected pull<TItem>(
+    source: AsyncIterator<TItem>,
+  ): Promise<IteratorResult<TItem>> {
+    return this.#abortable(() => source.next());
+  }
+
+  /** `source`, with every `next()` made with `pull()`. */
+  #pulled<TItem>(
+    source: IYieldedSource<true, TItem>,
+  ): IYieldedSource<true, TItem> {
+    return {
+      get stopped() {
+        return source.stopped;
+      },
+      stop: () => source.stop(),
+      next: () => this.pull(source),
+      return: (value) => source.return(value),
+      throw: (error) => source.throw(error),
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      async [Symbol.asyncDispose]() {
+        await source.return(undefined);
+      },
     };
-    if (signal.aborted) {
-      abort();
-      throw signal.reason;
-    }
+  }
+
+  /** Ends the pipeline and throws the signal's reason if it has aborted. */
+  #throwIfAborted(): void {
+    const signal = this.source?.signal;
+    if (!signal?.aborted) return;
+    this.dispose();
+    throw signal.reason;
+  }
+
+  /**
+   * Runs `run`, but rejects with the signal's reason if the signal aborts
+   * before it starts, while it runs or by the time it settles. The abort ends
+   * the pipeline at once, so no step starts work after it.
+   */
+  async #abortable<TReturn>(run: () => Promise<TReturn>): Promise<TReturn> {
+    this.#throwIfAborted();
+    const signal = this.source?.signal;
+    if (!signal) return run();
     const { promise: aborted, reject } = Promise.withResolvers<never>();
+    // It's only ever raced: don't report it as unhandled when nothing waits.
     aborted.catch(ignore);
     const onAbort = () => {
       reject(signal.reason);
-      abort();
+      this.dispose();
     };
-    signal.addEventListener("abort", onAbort);
-    return {
-      race<TValue>(promise: Promise<TValue>): Promise<TValue> {
-        // Once the abort wins, what `promise` settles with goes nowhere. The
-        // abort comes first, so it wins when both have settled.
-        promise.catch(ignore);
-        return Promise.race([aborted, promise]);
-      },
-      stop: () => signal.removeEventListener("abort", onAbort),
-    };
+    const running = runsWith(signal);
+    running.add(onAbort);
+    try {
+      const result = run();
+      // Once the abort wins, the run's own outcome has nowhere to go.
+      result.catch(ignore);
+      const value = await Promise.race([aborted, result]);
+      this.#throwIfAborted();
+      return value;
+    } finally {
+      running.delete(onAbort);
+    }
   }
+}
+
+/** The runs in progress with each signal, which its abort stops. */
+const runs = new WeakMap<AbortSignal, Set<() => void>>();
+
+/**
+ * The runs in progress with `signal`. The signal gets one abort listener,
+ * the first time a run uses it, however many runs use it after: a run adds
+ * itself to the set and removes itself, and never touches the signal. It
+ * can't be one shared promise that the runs race: a promise keeps every
+ * reaction until it settles, so each race, and the item it gave, would be
+ * kept until the signal aborts.
+ */
+function runsWith(signal: AbortSignal): Set<() => void> {
+  const existing = runs.get(signal);
+  if (existing) return existing;
+  const created = new Set<() => void>();
+  signal.addEventListener(
+    "abort",
+    () => {
+      for (const onAbort of created) onAbort();
+    },
+    { once: true },
+  );
+  runs.set(signal, created);
+  return created;
 }

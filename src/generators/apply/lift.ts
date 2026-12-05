@@ -97,10 +97,8 @@ export function* liftSync<T, TOut>(
   // A generator of its own, so the middleware is only called once the
   // pipeline is pulled, and the result is never the generator it was given.
   // The signal is read then too: an awaited() or parallel() after this step
-  // may give it. The middleware's output isn't wrapped in untilAborted: the
-  // awaited() or parallel() that has the signal already stops pulling the
-  // sync steps at its abort, and yield* keeps passing throw() on to the
-  // middleware.
+  // may give it. Its abort stops the sync source, so the middleware reads
+  // nothing more, and yield* keeps passing throw() on to the middleware.
   yield* middleware(generator, pipeline?.signal);
 }
 
@@ -114,7 +112,7 @@ export async function* liftAsync<T, TOut>(
 ): IYieldedAsyncGenerator<TOut> {
   // A generator of its own, so the middleware is called only once the
   // pipeline is pulled, with the signal read then: awaited() or parallel()
-  // may give it after this step. The middleware reads `input`, which stops
-  // when the pipeline is returned.
+  // may give it after this step. The middleware reads `input`, which gives
+  // nothing more once the pipeline stops.
   yield* middleware(input, pipeline?.signal);
 }

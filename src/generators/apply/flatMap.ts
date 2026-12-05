@@ -6,10 +6,13 @@ import type {
   IYieldedIterableSource,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import { asyncStep, type IYieldedSource } from "../step.ts";
+import type { IYieldedSource } from "../step.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
-import { isAsyncIterableProvider, toIterator } from "./utils/iteration.ts";
+import {
+  asyncIterableProviderToAsyncIterable,
+  isAsyncIterableProvider,
+} from "./utils/iteration.ts";
 
 /**
  * What flatMap's mapper may return in the given flow: an iterable or an
@@ -96,14 +99,12 @@ export async function* flatMapAsync<T, TOut>(
   let index = 0;
   for await (const next of input) {
     const out = await callback(next, index++);
+    // Stopped while the mapper ran, or between the inner items: read no more.
+    if (input.stopped) return;
     assertFlattenable<TOut>(out);
-    // Its own step, stopped with this one's (src/STOPPING.md).
-    for await (const item of asyncStep(
-      toIterator<TOut>(out),
-      undefined,
-      input,
-    )) {
+    for await (const item of asyncIterableProviderToAsyncIterable<TOut>(out)) {
       yield item;
+      if (input.stopped) return;
     }
   }
 }
@@ -119,15 +120,14 @@ export function flatMapParallel<T, TOut>(
     name: "flatMap",
     async *onNext(next, step) {
       const value = await callback(next, index++);
+      // Stopped while the mapper ran, or between the inner items: read no more.
+      if (step.stopped) return;
       assertFlattenable<TOut>(value);
-      // Its own step, stopped with the parallel step: nothing of what a
-      // mapper still running at the stop returned is read.
-      for await (const item of asyncStep(
-        toIterator<TOut>(value),
-        undefined,
-        step,
+      for await (const item of asyncIterableProviderToAsyncIterable<TOut>(
+        value,
       )) {
         yield item;
+        if (step.stopped) return;
       }
     },
   };

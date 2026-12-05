@@ -25,7 +25,7 @@ import type {
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
 import type { IPipelineSource } from "../generators/source.ts";
-import type { IStoppable } from "../generators/step.ts";
+import type { IStep } from "../generators/step.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 
@@ -37,7 +37,7 @@ export class ParallelYielded<T>
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     source?: IPipelineSource,
-    before?: IStoppable,
+    before?: IStep,
   ) {
     super(generator, parallel, source, before);
   }

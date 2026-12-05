@@ -36,13 +36,8 @@ export class PipelineSignal {
 /**
  * A sync pipeline's source, which `Yielded.from` makes: the sync flow's one
  * place for `next`, `return`, `throw` and `stop` (src/STOPPING.md). It also
- * holds the pipeline's signal.
- *
- * Once it's stopped, it returns `done` without calling its iterator's
- * `next()`, and it closes its iterator at once, unless the iterator is
- * running: a sync callback in the steps after it, or the source itself, can
- * abort the signal while it reads. Then the read under way closes it when it
- * ends.
+ * holds the pipeline's signal. Once it's stopped, it returns `done` without
+ * calling its iterator's `next()`. `return()` closes it.
  *
  * It isn't a generator, because a generator that hasn't started doesn't
  * close what it wraps when it's returned. `return()` closes the source's
@@ -60,8 +55,6 @@ export class SyncSource<T>
   #closed = false;
 
   #stopped = false;
-
-  #reading = false;
 
   constructor(iterable: Iterable<T>) {
     super();
@@ -83,15 +76,14 @@ export class SyncSource<T>
     return this.#stopped;
   }
 
-  /** Stops it: no read of it starts after it, and its iterator is closed. */
+  /** No more data from it: `next()` returns `done` from now on. */
   stop(): void {
     this.#stopped = true;
-    if (!this.#reading) this.return();
   }
 
   next(): IteratorResult<T, void> {
-    if (this.#closed || this.#stopped) return this.return();
-    this.#reading = true;
+    if (this.#stopped) return done;
+    if (this.#closed) return this.return();
     try {
       const result = this.#iterator.next();
       if (result.done) this.#closed = true;
@@ -99,10 +91,6 @@ export class SyncSource<T>
     } catch (error) {
       this.#closed = true;
       throw error;
-    } finally {
-      this.#reading = false;
-      // Stopped while it read: close it now that it's no longer running.
-      if (this.#stopped) this.return();
     }
   }
 

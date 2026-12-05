@@ -1,7 +1,7 @@
 import type { IMaybeAsync } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IPipelineSource } from "../../generators/source.ts";
-import type { IStoppable } from "../../generators/step.ts";
+import type { IStep } from "../../generators/step.ts";
 import { consumeAsync } from "../apply/consume.ts";
 import { countAsync } from "../apply/count.ts";
 import { everyAsync } from "../apply/every.ts";
@@ -31,7 +31,7 @@ export class AsyncYieldedResolver<T>
   protected constructor(
     generator: IYieldedAsyncGenerator<T>,
     source?: IPipelineSource,
-    before?: IStoppable,
+    before?: IStep,
   ) {
     super(generator, source, before);
   }
@@ -41,7 +41,7 @@ export class AsyncYieldedResolver<T>
   }
 
   next() {
-    return this.pull();
+    return this.pull(this.step);
   }
 
   return() {
