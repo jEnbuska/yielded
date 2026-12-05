@@ -28,7 +28,6 @@ Slicing:
 
 - `take`
 - `drop`
-- `takeLast`
 - `dropLast`
 - [`takeWhile`](operators/takeWhile.md)
 
@@ -56,6 +55,7 @@ Collecting:
 - `toSet`
 - `toSorted`
 - `toReversed`
+- [`toLast`](resolvers/toLast.md)
 - `groupBy`
 
 Reducing:
