@@ -314,17 +314,17 @@ describe("toSortedIncrementally", () => {
       [
         "async",
         (it: Iterable<number>, signal: AbortSignal) =>
-          Yielded.from(it).awaited({ signal }),
+          Yielded.from(it, { signal }).awaited(),
       ],
       [
         "parallel(1)",
         (it: Iterable<number>, signal: AbortSignal) =>
-          Yielded.from(it).parallel(1, { signal }),
+          Yielded.from(it, { signal }).parallel(1),
       ],
       [
         "parallel(4)",
         (it: Iterable<number>, signal: AbortSignal) =>
-          Yielded.from(it).parallel(4, { signal }),
+          Yielded.from(it, { signal }).parallel(4),
       ],
     ] as const;
     flows.forEach(([mode, create]) => {

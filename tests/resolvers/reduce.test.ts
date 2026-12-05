@@ -135,8 +135,11 @@ describe("parallel reduce in a pipeline", () => {
       aborted = true;
       controller.abort();
     }, 30);
-    const result = Yielded.from(Array.from({ length: 1000 }, (_, i) => i))
-      .parallel(4, { signal: controller.signal })
+    const result = Yielded.from(
+      Array.from({ length: 1000 }, (_, i) => i),
+      { signal: controller.signal },
+    )
+      .parallel(4)
       .reduce(async (acc: number, n: number) => {
         if (aborted) after++;
         await sleep(2);

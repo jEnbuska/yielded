@@ -2,9 +2,9 @@ import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 
 /**
- * The sync flow's resolvers. A pipeline that stays sync has no signal: only
- * `awaited()` and `parallel()` give a sync source one, and the async and
- * parallel resolvers after them handle its abort.
+ * The sync flow's resolvers. They don't check the signal: in a pipeline that
+ * stays sync, only its source does (`SyncSource`), and the async and parallel
+ * resolvers after `awaited()` and `parallel()` handle its abort.
  */
 export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   IYieldedSyncGenerator<T>

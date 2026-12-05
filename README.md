@@ -108,18 +108,14 @@ Yielded.from(asyncGenerator(), { signal: controller.signal });
 
 ### Cancellation
 
-An `AbortSignal` stops a pipeline where it waits: on an async source, after `awaited()` and after `parallel(n)`. Give it to one of them, and it covers the whole pipeline, the steps before it included:
+An `AbortSignal` stops a pipeline where it waits: on an async source, after `awaited()` and after `parallel(n)`. Give it to `Yielded.from(source, { signal })`, with any source, and it covers the whole pipeline. `awaited()` and `parallel(n)` take no signal.
 
-- `Yielded.from(source, { signal })`, for an async source: an async iterable or async generator, or a `Promise` of one or of an iterable;
-- `awaited({ signal })`;
-- `parallel(count, { signal })`.
-
-A pipeline that stays sync has no signal: nothing else runs while it runs, so stop it on a condition with `takeWhile`, `find` or `take`. `Yielded.from` with a sync source takes no options, and a signal there throws a `TypeError`. A pipeline has one signal at most: giving it a second one, even the same one, throws a `TypeError` when `awaited()` or `parallel()` is called. `{ signal: undefined }` gives no signal.
+In a pipeline that stays sync, only the source checks the signal: it reads nothing after the abort, and the resolver returns what was read, without throwing. To stop one on a condition, use `takeWhile`, `find` or `take`. `{ signal: undefined }` gives no signal.
 
 ```typescript
 const controller = new AbortController();
-const promise = Yielded.from(hugeDataset)
-  .parallel(10, { signal: controller.signal })
+const promise = Yielded.from(hugeDataset, { signal: controller.signal })
+  .parallel(10)
   .map(async (item) => await processItem(item))
   .toArray();
 
@@ -153,11 +149,11 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 
 #### Creating a pipeline and switching flows
 
-| Operator                         | What it does                                                                                                                                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Yielded.from(source, options?)` | Starts a pipeline: in the sync flow from an iterable, in the async flow from an async iterable or a `Promise` of one or of an iterable. `options.signal`, for an async source only, covers the whole pipeline (see [Cancellation](#cancellation)). |
-| `awaited(options?)`              | Switches to the async flow: awaits each item before the next step gets it. `options.signal` covers the whole pipeline. Not on an async pipeline, which is already awaited.                                                                         |
-| `parallel(count, options?)`      | Switches to the parallel flow: the steps after it run up to `count` items at a time (1 to 50), which come out in the order they complete. `options.signal` covers the whole pipeline.                                                              |
+| Operator                         | What it does                                                                                                                                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Yielded.from(source, options?)` | Starts a pipeline: in the sync flow from an iterable, in the async flow from an async iterable or a `Promise` of one or of an iterable. `options.signal` covers the whole pipeline (see [Cancellation](#cancellation)). |
+| `awaited()`                      | Switches to the async flow: awaits each item before the next step gets it. Not on an async pipeline, which is already awaited.                                                                                          |
+| `parallel(count)`                | Switches to the parallel flow: the steps after it run up to `count` items at a time (1 to 50), which come out in the order they complete.                                                                               |
 
 #### Slicing
 

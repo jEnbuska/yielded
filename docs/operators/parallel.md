@@ -1,4 +1,4 @@
-# `parallel(count, options?)`
+# `parallel(count)`
 
 Switches the pipeline to the parallel flow: up to `count` items run at once through the steps after it, and they come out in the order they finish in.
 
@@ -20,7 +20,6 @@ await Yielded.from([300, 100, 200])
 - The steps after `parallel(count)`, up to the next `awaited()` or `parallel(m)`, share `count` slots: at most `count` items are in flight across all of them at once. As soon as one item is through, the next one starts ([Shared slots](../topics/parallel-order.md#shared-slots)).
 - Items leave each step in the order they finish in, not in the source's order ([Completion order](../topics/parallel-order.md#completion-order)).
 - Each item that reaches `parallel(count)` is awaited, and so is each value a later callback returns. The resolver returns a `Promise` ([The three flows](../topics/flows.md)).
-- `options.signal` is an `AbortSignal` for the whole pipeline, the steps before `parallel(count)` and the source included ([Abort signals](../topics/abort-signals.md)).
 - It's lazy: nothing runs until a resolver or a `for await...of` loop consumes the pipeline.
 
 It pays off for independent async work, such as requests, timers or file reads. For sync callbacks, it only adds overhead.
@@ -131,8 +130,6 @@ When the pipeline stops early, with `take`, `first`, an error or an abort, the s
   Yielded.from([1, 2, 3]).parallel(0);
   // throws RangeError: parallel(count): count must be an integer from 1 to 50, but got 0
   ```
-
-- A second signal throws a `TypeError` when `parallel(count)` is called: the pipeline already has one, from `Yielded.from`, `awaited()` or an earlier `parallel(count)`, even if it's the same signal ([One signal per pipeline](../topics/abort-signals.md#one-signal-per-pipeline)). `{ signal: undefined }` gives no signal, and never throws. An invalid `count` throws its `RangeError` first, without giving the pipeline the signal.
 
 ## Edge cases
 

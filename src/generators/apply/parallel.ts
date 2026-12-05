@@ -1,4 +1,3 @@
-import type { IYieldedSignalOptions } from "../../general/types.ts";
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
@@ -19,10 +18,8 @@ export type IYieldedParallel<T> = {
    * to `count` items read and started. Use it for independent async work,
    * such as requests: for sync callbacks it only adds overhead.
    *
-   * `options.signal` is an `AbortSignal` for the whole pipeline, the steps
-   * before `parallel(count)` included: when it aborts, the resolver rejects
-   * with its `reason` right away, and every step is closed, the source
-   * included. A pipeline has one signal at most.
+   * It takes no signal: the pipeline's signal is given to `Yielded.from`,
+   * and when it aborts, the resolver rejects with its `reason` right away.
    *
    * @example
    * ```ts
@@ -34,10 +31,7 @@ export type IYieldedParallel<T> = {
    *
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/parallel.md | parallel in the docs}
    */
-  parallel(
-    count: number,
-    options?: IYieldedSignalOptions,
-  ): IParallelYielded<Awaited<T>>;
+  parallel(count: number): IParallelYielded<Awaited<T>>;
 };
 
 export function parallel<T>(

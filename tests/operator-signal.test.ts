@@ -3,12 +3,11 @@ import { describe, expect, test } from "vitest";
 import { type IAsyncYielded, Yielded } from "../src/index.ts";
 
 // #258: the operators see the abort of the pipeline's signal, given to
-// `Yielded.from` for an async source, to `awaited()` or to `parallel()`. Once
+// `Yielded.from` (#331). Once
 // it aborts, the resolver rejects with its reason right away, but a step that
 // was waiting then (on a slow callback, source or inner iterable), or that a
 // `parallel(n)` after it pulls again, used to go on: calling callbacks and
-// reading inner iterables after the abort. The operators read the signal when
-// they run, so one given after them stops them too.
+// reading inner iterables after the abort.
 
 const abortReason = new Error("aborted by the test");
 
@@ -72,16 +71,16 @@ describe("an async step's callback doesn't start after the abort", () => {
     {
       name: "an async map",
       create: (signal: AbortSignal, hold: (n: number) => Promise<number>) =>
-        Yielded.from([1, 2, 3])
-          .awaited({ signal })
+        Yielded.from([1, 2, 3], { signal })
+          .awaited()
           .map((n) => (n === 2 ? hold(n) : n)),
     },
     {
       name: "a sync map's Promise, awaited",
       create: (signal: AbortSignal, hold: (n: number) => Promise<number>) =>
-        Yielded.from([1, 2, 3])
+        Yielded.from([1, 2, 3], { signal })
           .map((n) => (n === 2 ? hold(n) : n))
-          .awaited({ signal }),
+          .awaited(),
     },
     {
       name: "an async source",
@@ -135,12 +134,12 @@ describe("an async step's callback doesn't start after the abort", () => {
       const late = lateCalls(signal);
       const result = operator
         .apply(
-          Yielded.from([1, 2, 3])
+          Yielded.from([1, 2, 3], { signal })
             .awaited()
             .map((n) => (n === 2 ? gate.hold(n) : n)),
           late.callback,
         )
-        .parallel(1, { signal })
+        .parallel(1)
         .toArray();
       await gate.reached;
       controller.abort(abortReason);
@@ -182,8 +181,8 @@ describe("async flatMap after the abort", () => {
     const { signal } = controller;
     const gate = createGate();
     const inner = trackedInner(signal, [1, 2, 3]);
-    const result = Yielded.from([1])
-      .awaited({ signal })
+    const result = Yielded.from([1], { signal })
+      .awaited()
       .flatMap(() => gate.hold(inner.asyncGenerator()))
       .toArray();
     await gate.reached;
@@ -219,10 +218,10 @@ describe("a parallel(n) doesn't resume the async steps before it after the abort
         state.closed = true;
       }
     }
-    const result = Yielded.from([1])
+    const result = Yielded.from([1], { signal })
       .awaited()
       .flatMap(() => inner())
-      .parallel(3, { signal })
+      .parallel(3)
       .toArray();
     await gate.reached;
     controller.abort(abortReason);
@@ -242,11 +241,11 @@ describe("a parallel(n) doesn't resume the async steps before it after the abort
     const inner = trackedInner(signal, [1, 2, 3, 4, 5, 6]);
     // awaited() waits for the Promise the sync map gives, while parallel(3)'s
     // other two pulls wait for it.
-    const result = Yielded.from([1])
+    const result = Yielded.from([1], { signal })
       .flatMap(() => inner.generator())
       .map((n) => (late.callback(), gate.hold(n)))
       .awaited()
-      .parallel(3, { signal })
+      .parallel(3)
       .toArray();
     await gate.reached;
     controller.abort(abortReason);
@@ -277,7 +276,7 @@ describe("the parallel steps before a parallel(m) stop at the abort", () => {
     const inners = [1, 2, 3].map(() =>
       trackedInner(signal, [1, 2, 3, 4, 5, 6, 7, 8]),
     );
-    const result = Yielded.from([0, 1, 2])
+    const result = Yielded.from([0, 1, 2], { signal })
       .parallel(3)
       .flatMap((i) => inners[i]!.generator())
       .map(async (n) => {
@@ -286,7 +285,7 @@ describe("the parallel steps before a parallel(m) stop at the abort", () => {
         await (calls === 1 ? first.promise : rest.promise);
         return n;
       })
-      .parallel(2, { signal })
+      .parallel(2)
       .map((n) => (late.callback(), n))
       .toArray();
     await reached.promise;
@@ -308,8 +307,8 @@ describe("the parallel flow's callbacks in progress at the abort", () => {
     const { signal } = controller;
     const gate = createGate();
     const inners = [0, 1].map(() => trackedInner(signal, [1, 2, 3]));
-    const result = Yielded.from([0, 1])
-      .parallel(2, { signal })
+    const result = Yielded.from([0, 1], { signal })
+      .parallel(2)
       .flatMap((i) => gate.hold(inners[i]!.generator()))
       .toArray();
     await gate.reached;
@@ -330,13 +329,13 @@ describe("an error after the abort, before awaited()", () => {
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on("unhandledRejection", onUnhandled);
     try {
-      const result = Yielded.from([1, 2, 3])
+      const result = Yielded.from([1, 2, 3], { signal })
         .parallel(2)
         .map(async (n) => {
           await gate.hold(n);
           throw new Error(`rejected after the abort: ${n}`);
         })
-        .awaited({ signal })
+        .awaited()
         .toArray();
       await gate.reached;
       controller.abort(abortReason);
@@ -381,9 +380,9 @@ describe("no abort listener is left on the signal after a run", () => {
   test("of every operator that checks the signal, run to the end", async () => {
     const controller = new AbortController();
     const { signal } = controller;
-    const result = await Yielded.from([3, 1, 2])
+    const result = await Yielded.from([3, 1, 2], { signal })
       .flatMap((n) => [n])
-      .awaited({ signal })
+      .awaited()
       .map((n) => n)
       .filter(() => true)
       .tap(() => {})
