@@ -88,7 +88,7 @@ doubled.toArray();
 ```
 
 - In the sync and async flows, each item goes through every step before the next item is read, so nothing is read that isn't needed, and a pipeline over an endless source ends as soon as its result is decided, with `take` or `find` for example.
-- A step that needs every item before it can yield, such as `sorted` or `dropLast`, holds them: its page says what it buffers.
+- A step that has to hold items back before it can yield them, such as `dropLast`, says on its page what it buffers.
 - In the parallel flow, the source is read up to `count` items ahead ([Reading ahead](parallel-order.md#reading-ahead)).
 - A pipeline is read once, as it runs. A second resolver on it, or on a pipeline built from it, gets only what the first one left, so after a resolver that read to the end, nothing:
 
@@ -130,20 +130,21 @@ Most operators and resolvers are in all three flows. These aren't:
 | ----------------------- | ---- | ----- | -------- |
 | `awaited()`             | Yes  | No    | Yes      |
 | `lift`                  | Yes  | Yes   | No       |
-| `sorted`                | Yes  | Yes   | No       |
-| `reversed`              | Yes  | Yes   | No       |
 | `toSortedIncrementally` | No   | Yes   | Yes      |
 
 - `awaited()` isn't on an async pipeline, which is already awaited.
-- `lift`, `sorted` and `reversed` need the items in one order, so they aren't after `parallel(count)`. Call `awaited()` first:
+- `lift` needs the items in one order, so it isn't after `parallel(count)`. Call `awaited()` first:
 
   ```ts
   await Yielded.from([3, 1, 2])
     .parallel(2)
     .awaited()
-    .sorted((a, b) => a - b)
+    .lift(async function* (generator) {
+      let sum = 0;
+      for await (const n of generator) yield (sum += n);
+    })
     .toArray();
-  // => [1, 2, 3]
+  // => [3, 4, 6]
   ```
 
 - `toSortedIncrementally` takes a comparator that may be async, so it's only in the async and parallel flows. In the sync flow, use `toSorted`.

@@ -44,8 +44,6 @@ Transforming:
 
 Ordering and batching:
 
-- `sorted`
-- `reversed`
 - `batch`
 - `chunkBy`
 

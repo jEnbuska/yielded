@@ -63,15 +63,18 @@ await Yielded.from([100, 200, 50, 10])
 // => [10, 50, 100, 200]
 ```
 
-`awaited()` is also how to use `lift`, `sorted` and `reversed` after `parallel(count)`, since they aren't in the parallel flow ([Methods not in every flow](../topics/flows.md#methods-not-in-every-flow)):
+`awaited()` is also how to use `lift` after `parallel(count)`, since it isn't in the parallel flow ([Methods not in every flow](../topics/flows.md#methods-not-in-every-flow)):
 
 ```ts
 await Yielded.from([3, 1, 2])
   .parallel(2)
   .awaited()
-  .sorted((a, b) => a - b)
+  .lift(async function* (generator) {
+    let sum = 0;
+    for await (const n of generator) yield (sum += n);
+  })
   .toArray();
-// => [1, 2, 3]
+// => [3, 4, 6]
 ```
 
 ## Buffering and reading ahead
