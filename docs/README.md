@@ -41,9 +41,8 @@ Transforming:
 - `tap`
 - `mapPairwise`
 
-Ordering and batching:
+Chunking:
 
-- `batch`
 - `chunkBy`
 
 ## Resolvers

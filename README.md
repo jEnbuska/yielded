@@ -180,12 +180,11 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 | `tap(callback)`       | Calls `callback` with each item, for side effects, and passes the item on unchanged. What it returns is ignored and never awaited, in every flow.    |
 | `mapPairwise(mapper)` | Calls `mapper(previous, next)` with each pair of consecutive items and yields what it returns: one item fewer than the source.                       |
 
-#### Ordering and batching
+#### Chunking
 
-| Operator               | What it does                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `batch(predicate)`     | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
-| `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen.                  |
+| Operator               | What it does                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen. |
 
 ### Migrating from `sorted` and `reversed`
 
@@ -209,6 +208,10 @@ const pageItems = Yielded.from(sorted)
   .take(pageSize)
   .toArray();
 ```
+
+### Migrating from `batch`
+
+The `batch` operator is gone, with no replacement in the library. To group items into arrays, iterate the pipeline with `for...of` (`for await...of` in the async and parallel flows) and group them as they come, or collect them with a resolver such as `toArray` and group the result.
 
 ## API Reference
 
