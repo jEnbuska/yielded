@@ -40,7 +40,6 @@ Transforming:
 - `flatMap`
 - `tap`
 - `mapPairwise`
-- `lift`
 
 Ordering and batching:
 
