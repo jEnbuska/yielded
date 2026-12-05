@@ -102,7 +102,7 @@ describe("sync", () => {
       >();
     },
     batch: () => {
-      expectTypeOf(sync().batch((_, index) => index < 1)).toEqualTypeOf<
+      expectTypeOf(sync().batch((acc) => acc.length < 2)).toEqualTypeOf<
         IYielded<number[]>
       >();
     },
@@ -286,7 +286,7 @@ describe("async", () => {
     },
     batch: () => {
       expectTypeOf(
-        awaited().batch(async (_, index) => index < 1),
+        awaited().batch(async (acc) => acc.length < 2),
       ).toEqualTypeOf<IAsyncYielded<number[]>>();
     },
     drop: () => {
