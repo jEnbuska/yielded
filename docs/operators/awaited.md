@@ -1,4 +1,4 @@
-# `awaited(options?)`
+# `awaited()`
 
 Switches the pipeline to the async flow: each item, and each value a later callback returns, is awaited, one item at a time, in order.
 
@@ -25,7 +25,6 @@ await Yielded.from([1, 2, 3])
   ```
 
 - Items go through the steps after it one at a time: the next item is read only once the one before it has been through every step. So the order stays the order the items reach `awaited()` in.
-- `options.signal` is an `AbortSignal` for the whole pipeline, the steps before `awaited()` and the source included ([Abort signals](../topics/abort-signals.md)).
 - It's lazy: nothing runs until a resolver or a `for await...of` loop consumes the pipeline.
 
 ## In each flow
@@ -45,7 +44,7 @@ await Yielded.from([1, 2, 3])
 
 ### Async
 
-An async pipeline has no `awaited()`: it's already awaited, and TypeScript reports the call. A signal for it goes to `Yielded.from(source, { signal })` or to `parallel(count, { signal })`.
+An async pipeline has no `awaited()`: it's already awaited, and TypeScript reports the call.
 
 ### Parallel
 
@@ -99,12 +98,12 @@ function* numbers() {
   }
 }
 
-await Yielded.from(numbers())
+await Yielded.from(numbers(), { signal: controller.signal })
   .map((n) => {
     if (n === 2) controller.abort();
     return n;
   })
-  .awaited({ signal: controller.signal })
+  .awaited()
   .toArray()
   .catch((error) => error.name);
 // => "AbortError"
@@ -124,17 +123,6 @@ await Yielded.from(numbers())
     .toArray()
     .catch((error) => error.message);
   // => "bad item"
-  ```
-
-- A second signal throws a `TypeError` when `awaited()` is called: the pipeline already has one, from `Yielded.from`, an earlier `awaited()` or a `parallel(count)`, even if it's the same signal ([One signal per pipeline](../topics/abort-signals.md#one-signal-per-pipeline)). `{ signal: undefined }` gives no signal, and never throws.
-
-  ```ts
-  const controller = new AbortController();
-
-  Yielded.from([1, 2, 3])
-    .parallel(2, { signal: controller.signal })
-    .awaited({ signal: controller.signal });
-  // throws TypeError: awaited: the pipeline already has a signal. ...
   ```
 
 ## Edge cases

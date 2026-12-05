@@ -40,7 +40,7 @@ Yielded.from([1, 2])
 // => [Promise, Promise]
 ```
 
-Call `awaited()` before the step to await what it returns. A sync pipeline is iterated with `for...of`, and has no `AbortSignal`: nothing else runs while it runs ([Abort signals](abort-signals.md#a-sync-pipeline-has-no-signal)).
+Call `awaited()` before the step to await what it returns. A sync pipeline is iterated with `for...of`, and only its source checks its `AbortSignal` ([Abort signals](abort-signals.md#a-pipeline-that-stays-sync)).
 
 ### Async
 
@@ -120,7 +120,7 @@ await Yielded.from([1, 2, 3, 4])
 - **`awaited()`**, on a sync or parallel pipeline, gives an async one. After `parallel(count)`, it takes the items one at a time, in the order they arrive: that doesn't bring back the source's order.
 - **`parallel(count)`**, on a sync, async or parallel pipeline, gives a parallel one. On a parallel pipeline, it starts a new part with its own `count`: the steps between the two `parallel`s keep the first `count`.
 - **There's no way back to the sync flow.** Once a pipeline is async or parallel, its resolvers return a `Promise`.
-- **A signal can be given at the switch**, to `awaited({ signal })` or `parallel(count, { signal })`, and it covers the whole pipeline, the sync steps before the switch included ([Abort signals](abort-signals.md)).
+- **The signal given to `Yielded.from` covers the whole pipeline**, the sync steps before the switch included ([Abort signals](abort-signals.md)).
 
 ## Methods not in every flow
 

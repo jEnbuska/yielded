@@ -180,9 +180,9 @@ describe("dispose", () => {
       async (signal) => {
         const { state, sync } = customSource();
         {
-          await using _yielded = Yielded.from(sync)
+          await using _yielded = Yielded.from(sync, { signal })
             .map((x) => x)
-            .awaited({ signal });
+            .awaited();
         }
         expect(state.returns).toBe(1);
       },
@@ -192,7 +192,7 @@ describe("dispose", () => {
       "sync, then parallel, take(1), signal: %s",
       async (signal) => {
         const { state, sync } = customSource();
-        await Yielded.from(sync).parallel(1, { signal }).take(1).toArray();
+        await Yielded.from(sync, { signal }).parallel(1).take(1).toArray();
         expect(state.returns).toBe(1);
       },
     );

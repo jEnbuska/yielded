@@ -1,6 +1,6 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
+import type { IMaybeAsync } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { parallelToAwaited } from "../generators/apply/awaited.ts";
@@ -105,20 +105,15 @@ export class ParallelYielded<T>
     return this.#next(tapParallel, ...args);
   }
 
-  awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
-    this.source?.setSignal(options?.signal, "awaited");
+  awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
       parallelToAwaited(this.generator, this._parallel),
       this.source,
     );
   }
 
-  parallel(
-    count: number,
-    options?: IYieldedSignalOptions,
-  ): IParallelYielded<Awaited<T>> {
+  parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
-    this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded(
       parallelUpdate(this.generator, this._parallel, count, this.source),
       count,

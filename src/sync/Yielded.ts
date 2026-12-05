@@ -58,9 +58,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * resolver or a loop consumes the pipeline, and its resolvers return the
    * value itself.
    *
-   * A sync source takes no signal. To stop the pipeline from outside, give
-   * the signal to `awaited({ signal })` or `parallel(count, { signal })`: it
-   * covers the steps before them too.
+   * `options.signal` is an `AbortSignal` for the whole pipeline, once it
+   * becomes async with `awaited()` or `parallel()`: the sync steps before
+   * them included.
    *
    * @example
    * ```ts
@@ -73,7 +73,10 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
    */
-  static from<T>(iterable: Iterable<T, unknown, unknown>): IYielded<T>;
+  static from<T>(
+    iterable: Iterable<T, unknown, unknown>,
+    options?: IYieldedSignalOptions,
+  ): IYielded<T>;
 
   /**
    * Starts an async pipeline over the iterable `promise` resolves to. The
@@ -82,7 +85,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: when it
    * aborts, the resolver rejects with its `reason`, and every step is closed,
-   * the source included. A pipeline has one signal at most.
+   * the source included.
    *
    * @example
    * ```ts
@@ -106,7 +109,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: when it
    * aborts, the resolver rejects with its `reason`, and every step is closed,
-   * the source included. A pipeline has one signal at most.
+   * the source included.
    *
    * @example
    * ```ts
@@ -136,12 +139,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
       const asyncSource = new AsyncSource(iterable, signal);
       return new AsyncYielded(asyncSource, asyncSource) as any;
     }
-    if (signal !== undefined) {
-      throw new TypeError(
-        "Yielded.from: a sync source takes no signal. Give it to awaited({ signal }) or parallel(count, { signal }) instead",
-      );
-    }
-    const syncSource = new SyncSource(iterable);
+    const syncSource = new SyncSource(iterable, signal);
     return new Yielded(syncSource, syncSource) as any;
   }
 
@@ -204,20 +202,15 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     return this.#next(tapSync, ...args);
   }
 
-  awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
-    this.source?.setSignal(options?.signal, "awaited");
+  awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
       syncToAwaited(untilAborted(this.generator, this.source)),
       this.source,
     );
   }
 
-  parallel(
-    count: number,
-    options?: IYieldedSignalOptions,
-  ): IParallelYielded<Awaited<T>> {
+  parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
-    this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
       parallel(this.generator, count, this.source),
       count,

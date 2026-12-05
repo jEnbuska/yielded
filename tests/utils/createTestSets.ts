@@ -3,9 +3,8 @@ import { Yielded } from "../../src/index.ts";
 import { delay } from "./delay.ts";
 
 /**
- * The options the async and parallel test sets pass to their first
- * `awaited()` or `parallel()`. The sync test sets take none: a pipeline that
- * stays sync has no signal.
+ * The options the async and parallel test sets pass to `Yielded.from`. The
+ * sync test sets take none.
  */
 type ISignalOptions = { signal?: AbortSignal };
 
@@ -15,29 +14,29 @@ export type TestSetMode =
   | `${string}parallel${string}`;
 
 const createAwaitedDelayed = <T>(array: T[], options?: ISignalOptions) =>
-  Yielded.from(array)
-    .awaited(options)
+  Yielded.from(array, options)
+    .awaited()
     .map((it) => delay(it, 1));
 const createAwaited = <T>(array: T[], options?: ISignalOptions) =>
-  Yielded.from(array).awaited(options);
+  Yielded.from(array, options).awaited();
 const createParallel = <T>(array: T[], options?: ISignalOptions) =>
-  Yielded.from(array).parallel(2, options);
+  Yielded.from(array, options).parallel(2);
 const createParallelDelayed = <T>(array: T[], options?: ISignalOptions) =>
-  Yielded.from(array)
-    .parallel(3, options)
+  Yielded.from(array, options)
+    .parallel(3)
     .map((it) => delay(it, 1));
 const createMixedParallel = <T>(array: T[], options?: ISignalOptions) =>
-  Yielded.from(array)
+  Yielded.from(array, options)
     .map((it) => Promise.resolve(it))
-    .awaited(options)
+    .awaited()
     .map((it) => it)
     .parallel(3)
     .map((it) => delay(it, 1));
 
 const createParallel50 = <T>(array: T[], options?: ISignalOptions) =>
-  Yielded.from(array)
+  Yielded.from(array, options)
     .map((it) => Promise.resolve(it))
-    .parallel(50, options)
+    .parallel(50)
     .map((it) => delay(it, 1));
 export function createTestSets<T>(array: T[], options?: ISignalOptions) {
   const awaitedDelayed = createAwaitedDelayed(array, options);
@@ -78,9 +77,9 @@ export function createTestSets<T>(array: T[], options?: ISignalOptions) {
     empty: Yielded.from<T>([]),
     fromArray: Yielded.from(array),
     fromPromises: Yielded.from(array).map((next) => Promise.resolve(next)),
-    fromResolvedPromises: Yielded.from(array)
+    fromResolvedPromises: Yielded.from(array, options)
       .map((next) => Promise.resolve(next))
-      .awaited(options)
+      .awaited()
       .map((next) => Promise.resolve(next)),
     orderedModes,
     modes,

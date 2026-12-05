@@ -27,17 +27,12 @@ export type IYieldedIterableSource<
     | AsyncIterable<IMaybeAsync<T>, void | undefined, void | undefined>
     | AsyncIterator<IMaybeAsync<T>, void | undefined, void | undefined>;
 
-/**
- * The options that give a pipeline its signal: `Yielded.from`'s for an async
- * source, `awaited(options)`'s and `parallel(count, options)`'s.
- */
+/** `Yielded.from`'s options, which give a pipeline its signal. */
 export type IYieldedSignalOptions = {
   /**
-   * Stops the whole pipeline when aborted, wherever it's given: the resolver
-   * throws the signal's `reason`, and every step is closed, the source and
-   * the steps before `awaited()` or `parallel()` included. It isn't passed to
-   * the callbacks. A pipeline has one signal at most: giving it a second one, even the same
-   * one, throws a `TypeError`. `undefined` gives no signal.
+   * Stops the whole pipeline when aborted: the resolver throws the signal's
+   * `reason`, and every step is closed, the source included. It isn't passed
+   * to the callbacks. `undefined` gives no signal.
    */
   signal?: AbortSignal;
 };

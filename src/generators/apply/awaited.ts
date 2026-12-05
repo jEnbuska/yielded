@@ -1,5 +1,4 @@
 import type { IAsyncYielded } from "../../async/types.ts";
-import type { IYieldedSignalOptions } from "../../general/types.ts";
 import { ParallelGeneratorResolver } from "../../resolvers/parallel/ParallelGeneratorResolver.ts";
 import { close } from "../../resolvers/ResolversDisposableParent.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
@@ -14,10 +13,8 @@ export interface IYieldedAwaited<T> {
    * After `parallel(count)`, the items arrive in the order the parallel steps
    * finished in, and `awaited()` keeps that order, not the source's.
    *
-   * `options.signal` is an `AbortSignal` for the whole pipeline, the steps
-   * before `awaited()` included: when it aborts, the resolver rejects with its
-   * `reason`, and every step is closed, the source included. A pipeline has
-   * one signal at most: giving it a second one throws a `TypeError`.
+   * It takes no signal: the pipeline's signal is given to `Yielded.from`, and
+   * covers the steps after `awaited()` too.
    *
    * @example
    * ```ts
@@ -29,7 +26,7 @@ export interface IYieldedAwaited<T> {
    *
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/awaited.md | awaited in the docs}
    */
-  awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>>;
+  awaited(): IAsyncYielded<Awaited<T>>;
 }
 
 export async function* syncToAwaited<T>(

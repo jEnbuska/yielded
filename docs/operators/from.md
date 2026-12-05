@@ -20,7 +20,7 @@ Yielded.from([1, 2, 3])
   | An async iterable or an async generator                                         | Async |
   | A `Promise` of a sync iterable or of an async iterable                          | Async |
 
-- `options.signal` is an `AbortSignal` for the whole pipeline, for an async source only ([Abort signals](../topics/abort-signals.md)).
+- `options.signal` is an `AbortSignal` for the whole pipeline, with any source ([Abort signals](../topics/abort-signals.md)). A pipeline that stays sync only stops reading its source at the abort, and its resolver returns what was read ([A pipeline that stays sync](../topics/abort-signals.md#a-pipeline-that-stays-sync)).
 
 ## In each flow
 
@@ -77,7 +77,7 @@ await Yielded.from(Promise.resolve([1, 2, 3])).toArray();
 // => [1, 2, 3]
 ```
 
-An async source can take the pipeline's signal: `Yielded.from(source, { signal })`. It's the same as giving it to a later `awaited()` or `parallel(count)` ([Where a signal goes](../topics/abort-signals.md#where-a-signal-goes)).
+An async source can take the pipeline's signal: `Yielded.from(source, { signal })` ([Where a signal goes](../topics/abort-signals.md#where-a-signal-goes)).
 
 ```ts
 const controller = new AbortController();
@@ -112,13 +112,6 @@ When the pipeline stops before the source runs out, with `take`, `first`, an err
     .toArray()
     .catch((error) => error.message);
   // => "no data"
-  ```
-
-- A signal with a sync source throws a `TypeError` when `Yielded.from` is called. TypeScript rejects it too: the sync overload has no options.
-
-  ```ts
-  Yielded.from([1, 2, 3], { signal: new AbortController().signal });
-  // throws TypeError: Yielded.from: a sync source takes no signal. ...
   ```
 
 - `null` and `undefined` throw a `TypeError` when `Yielded.from` is called.
