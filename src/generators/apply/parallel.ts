@@ -1,11 +1,10 @@
 import type { IYieldedSignalOptions } from "../../general/types.ts";
-import { throttle } from "../../general/utils/parallel.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
+import { asyncStep, type IStep, oneAtATime } from "../step.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
-import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import { parallelToAwaited } from "./awaited.ts";
 
 export type IYieldedParallel<T> = {
@@ -41,45 +40,40 @@ export type IYieldedParallel<T> = {
 };
 
 export function parallel<T>(
-  generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
+  generator: IYieldedAsyncGenerator<T> | Iterator<T>,
   count: number,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
     parallel: count,
     generator,
-    pipeline,
   });
 }
 
 /**
- * `parallel`, for the async flow, which reads one item at a time. The
+ * `parallel`, for the async flow, which reads `step` one item at a time. The
  * parallel step asks for up to `count` items at once, so each read waits here
- * until the one before it settled. The source checks the signal when its read
- * starts, so no read starts after the abort: an async generator source would
- * otherwise queue the reads itself, where the signal can't stop them.
+ * until the one before it settled. Each read starts only then, so none starts
+ * once the pipeline is returned: an async generator would otherwise queue the
+ * reads itself, where nothing can stop them (src/STOPPING.md).
  */
 export function parallelAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  step: IStep<T>,
   count: number,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
-  return parallel(oneReadAtATime(generator), count, pipeline);
+  return parallel(oneReadAtATime(step), count);
 }
 
-/** `generator`, with its reads made one at a time. */
-function oneReadAtATime<T>(
-  generator: IYieldedAsyncGenerator<T>,
-): IYieldedAsyncGenerator<T> {
+/** `step`, with its reads made one at a time. */
+function oneReadAtATime<T>(step: IStep<T>): IYieldedAsyncGenerator<T> {
   return {
-    next: throttle(1, () => generator.next()),
-    return: (value) => generator.return(value),
-    throw: (error) => generator.throw(error),
+    next: oneAtATime(() => step.next()),
+    return: () => step.return(),
+    throw: (error) => step.throw(error),
     [Symbol.asyncIterator]() {
       return this;
     },
-    [Symbol.asyncDispose]: () => generator[Symbol.asyncDispose](),
+    [Symbol.asyncDispose]: () => step[Symbol.asyncDispose](),
   };
 }
 
@@ -92,7 +86,12 @@ export function parallelUpdate<T>(
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
     parallel: nextParallel,
-    generator: parallelToAwaited(generator, currentParallel),
-    pipeline,
+    // Returning it returns `generator` at once, not once the awaited() step
+    // between them gets to it.
+    generator: asyncStep(
+      parallelToAwaited(generator, currentParallel),
+      generator,
+      pipeline,
+    ),
   });
 }

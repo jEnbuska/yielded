@@ -60,27 +60,23 @@ export async function* takeWhileAsync<T>(
 export function takeWhileParallel<T>(
   predicate: (next: T) => IMaybeAsync<boolean>,
 ): IParallelGeneratorSubConfig<T> {
-  // Several predicates can be in flight at once. Once one of them returns
-  // false, the items whose predicates settle later are dropped too, and so
-  // are their errors: the pipeline has already ended.
-  let stopped = false;
   return {
     name: "takeWhile",
-    async *onNext(next) {
-      if (stopped) return "STOP";
+    async *onNext(next, step) {
+      // Several predicates can be in flight at once. Once one of them returns
+      // false, the items whose predicates settle later are dropped, and so
+      // are their errors (#158). A sync predicate is decided right away, so
+      // a false stops the items read ahead before their predicate is called.
       let keep: boolean;
       try {
-        // A sync predicate is decided right away, so a false stops the items
-        // read ahead before their predicate is called.
         const result = predicate(next);
         keep = result instanceof Promise ? await result : result;
       } catch (error) {
-        if (stopped) return "STOP";
+        if (step.stopped) return;
         throw error;
       }
-      if (keep && !stopped) return yield next;
-      stopped = true;
-      return "STOP";
+      if (!keep) step.stop();
+      else if (!step.stopped) yield next;
     },
   };
 }

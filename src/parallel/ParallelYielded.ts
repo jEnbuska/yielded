@@ -25,6 +25,7 @@ import type {
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
 import type { IYieldedSource } from "../generators/source.ts";
+import type { IReturnable } from "../generators/step.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 
@@ -36,18 +37,19 @@ export class ParallelYielded<T>
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     source?: IYieldedSource,
+    before?: IReturnable,
   ) {
-    super(generator, parallel, source);
+    super(generator, parallel, source, before);
   }
 
   #next<TNext, TArgs extends any[]>(
     next: (...args: TArgs) => IParallelGeneratorSubConfig<T, TNext>,
     ...args: TArgs
   ): IParallelYielded<TNext> {
+    // A ParallelGenerator returns the step before it at once by itself.
     const nextGenerator = ParallelGenerator.create({
       generator: this.generator,
       parallel: this._parallel,
-      pipeline: this.source,
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
@@ -58,7 +60,7 @@ export class ParallelYielded<T>
   }
 
   batch(...args: Parameters<IParallelYielded<T>["batch"]>) {
-    return this.#next(batchParallel, ...args, this.source);
+    return this.#next(batchParallel, ...args);
   }
 
   chunkBy(...args: Parameters<IParallelYielded<T>["chunkBy"]>) {
@@ -84,7 +86,7 @@ export class ParallelYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
   ) {
-    return this.#next(flatMapParallel, callback, this.source);
+    return this.#next(flatMapParallel, callback);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
@@ -110,6 +112,7 @@ export class ParallelYielded<T>
       getEmptyAsyncGenerator<T>(),
       this._parallel,
       this.source,
+      this.step,
     );
   }
 
@@ -131,6 +134,7 @@ export class ParallelYielded<T>
     return new AsyncYielded<Awaited<T>>(
       parallelToAwaited(this.generator, this._parallel),
       this.source,
+      this.step,
     );
   }
 

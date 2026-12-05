@@ -3,7 +3,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedSignalHolder } from "../source.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { IYieldedGenerator } from "../types.ts";
-import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
+import type { IStep } from "../step.ts";
 
 export interface IYieldedLift<T, TFlow extends IYieldedFlow> {
   /**
@@ -105,19 +105,16 @@ export function* liftSync<T, TOut>(
 }
 
 export async function* liftAsync<T, TOut>(
-  generator: IYieldedAsyncGenerator<T>,
+  input: IStep<T>,
   middleware: (
     generator: IYieldedAsyncGenerator<T>,
     signal: AbortSignal | undefined,
   ) => AsyncGenerator<TOut>,
   pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<TOut> {
-  // Read when it runs: awaited() or parallel() may give it after this step.
-  const signal = pipeline?.signal;
-  for await (const next of untilAbortedAsync(
-    middleware(generator, signal),
-    pipeline,
-  )) {
-    yield next;
-  }
+  // A generator of its own, so the middleware is called only once the
+  // pipeline is pulled, with the signal read then: awaited() or parallel()
+  // may give it after this step. The middleware reads `input`, which stops
+  // when the pipeline is returned.
+  yield* middleware(input, pipeline?.signal);
 }

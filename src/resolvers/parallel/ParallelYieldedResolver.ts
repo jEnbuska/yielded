@@ -3,6 +3,7 @@ import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import { parallelToAwaited } from "../../generators/apply/awaited.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
 import type { IYieldedSource } from "../../generators/source.ts";
+import { asyncStep, type IReturnable } from "../../generators/step.ts";
 import { consumeParallel } from "../apply/consume.ts";
 import { countParallel } from "../apply/count.ts";
 import { everyParallel } from "../apply/every.ts";
@@ -40,14 +41,21 @@ export class ParallelYieldedResolver<T>
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
     source?: IYieldedSource,
+    before?: IReturnable,
   ) {
-    super(generator, source);
+    super(generator, source, before);
     assertIsValidParallel(parallel);
     this._parallel = parallel;
   }
 
   [Symbol.asyncIterator]() {
-    return this.iterate(parallelToAwaited(this.generator, this._parallel));
+    return this.iterate(
+      asyncStep(
+        parallelToAwaited(this.generator, this._parallel),
+        this.step,
+        this.source,
+      ),
+    );
   }
 
   #apply<TReturn, TArgs extends any[]>(
@@ -76,7 +84,7 @@ export class ParallelYieldedResolver<T>
 
   reduce(...args: unknown[]) {
     // @ts-expect-error
-    return this.#apply(reduceParallel, this.signal, ...args);
+    return this.#apply(reduceParallel, ...args);
   }
 
   toArray() {
@@ -113,7 +121,7 @@ export class ParallelYieldedResolver<T>
   toSortedIncrementally(
     compare?: (previous: T, next: T) => IMaybeAsync<number>,
   ): Promise<T[]> {
-    return this.#apply(toSortedIncrementallyParallel, compare, this.signal);
+    return this.#apply(toSortedIncrementallyParallel, compare, this.step);
   }
 
   toReversed() {

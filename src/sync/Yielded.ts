@@ -3,7 +3,6 @@ import type { IAsyncYielded } from "../async/types.ts";
 import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
 import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
-import { untilAborted } from "../generators/apply/utils/untilAborted.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
@@ -26,6 +25,7 @@ import {
   type IYieldedSource,
   SyncSource,
 } from "../generators/source.ts";
+import { syncStep } from "../generators/step.ts";
 import type { IYieldedGenerator } from "../generators/types.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
@@ -226,10 +226,13 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   awaited(options?: IYieldedSignalOptions): IAsyncYielded<Awaited<T>> {
     this.source?.setSignal(options?.signal, "awaited");
-    return new AsyncYielded<Awaited<T>>(
-      syncToAwaited(untilAborted(this.generator, this.source)),
-      this.source,
-    );
+    const step = this.#syncStep();
+    return new AsyncYielded<Awaited<T>>(syncToAwaited(step), this.source, step);
+  }
+
+  /** The sync steps so far, as an `awaited()` or `parallel()` reads them. */
+  #syncStep() {
+    return syncStep(this.generator, this.source as SyncSource<unknown>);
   }
 
   reversed() {
@@ -247,7 +250,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     count = toParallelCount(count);
     this.source?.setSignal(options?.signal, "parallel");
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, count, this.source),
+      parallel(this.#syncStep(), count),
       count,
       this.source,
     );

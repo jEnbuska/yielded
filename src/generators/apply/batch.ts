@@ -4,7 +4,6 @@ import type {
   IYieldedFlow,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -76,31 +75,20 @@ export async function* batchAsync<T>(
 
 export function batchParallel<T>(
   predicate: (batch: T[], index: number) => IMaybeAsync<boolean>,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IParallelGeneratorSubConfig<T, T[]> {
   let index = 0;
   let acc: T[] = [];
-  // The items in flight wait here for the predicate one at a time, in the
-  // order they resolve. Once the predicate rejects, the chain skips the rest,
-  // and once the signal has aborted, the ones still waiting start no predicate.
-  let batched: Promise<T[][]> = Promise.resolve([]);
-  function handleNext(next: T): Promise<T[][]> {
-    batched = batched.then(async () => {
-      if (pipeline?.signal?.aborted) return [];
-      acc.push(next);
-      const match = await predicate(acc, index++);
-      if (match) return [];
-      const result = acc;
-      acc = [];
-      return [result];
-    });
-    return batched;
-  }
-
   return {
     name: "batch",
+    // The items in flight reach the predicate one at a time, in the order
+    // they resolve. None does once the step has stopped or failed.
+    oneAtATime: true,
     async *onNext(next) {
-      yield* await handleNext(next);
+      acc.push(next);
+      if (await predicate(acc, index++)) return;
+      const batch = acc;
+      acc = [];
+      yield batch;
     },
     async *onDone() {
       if (acc.length) yield acc;

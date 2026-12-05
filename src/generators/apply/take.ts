@@ -51,8 +51,10 @@ export async function* takeAsync<T>(
 export function takeParallel<T>(count: number): IParallelGeneratorSubConfig<T> {
   return {
     name: "take",
-    async *onNext(next) {
-      if (count-- <= 0) return "STOP";
+    async *onNext(next, step) {
+      if (count <= 0) return;
+      // The last item: stop right after it, without reading another (#164).
+      if (--count === 0) step.stop();
       yield next;
     },
   };

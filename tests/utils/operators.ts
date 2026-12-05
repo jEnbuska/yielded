@@ -115,7 +115,6 @@ export function runOperator<TArgs extends unknown[]>(
           ParallelGenerator.create({
             generator: input.async(),
             parallel,
-            pipeline,
             ...spec.parallel!(pipeline, ...args),
           }),
           parallel,
