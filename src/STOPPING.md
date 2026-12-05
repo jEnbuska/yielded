@@ -2,7 +2,7 @@
 
 The design from [#314](https://github.com/jEnbuska/yielded/issues/314): one way for a pipeline to stop, built from a few small functions. It replaces the checks that each stop bug added where a stop didn't reach (the mapping is at the end).
 
-**Status:** a design; none of it is implemented yet. [#314's prototype PR](https://github.com/jEnbuska/yielded/pull/316), which is never merged, implements phase 1 to prove it. The implementation tickets follow this page, and update it as they land.
+**Status:** being built in [#315](https://github.com/jEnbuska/yielded/pull/315), the change itself (#314's settled plan). The maintainer agrees the model before it's built out.
 
 The user-facing rules don't change: one signal per pipeline, the resolver rejects with the signal's `reason` at once, errors after the stop are ignored, and stopping closes the source ([`docs/topics/stopping-early.md`](../docs/topics/stopping-early.md), [`abort-signals.md`](../docs/topics/abort-signals.md), [`errors.md`](../docs/topics/errors.md)).
 
@@ -185,7 +185,22 @@ The prototype's reproductions pass in 5 of 5 runs, and fail on `dev`.
 
 ## Cost
 
-Not a priority yet, as the maintainer said: the checks are on in every async step, and every source reads one read at a time. [#314's prototype PR](https://github.com/jEnbuska/yielded/pull/316) measured an earlier version, which turned the checks on only with a signal or after a `parallel()`. No scenario cost more than noise then, and a pipeline with a signal was a third faster, with one listener per run where `dev` adds one on every read. Measure again before the implementation, and if checks everywhere cost too much, the earlier version's rule is the place to look.
+Not a priority yet, as the maintainer said, but measured against `dev` 55cd9e6 on Node 24, with the checks on in every async step and every source reading one read at a time. Each figure is the best of two processes' medians of 15 runs:
+
+| Scenario                                                    | `dev` (ms) | Now (ms) | Change |
+| ----------------------------------------------------------- | ---------: | -------: | -----: |
+| sync: map, filter, map over 200k                            |       10.2 |     10.1 |     0% |
+| async: 3 trivial async steps over 200k                      |       80.3 |    160.6 |  +100% |
+| async: 3 trivial sync steps over 200k                       |       82.5 |    163.5 |   +98% |
+| async: 3 trivial async steps over 200k, with a signal       |      147.9 |    166.3 |   +12% |
+| parallel(8): 3 trivial async steps over 50k                 |      151.8 |    149.1 |    −2% |
+| parallel(8): real async work, 2,000 items, 1 ms each        |      407.4 |    409.8 |     1% |
+| async steps, then parallel(8): trivial async steps over 50k |      153.2 |    166.2 |    +8% |
+| parallel(4) after a slow async source, 300 items            |      453.4 |    453.6 |     0% |
+
+The async flow pays for its checks: each read goes through the one-read-at-a-time chain and a promise of its own, about three more promise hops per item and step.
+
+An earlier version turned the checks on only where a step can be stopped while a read of it is under way: with a signal, or after a `parallel()` that reads async steps ahead. Without either, every step is idle whenever the pipeline stops, so its sources hand on their iterators directly. That version cost nothing, and a pipeline with a signal was a third faster than `dev` ([#316](https://github.com/jEnbuska/yielded/pull/316) has its figures). It covers the same bugs, and it's the one to go back to if this cost is too much.
 
 ## Phases
 
