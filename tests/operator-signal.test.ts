@@ -117,10 +117,6 @@ describe("an async step's callback doesn't start after the abort", () => {
       apply: (p, callback) => p.takeWhile(() => (callback(), true)),
     },
     {
-      name: "chunkBy",
-      apply: (p, callback) => p.chunkBy((n) => (callback(), n)),
-    },
-    {
       name: "mapPairwise",
       apply: (p, callback) => p.mapPairwise((a, b) => (callback(), a + b)),
     },
@@ -413,7 +409,6 @@ describe("no abort listener is left on the signal after a run", () => {
       .flatMap((n) => [n])
       .takeWhile(() => true)
       .mapPairwise((a, b) => a + b)
-      .chunkBy((n) => n)
       .batch(() => false)
       .flat(2)
       .parallel(2)

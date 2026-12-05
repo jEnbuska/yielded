@@ -1,7 +1,6 @@
 import type { IYieldedFlow } from "../general/types.ts";
 import type { IYieldedToSet } from "../resolvers/apply/toSet.ts";
 import type { IYieldedBatch } from "./apply/batch.ts";
-import type { IYieldedChunkBy } from "./apply/chunkBy.ts";
 import type { IYieldedDrop } from "./apply/drop.ts";
 import type { IYieldedDropLast } from "./apply/dropLast.ts";
 import type { IYieldedFilter } from "./apply/filter.ts";
@@ -31,7 +30,6 @@ export type ICallbackReturn<
 
 export interface ISharedYieldedOperations<T, TFlow extends IYieldedFlow>
   extends
-    IYieldedChunkBy<T, TFlow>,
     IYieldedBatch<T, TFlow>,
     IYieldedDrop<T, TFlow>,
     IYieldedDropLast<T, TFlow>,
