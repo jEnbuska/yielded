@@ -87,7 +87,7 @@ await Yielded.from(urls)
   .toArray();
 ```
 
-`lift`, `sorted` and `reversed` aren't in the parallel flow, since they need the items in one order: call [`awaited()`](awaited.md) before them ([Methods not in every flow](../topics/flows.md#methods-not-in-every-flow)).
+`lift` isn't in the parallel flow, since it needs the items in one order: call [`awaited()`](awaited.md) before it ([Methods not in every flow](../topics/flows.md#methods-not-in-every-flow)).
 
 **To keep the source's order**, use `awaited()` instead of `parallel(count)`, or `parallel(1)`, which runs one item at a time:
 
@@ -139,7 +139,7 @@ When the pipeline stops early, with `take`, `first`, an error or an abort, the s
 ## Edge cases
 
 - An empty source gives an empty result, and no callback is called.
-- `parallel(1)` runs one item at a time, in the source's order, like `awaited()`, but it's still the parallel flow: `lift`, `sorted` and `reversed` aren't there.
+- `parallel(1)` runs one item at a time, in the source's order, like `awaited()`, but it's still the parallel flow: `lift` isn't there.
 - Right after `parallel(count)` on a source, before any async step, the items are still in the source's order.
 - The type of the items after it is `Awaited<T>`.
 

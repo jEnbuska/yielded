@@ -59,14 +59,15 @@ const result = Yielded.from([1, 2, 3, 4, 5])
 // => [4, 8]
 
 // Async data processing with parallel operations
-const customers = await Yielded.from(contractorIds)
+const activeCustomers = await Yielded.from(contractorIds)
   .parallel(5) // Process up to 5 at a time
   .flatMap(async (id) => await fetchCustomers(id))
   .awaited() // Back to sequential processing
   .filter((customer) => customer.isActive)
-  .sorted((a, b) => a.name.localeCompare(b.name))
-  .take(10)
-  .toArray();
+  .toSorted((a, b) => a.name.localeCompare(b.name));
+
+// A new pipeline carries on from the sorted array
+const customers = Yielded.from(activeCustomers).take(10).toArray();
 ```
 
 ## Core Concepts
@@ -184,10 +185,31 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 
 | Operator               | What it does                                                                                                                              |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `sorted(compareFn?)`   | Holds the whole source, then yields it sorted, like `Array.prototype.toSorted`. Not after `parallel(n)`.                                  |
-| `reversed()`           | Holds the whole source, then yields it in reverse order. Not after `parallel(n)`.                                                         |
 | `batch(predicate)`     | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
 | `chunkBy(keySelector)` | Holds the whole source, then yields one array per key that `keySelector` returns, in the order the keys were first seen.                  |
+
+### Migrating from `sorted` and `reversed`
+
+The `sorted` and `reversed` operators are gone: they read the whole source before yielding anything, which is what a resolver does. Use the resolvers instead:
+
+| Operator           | Instead                                                                       |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `sorted(compare?)` | `toSorted(compare?)`, or `toSortedIncrementally`, which sorts as items arrive |
+| `reversed()`       | `toReversed()`                                                                |
+
+To carry on after one, start a new pipeline from its result:
+
+```typescript
+const sorted = await Yielded.from(source)
+  .awaited()
+  .filter((customer) => customer.isActive)
+  .toSorted(compare);
+
+const pageItems = Yielded.from(sorted)
+  .drop(page * pageSize)
+  .take(pageSize)
+  .toArray();
+```
 
 ## API Reference
 
@@ -432,28 +454,26 @@ async function getCustomersForOrganization(
 ) {
   const { page, pageSize, sortBy, sortDirection } = pagination;
 
-  return (
-    Yielded.from(getContractors(organizationId), { signal })
-      // Allow up to 5 concurrent API calls
-      .parallel(5)
-      .flatMap(async (contractor) => {
-        const customers = await getContractorCustomers(
-          contractor.contractorId,
-          { signal },
-        );
-        return customers.map((customer) => ({
-          ...customer,
-          contractorId: contractor.contractorId,
-        }));
-      })
-      // Back to sequential processing
-      .awaited()
-      .filter((customer) => customer.isActive)
-      .sorted(createComparator({ sortBy, sortDirection }))
-      .drop(page * pageSize)
-      .take(pageSize)
-      .toArray()
-  );
+  const sorted = await Yielded.from(getContractors(organizationId), { signal })
+    // Allow up to 5 concurrent API calls
+    .parallel(5)
+    .flatMap(async (contractor) => {
+      const customers = await getContractorCustomers(contractor.contractorId, {
+        signal,
+      });
+      return customers.map((customer) => ({
+        ...customer,
+        contractorId: contractor.contractorId,
+      }));
+    })
+    .filter((customer) => customer.isActive)
+    .toSorted(createComparator({ sortBy, sortDirection }));
+
+  // A new pipeline over the sorted array picks the page
+  return Yielded.from(sorted)
+    .drop(page * pageSize)
+    .take(pageSize)
+    .toArray();
 }
 ```
 
