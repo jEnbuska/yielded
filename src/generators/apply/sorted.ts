@@ -2,7 +2,7 @@ import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import { toArrayAsync } from "../../resolvers/apply/toArray.ts";
 import { toSortedSync } from "../../resolvers/apply/toSorted.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
+import type { IYieldedSource } from "../step.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 
 export interface IYieldedSorted<
@@ -47,12 +47,11 @@ export function* sortedSync<T>(
 }
 
 export async function* sortedAsync<T = never>(
-  generator: IYieldedAsyncGenerator<T>,
+  input: IYieldedSource<true, T>,
   compareFn: ((a: T, b: T) => number) | undefined,
-  pipeline: IYieldedSignalHolder | undefined,
 ): IYieldedAsyncGenerator<T> {
-  const items = await toArrayAsync(generator);
-  // The source ends once the signal aborts: don't sort what it read before.
-  if (pipeline?.signal?.aborted) return;
+  const items = await toArrayAsync(input);
+  // Stopped while it read: no callback runs after the stop.
+  if (input.stopped) return;
   yield* items.sort(compareFn);
 }

@@ -37,12 +37,9 @@ class PipelineSignal {
  * A pipeline's source, which `Yielded.from` makes: the first step of the
  * pipeline, shared by every step after it, with the pipeline's signal.
  *
- * Once the signal has aborted, it stops: it closes the source's iterator and
- * ends, so no step reads from the source after the abort. It doesn't throw:
- * the resolver does (see AsyncResolversDisposableParent). A sync source has a
- * signal only once `awaited()` or `parallel()` gives it one: the sync steps
- * before them stop at its abort this way. The async source also drops an
- * item whose read was in progress when the signal aborted.
+ * Once it's stopped, no read of it starts (src/STOPPING.md). `stop()` only
+ * marks it so: the sync steps after it may be running when the pipeline is
+ * stopped, and close it once their read ends (see `syncStep`).
  *
  * It isn't a generator, because a generator that hasn't started doesn't
  * close what it wraps when it's returned. `return()` closes the source's
@@ -59,6 +56,8 @@ export class SyncSource<T>
 
   #closed = false;
 
+  #stopped = false;
+
   constructor(iterable: Iterable<T>) {
     super();
     this.#iterator = iterable[Symbol.iterator]();
@@ -74,8 +73,13 @@ export class SyncSource<T>
     this.#signal.set(signal, method);
   }
 
+  /** No read starts once it's called: the next one closes the source. */
+  stop(): void {
+    this.#stopped = true;
+  }
+
   next(): IteratorResult<T, void> {
-    if (this.#closed || this.signal?.aborted) return this.return();
+    if (this.#closed || this.#stopped) return this.return();
     try {
       const result = this.#iterator.next();
       if (result.done) this.#closed = true;
@@ -101,8 +105,11 @@ export class SyncSource<T>
 }
 
 /**
- * The async flow's `SyncSource`. Every `return()` waits until the source's
- * iterator is closed, including one called while another is closing it.
+ * The async flow's `SyncSource`: it holds the pipeline's signal, and closes
+ * the source's iterator once. The step over it does the rest (`asyncStep`):
+ * no read starts once it's stopped, and a read under way then gives `done`.
+ * Every `return()` waits until the source's iterator is closed, including
+ * one called while another is closing it.
  */
 export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   readonly #iterator: AsyncIterator<T>;
@@ -132,12 +139,10 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   }
 
   async next(): Promise<IteratorResult<T, void>> {
-    if (this.#closed || this.signal?.aborted) return this.return();
+    if (this.#closed) return this.return();
     try {
       const result = await this.#iterator.next();
       if (result.done) this.#closed = Promise.resolve();
-      // The read was in progress when the signal aborted: drop what it gave.
-      else if (this.signal?.aborted) return this.return();
       return result;
     } catch (error) {
       this.#closed = Promise.resolve();
@@ -151,6 +156,11 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     return done;
   }
 
+  /** Stops it at once, and closes the source's iterator: see `IYieldedSource.stop`. */
+  stop(): Promise<unknown> {
+    return this.return();
+  }
+
   async throw(error: unknown): Promise<IteratorResult<T, void>> {
     await this.return();
     throw error;
@@ -162,12 +172,12 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
 }
 
 /** A pipeline's source, sync or async. */
-export type IYieldedSource = SyncSource<unknown> | AsyncSource<unknown>;
+export type IPipelineSource = SyncSource<unknown> | AsyncSource<unknown>;
 
 /**
- * Where an operator reads the pipeline's signal: the pipeline's source, which
- * every step shares. The operator reads it when it runs, not when it's built,
- * because `awaited()` or `parallel()` may give the signal after the operator
- * is built.
+ * Where a step reads the pipeline's signal: the pipeline's source, which
+ * every step shares. The step reads it when it runs, not when it's built,
+ * because `awaited()` or `parallel()` may give the signal after the step is
+ * built.
  */
 export type IYieldedSignalHolder = { readonly signal: AbortSignal | undefined };

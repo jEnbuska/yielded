@@ -1,9 +1,9 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 import { getEmptySlot, isEmptySlot } from "./utils/emptySlot.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
   /**
@@ -65,16 +65,16 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
 }
 
 export async function reduceAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
 ): Promise<T>;
 export async function reduceAsync<T, TOut>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
   initialValue: TOut,
 ): Promise<TOut>;
 export async function reduceAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): Promise<unknown> {
@@ -99,38 +99,30 @@ export async function reduceAsync(
 }
 
 export function reduceParallel<T>(
-  signal: AbortSignal | undefined,
   reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
 ): IParallelResolverSubConfig<T, T>;
 export function reduceParallel<T, TOut>(
-  signal: AbortSignal | undefined,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
   initialValue: TOut,
 ): IParallelResolverSubConfig<T, TOut>;
 export function reduceParallel(
-  signal: AbortSignal | undefined,
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): IParallelResolverSubConfig<unknown, unknown> {
   let acc: unknown | symbol = rest.length ? rest[0]! : getEmptySlot();
   let index = 0;
-  // One reducer call at a time, in the order the items resolve. Once one
-  // rejects, or the signal aborts, the chain skips the rest, so the reducer
-  // isn't called again.
-  let reduced: Promise<void> = Promise.resolve();
   return {
     name: "reduce",
-    onNext(value) {
-      reduced = reduced.then(async () => {
-        signal?.throwIfAborted();
-        if (isEmptySlot(acc)) {
-          acc = value;
-          index++;
-          return;
-        }
-        acc = await reducer(acc, value, index++);
-      });
-      return reduced;
+    // One reducer call at a time, in the order the items resolve, and none
+    // once the resolver has settled.
+    oneAtATime: true,
+    async onNext(value) {
+      if (isEmptySlot(acc)) {
+        acc = value;
+        index++;
+        return;
+      }
+      acc = await reducer(acc, value, index++);
     },
     async onDone(resolve) {
       if (!isEmptySlot(acc)) {

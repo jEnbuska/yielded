@@ -2,6 +2,7 @@ import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedTakeLast<T, TFlow extends IYieldedFlow> {
   /**
@@ -42,7 +43,7 @@ export function* takeLastSync<T>(
 }
 
 export async function* takeLastAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   count: number,
 ): IYieldedAsyncGenerator<T> {
   const acc: T[] = [];

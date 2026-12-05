@@ -7,6 +7,7 @@ import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
 import type { ICallbackReturn } from "../types.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedChunkBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -71,7 +72,7 @@ export function* chunkBySync<T, TIdentifier = any>(
 }
 
 export async function* chunkByAsync<T, TIdentifier = any>(
-  generator: AsyncIterable<T>,
+  generator: IYieldedSource<true, T>,
   keySelector: (next: T) => IMaybeAsync<TIdentifier>,
 ): IYieldedAsyncGenerator<T[]> {
   const acc: T[][] = [];

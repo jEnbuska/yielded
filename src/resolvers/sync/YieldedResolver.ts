@@ -1,5 +1,5 @@
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import type { IYieldedSource } from "../../generators/source.ts";
+import type { IPipelineSource } from "../../generators/source.ts";
 import { consumeSync } from "../apply/consume.ts";
 import { countSync } from "../apply/count.ts";
 import { firstSync } from "../apply/first.ts";
@@ -20,7 +20,7 @@ export class YieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedSyncGenerator<T>,
-    source?: IYieldedSource,
+    source?: IPipelineSource,
   ) {
     super(generator, source);
   }

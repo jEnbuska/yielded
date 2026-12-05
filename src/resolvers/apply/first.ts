@@ -1,8 +1,8 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedFirst<T, TFlow extends IYieldedFlow> {
   /**
@@ -50,7 +50,7 @@ export function firstSync<T, TDefault = undefined>(
 }
 
 export async function firstAsync<T, TDefault = undefined>(
-  generator: IYieldedAsyncGenerator<T>,
+  generator: IYieldedSource<true, T>,
   defaultValue?: TDefault,
 ): Promise<T | TDefault | undefined> {
   const next = await generator.next();

@@ -1,4 +1,4 @@
-import type { IYieldedSource } from "../generators/source.ts";
+import type { IPipelineSource } from "../generators/source.ts";
 
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
 export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
@@ -19,9 +19,9 @@ export class ResolversDisposableParent<
 > {
   protected readonly generator: T;
 
-  protected readonly source?: IYieldedSource;
+  protected readonly source?: IPipelineSource;
 
-  constructor(generator: T, source?: IYieldedSource) {
+  constructor(generator: T, source?: IPipelineSource) {
     this.generator = generator;
     this.source = source;
   }

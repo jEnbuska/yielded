@@ -6,6 +6,7 @@ import type {
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
+import type { IYieldedSource } from "../step.ts";
 
 export interface IYieldedMap<T, TFlow extends IYieldedFlow> {
   /**
@@ -26,7 +27,7 @@ export interface IYieldedMap<T, TFlow extends IYieldedFlow> {
   ): INextYielded<TOut, TFlow>;
 }
 export async function* mapAsync<T, TOut>(
-  generator: AsyncIterable<T>,
+  generator: IYieldedSource<true, T>,
   mapper: (next: T, index: number) => IMaybeAsync<TOut>,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;

@@ -1,8 +1,8 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
+import type { IYieldedSource } from "../../generators/step.ts";
 
 export interface IYieldedCount<TFlow extends IYieldedFlow> {
   /**
@@ -27,7 +27,7 @@ export function countSync(generator: IYieldedSyncGenerator<any>): number {
 }
 
 export async function countAsync(
-  generator: IYieldedAsyncGenerator,
+  generator: IYieldedSource<true, unknown>,
 ): Promise<number> {
   let acc = 0;
   for await (const _ of generator) {
