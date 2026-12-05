@@ -181,9 +181,9 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 
 #### Batching
 
-| Operator           | What it does                                                                                                                              |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `batch(predicate)` | Groups items into arrays: `predicate(batch, index)` is called after each item is added, and `false` ends the batch, with that item in it. |
+| Operator           | What it does                                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `batch(predicate)` | Groups items into arrays: `predicate(latest, indexInBatch)` is called after each item is added, and `false` ends the batch, with that item in it. Not after `parallel(n)`. |
 
 ### Migrating from removed operators
 
@@ -209,6 +209,12 @@ const pageItems = Yielded.from(sorted)
   .take(pageSize)
   .toArray();
 ```
+
+### Migrating `batch`
+
+`batch`'s predicate gets the latest item and its index in the batch, `(latest, indexInBatch)`, instead of the batch and the item's index among all items. `indexInBatch` counts from `0` in each batch. A size limit `acc => acc.length < n` becomes `(_, i) => i < n - 1`.
+
+`batch` is no longer in the parallel flow. Call `awaited()` first: the items then reach it in the order they finish in.
 
 ## API Reference
 
