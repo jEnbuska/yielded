@@ -2,10 +2,7 @@ import type { IYieldedFlow } from "../../general/types.ts";
 import type { PipeSignal } from "../../generators/source.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import {
-  type IParallelResolverSubConfig,
-  resolveEarly,
-} from "../parallel/ParallelGeneratorResolver.ts";
+import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 
 export interface IYieldedFirst<T, TFlow extends IYieldedFlow> {
@@ -70,8 +67,11 @@ export function firstParallel<T, TDefault = undefined>(
 ): IParallelResolverSubConfig<T, T | TDefault | undefined> {
   return {
     name: "first",
-    onNext(value, resolve) {
-      return resolveEarly(signal, resolve, value);
+    async onNext(value, resolve) {
+      // Only the first item stops the pipeline: one after the abort is dropped.
+      if (signal?.aborted) return;
+      await signal?.abort();
+      resolve(value);
     },
     onDone(resolve) {
       resolve(defaultValue);

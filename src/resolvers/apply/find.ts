@@ -2,10 +2,7 @@ import type { IYieldedFlow } from "../../general/types.ts";
 import type { PipeSignal } from "../../generators/source.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
-import {
-  type IParallelResolverSubConfig,
-  resolveEarly,
-} from "../parallel/ParallelGeneratorResolver.ts";
+import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 
 export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
@@ -58,23 +55,26 @@ export async function findAsync(
 }
 
 export function findParallel<T, TOut extends T = T>(
-  predicate: (value: T, index: number) => value is TOut,
   signal: PipeSignal | undefined,
+  predicate: (value: T, index: number) => value is TOut,
 ): IParallelResolverSubConfig<T, TOut | undefined>;
 export function findParallel<T>(
-  predicate: (value: T, index: number) => unknown,
   signal: PipeSignal | undefined,
+  predicate: (value: T, index: number) => unknown,
 ): IParallelResolverSubConfig<T, T | undefined>;
 export function findParallel(
-  predicate: (value: unknown, index: number) => unknown,
   signal: PipeSignal | undefined,
+  predicate: (value: unknown, index: number) => unknown,
 ): IParallelResolverSubConfig<unknown, unknown> {
   let index = 0;
   return {
     name: "find",
     async onNext(value, resolve) {
       const match = await predicate(value, index++);
-      if (match) await resolveEarly(signal, resolve, value);
+      // Only the first match stops the pipeline: one after the abort is dropped.
+      if (!match || signal?.aborted) return;
+      await signal?.abort();
+      resolve(value);
     },
     onDone(resolve) {
       resolve(undefined);
