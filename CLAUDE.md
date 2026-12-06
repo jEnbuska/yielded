@@ -78,12 +78,24 @@ Vulnerabilities are reported privately, through the repository's [Report a vulne
   - asks the maintainer before going on if the difference changes what to build or touches a decision they made;
   - reports a bug that no longer reproduces rather than fixing it, and the maintainer decides whether to close it;
   - closes a ticket that's already fully done, with a comment linking what did it.
+- Every ticket has exactly one type label, which gives its PR's and its session's titles their prefix, one uppercase word:
+
+  | Label           | Prefix    | Work                                                                      |
+  | --------------- | --------- | ------------------------------------------------------------------------- |
+  | `bug`           | `BUG`     | a bug fix                                                                 |
+  | `enhancement`   | `FEATURE` | new API or behaviour                                                      |
+  | `documentation` | `DOCS`    | README, JSDoc, docs only                                                  |
+  | `test`          | `TEST`    | tests only                                                                |
+  | `chore`         | `CHORE`   | tooling, CI, repository rules, Claude guidelines and skills, dependencies |
+
+  A PR that closes tickets of two types takes the type of its main change. The prefix is the rule only: no CI check enforces it.
+
 - Bugs are labeled `bug`, and each has a minimal reproduction, the expected and the actual result. Its fix comes with a regression test that fails without it, shown failing in its PR's CI before any fix is committed ("Branches, commits and PRs").
 - Split a ticket that's too big for one PR: pieces that can't be built on their own become sub-issues (`gh issue create --parent <N>`), and work that can becomes a separate ticket.
 - One session handles one ticket. Never give a session a group of tickets; the one exception is two tickets so tightly coupled that one PR closes both, which stay with that PR's session.
 - The Planning session (the one that writes tickets) starts ticket sessions. A ticket session may start a session only for a sub-issue of its own ticket, or when the user chose that (next rule), each in its own worktree on its own branch. For any other work it finds, it writes a ticket or tells the Planning session, which starts a session for it.
 - When the user asks a ticket session to start a session, or says something that would make it start one, the ticket session first asks the user which session should start it: itself, as its own child session, or the Planning session, its parent. It skips the question only when the user already said which. The new session still gets a ticket of its own first.
-- Session titles are `#<TICKET_NUMBER> <description>`, for example `#40 One count rule for every flow`, from the start. The PR's number never goes in the title, so the session isn't renamed when its PR opens.
+- Session titles are `<PREFIX> #<TICKET_NUMBER> <description>`, with the ticket type's prefix (above), for example `BUG #40 One count rule for every flow`, from the start. The PR's number never goes in the title, so the session isn't renamed when its PR opens. The Planning session keeps its own title.
 - In what a session says to the maintainer (its chat, its wrap-up, its reports to the Planning session), it names work by its ticket's number and title, for example "#183 Async flatMap doesn't close a plain inner iterator", never by a PR number alone: issues and PRs share one number sequence, so a bare number doesn't say which it is. When it means the PR itself (to review, merge or rebase), it says "#183's PR", linked to the PR. Two tickets that one PR closes are named together. On GitHub nothing changes: PR bodies, comments and `Closes #N` keep their numbers, since GitHub links them.
 
 ## Branches, commits and PRs
@@ -94,7 +106,7 @@ PRs go into `dev`, except the release PR from `dev` into `main`.
 - Commit subjects are `<N> <subject>`, with no `#`, for example `38 Return the value from sync reduce`. Git drops lines that start with `#` when it opens a message in the editor, so a `#N` subject would be lost. `hotfix/*` commits have no ticket number, and Dependabot's start with `Dependabot:`.
 - Commit with the GitHub noreply address (`git config user.email`), never a private one: GitHub refuses pushes that expose a private address.
 - Sessions commit and push without asking first.
-- A PR's title is its branch name, with a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`. The release PR is titled `Release <version>`.
+- A PR's title is `<PREFIX> <branch>: <few words>`: its ticket type's prefix ("Tickets and sessions"), its branch name, a colon and a few words on what it changes, for example `BUG 38-sync-reduce: return the value, not a Promise`. A hotfix PR takes the prefix of what it changes. The release PR is titled `Release <version>`, and Dependabot's PRs keep their own titles.
 - Every PR into `dev` links an open issue with `Closes #N`, `Fixes #N` or `Resolves #N`, unless it's a hotfix or Dependabot PR; the `PR rules` check fails otherwise. A ready PR that closes a `bug` issue also needs its "Reproduction" section (below).
 - Open a draft PR as soon as work on a ticket starts, with an empty commit if there's nothing to commit yet, saying what's planned and what's done. Push often and keep the body current. A PR is a draft only while its session is working on it or waiting for the maintainer's answer.
 - A bug fix comes in one PR, on `<N>-<name>`, cut from `origin/dev`, with `Closes #N`, which proves the bug before it fixes it:
