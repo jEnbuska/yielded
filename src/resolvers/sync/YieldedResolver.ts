@@ -68,9 +68,11 @@ export class YieldedResolver<T>
     return this.resolve(toSetSync);
   }
 
-  find<TOut extends T>(predicate: (next: T) => next is TOut): TOut | undefined;
+  find<TOut extends T>(
+    predicate: (next: T, index: number) => next is TOut,
+  ): TOut | undefined;
 
-  find(predicate: (next: T) => unknown): T | undefined;
+  find(predicate: (next: T, index: number) => unknown): T | undefined;
 
   find(predicate: (next: T, index: number) => unknown): T | undefined {
     return this.resolve((generator) => generator.find(predicate));
