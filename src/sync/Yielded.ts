@@ -14,6 +14,7 @@ import { tapSync } from "../generators/apply/tap.ts";
 import {
   isAsyncIterable,
   isIterable,
+  isIterator,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import { AsyncSource } from "../generators/AsyncSource.ts";
@@ -23,6 +24,7 @@ import {
   type PipelineSignal,
 } from "../general/PipelineSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
+import { describe } from "../general/utils/describe.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
@@ -43,23 +45,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     signal: PipelineSignal,
   ) {
     super(generator, signal);
-  }
-
-  static #extractIterable(source: any): any {
-    if (source[Symbol.iterator]) {
-      return source;
-    }
-    if (source[Symbol.asyncIterator]) {
-      return source;
-    }
-    if (source && source instanceof Promise) {
-      return (async function* () {
-        const result = await source;
-        if (isAsyncIterable(result) || isIterable(result)) yield* result;
-        else yield result;
-      })();
-    }
-    return [source];
   }
 
   /**
@@ -87,6 +72,26 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    */
   static from<T>(
     iterable: Iterable<T, unknown, unknown>,
+    options?: IYieldedSignalOptions,
+  ): IYielded<T>;
+
+  /**
+   * Starts a sync pipeline over a plain iterator, an object with a `next()`
+   * method but no `[Symbol.iterator]()`, as `Iterator.from` does. The pipeline
+   * closes it with its `return()`, if it has one, when it stops early.
+   *
+   * @example
+   * ```ts
+   * let n = 0;
+   * const counter = { next: () => ({ value: n++, done: n > 3 }) };
+   *
+   * Yielded.from(counter).toArray(); // => [0, 1, 2]
+   * ```
+   *
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   */
+  static from<T>(
+    iterator: Iterator<T, unknown, unknown>,
     options?: IYieldedSignalOptions,
   ): IYielded<T>;
 
@@ -146,14 +151,17 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   static from(source: any, options?: IYieldedSignalOptions) {
     const signal = options?.signal;
-    const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncSource(source)) {
+      const iterable = toAsyncIterable(source);
       const controller = new PipelineController(signal, () =>
         asyncSource.return(),
       );
       const asyncSource = new AsyncSource(iterable, controller);
       return new AsyncYielded(asyncSource, controller) as any;
     }
+    // Before the controller, which listens to `signal`: a source that isn't
+    // one throws without leaving a listener behind.
+    const iterable = toIterable(source);
     const controller = new PipelineController(signal, () =>
       syncSource.return(),
     );
@@ -243,4 +251,34 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   batch(...args: Parameters<IYielded<T>["batch"]>) {
     return this.#next(batchSync, ...args);
   }
+}
+
+/**
+ * A sync source as an iterable: an iterable as it is, and a plain iterator
+ * wrapped as `Iterator.from` does, which forwards `return()` to it. Anything
+ * else throws a `TypeError`.
+ */
+function toIterable(source: unknown): Iterable<unknown> {
+  if (isIterable(source)) return source;
+  if (isIterator(source)) return Iterator.from(source);
+  throw new TypeError(
+    `Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
+  );
+}
+
+/**
+ * An async source as an async iterable: an async iterable as it is, and a
+ * `Promise` as one that awaits it, then reads what it resolved to as
+ * `Yielded.from` would: a value that isn't a source rejects with a
+ * `TypeError`.
+ */
+function toAsyncIterable(
+  source: AsyncIterable<unknown> | Promise<unknown>,
+): AsyncIterable<unknown> {
+  return isAsyncIterable(source) ? source : readResolved(source);
+}
+
+async function* readResolved(promise: Promise<unknown>) {
+  const resolved = await promise;
+  yield* isAsyncIterable(resolved) ? resolved : toIterable(resolved);
 }
