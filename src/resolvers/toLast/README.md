@@ -102,7 +102,7 @@ Yielded.from(numbers()).toLast(2);
   ```
 
 - An error from a step before `toLast` or from the source reaches the caller from `toLast`, and closes the source. Nothing is returned, not even the items read before it ([Errors](../../../docs/topics/errors.md)).
-- In the async and parallel flows, an abort signal rejects it with the signal's reason ([Abort signals](../../../docs/topics/abort-signals.md)).
+- An abort signal stops it with the signal's reason, in every flow ([Abort signals](../../../docs/topics/abort-signals.md)). In the async and parallel flows, it rejects with the reason. In a pipeline that stays sync, it throws the reason once the running callback is done, or before reading anything if the signal had already aborted ([A pipeline that stays sync](../../../docs/topics/abort-signals.md#a-pipeline-that-stays-sync)).
 
 ## Edge cases
 
