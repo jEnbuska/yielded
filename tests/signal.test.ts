@@ -474,6 +474,25 @@ describe("the pipeline's signal", () => {
       expect(state.closed).toBe(true);
     });
 
+    test("an abort after awaited() stops a sync step that yields several items per read", async () => {
+      const controller = new AbortController();
+      const mapped: number[] = [];
+      const error = await errorOf(() =>
+        Yielded.from([1, 2], { signal: controller.signal })
+          .flatMap((x) => [x * 10, x * 10 + 1, x * 10 + 2])
+          .map((x) => {
+            mapped.push(x);
+            return x;
+          })
+          .awaited()
+          .forEach((x) => {
+            if (x === 11) controller.abort(abortReason);
+          }),
+      );
+      expect(error).toBe(abortReason);
+      expect(mapped).toEqual([10, 11]);
+    });
+
     test("an abort after a later parallel() stops the steps before an earlier awaited()", async () => {
       const controller = new AbortController();
       const { state, asyncGenerator } = trackedSource(5);
