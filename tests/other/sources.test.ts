@@ -29,6 +29,20 @@ describe("sources", () => {
     ).toStrictEqual(numbers);
   });
 
+  test("both sync and async iterable: the sync iterator, as the type says (#163)", () => {
+    const both = {
+      *[Symbol.iterator]() {
+        yield "sync";
+      },
+      async *[Symbol.asyncIterator]() {
+        yield "async";
+      },
+    };
+    const result = Yielded.from(both).toArray() satisfies string[];
+    expect(result).not.toBeInstanceOf(Promise);
+    expect(result).toStrictEqual(["sync"]);
+  });
+
   describe("promise", () => {
     async function* asyncGeneratorFunction() {
       yield* numbers;
