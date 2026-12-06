@@ -23,34 +23,24 @@ export function untilAbortedAsync<T>(
   if (!(Symbol.asyncIterator in iterable)) {
     return untilAborted(iterable, signal);
   }
-  return {
-    [Symbol.asyncIterator]() {
-      const iterator = iterable[Symbol.asyncIterator]();
-      return new UntilAbortedAsync(iterator, signal);
-    },
-  };
+  return new UntilAbortedAsync(iterable[Symbol.asyncIterator](), signal);
 }
 
 /**
- * `iterable`, whose iterator is closed once the signal aborts, for a step
- * waiting on a callback that may never settle (#269): the step it reads, an
- * async generator waiting at a `yield`, closes at once, and closes what it
- * reads in turn. Only a step's input needs it: `flatMap` closes its inner
+ * `iterator`, closed once the signal aborts, for a step waiting on a
+ * callback that may never settle (#269): the step it reads, an async
+ * generator waiting at a `yield`, closes at once, and closes what it reads
+ * in turn. Only a step's input needs it: `flatMap` closes its inner
  * iterables itself, and each would keep a reaction until the abort.
  */
-export function closeAtAbort<T>(
-  iterable: AsyncIterable<T>,
+export function closeAtAbort<TIterator extends AsyncIterator<unknown>>(
+  iterator: TIterator,
   signal: PipeSignal,
-): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]() {
-      const iterator = iterable[Symbol.asyncIterator]();
-      signal.promise.catch(() => {
-        iterator.return?.()?.catch(() => {});
-      });
-      return iterator;
-    },
-  };
+): TIterator {
+  signal.promise.catch(() => {
+    iterator.return?.()?.catch(() => {});
+  });
+  return iterator;
 }
 
 class UntilAbortedAsync<T> implements AsyncIterableIterator<
