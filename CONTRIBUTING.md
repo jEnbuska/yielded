@@ -100,7 +100,7 @@ Or press "Update branch" on the PR and pick "Update with merge commit". After Gi
 
 GitHub's rebase drops empty commits, but `git rebase` keeps them. So "Update with rebase" on a draft PR whose only commit is an empty "Start" commit moves the branch to the base's tip, and GitHub then closes the PR. Merge the base in instead.
 
-A merge doesn't make the other open PRs update. Whoever opened a PR, or the Claude Code session that made it, merges `dev` in when it conflicts. The maintainer can also catch every open PR up at once with the [`rebase-prs`](.claude/skills/rebase-prs/SKILL.md) skill, which is rarely needed now.
+A merge doesn't make the other open PRs update. Whoever opened a PR, or the Claude Code session that made it, merges `dev` in when it conflicts.
 
 ## Answering review comments
 

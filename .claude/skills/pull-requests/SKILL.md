@@ -92,7 +92,7 @@ git log --oneline origin/<base>..HEAD             # only the PR's own commits
 
 The PR is a draft by now (run `gh pr ready --undo` if it isn't), so don't wait for the checks: they run before `gh pr ready` (section 7). Push with `git push --force-with-lease`, never `--force`. Run it exactly like that, on its own, with no `cd`, `&&`, pipe, `2>&1` or refspec: `.claude/settings.json` lets that command run without a prompt, and the hook `scripts/guard-force-push.mts` checks it first. The hook denies the push unless the branch is the current one, isn't `dev` or `main`, has an open PR, and has `origin/<base>` as an ancestor after it fetches the base, and its message says which check failed. Fix that and push again; don't rephrase the push to get around it.
 
-When the user updates the PR's branch on GitHub ("Update branch", or the `rebase-prs` skill), the next push is rejected. Never force it. Put the local commits on top of the updated branch and push again:
+When the user updates the PR's branch on GitHub ("Update branch"), the next push is rejected. Never force it. Put the local commits on top of the updated branch and push again:
 
 ```bash
 git fetch origin
@@ -101,8 +101,6 @@ git push
 ```
 
 With no local commits that aren't pushed, `git reset --hard origin/<branch>` replaces the rebase.
-
-When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and the PR's own session merges `origin/<base>` in.
 
 ## 7. Marking it ready
 
@@ -124,7 +122,7 @@ gh pr ready
 
 Only the user merges (the root's "Merging and releasing"). After they do, check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed.
 
-Don't run `rebase-prs` or update other PRs: one that's only behind `dev` can still merge, and one that now conflicts gets `origin/dev` merged in by its own session.
+Don't update other PRs: one that's only behind `dev` can still merge, and one that now conflicts gets `origin/dev` merged in by its own session.
 
 ## 9. A bug's PR
 
