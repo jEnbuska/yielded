@@ -126,7 +126,7 @@ export class AsyncResolversDisposableParent<
   /**
    * Listens for the user's signal's abort: `promise` rejects with its
    * reason, and `stop()` stops listening once the run ends. The resolver
-   * listens to the signal's `promise` once, and not for each run: a promise
+   * reacts to the signal's `promise` once, and not for each run: a promise
    * keeps every reaction until it settles.
    */
   #listenForAbort() {
@@ -145,6 +145,13 @@ export class AsyncResolversDisposableParent<
     // It's only ever raced: don't report it as unhandled when nothing waits.
     promise.catch(() => {});
     this.#waiting.add(reject);
-    return { promise, stop: () => this.#waiting.delete(reject) };
+    const stopListening = signal.listen();
+    return {
+      promise,
+      stop: () => {
+        this.#waiting.delete(reject);
+        stopListening();
+      },
+    };
   }
 }
