@@ -33,6 +33,8 @@ Right after opening the PR, turn on PR monitoring if the environment has it. Onl
 
 ## 3. While working
 
+- Commit and push each change as soon as it's written, before running the checks, as the root says. Then run the checks from the root's "Commands" and push what they need fixed as further commits. On a bug's PR, push no `src/` change before the reproduction is linked (section 9).
+- If the PR is ready, run `gh pr ready --undo` before starting the change (section 7).
 - Push often and keep the PR body current, as the root says.
 - If users can notice the change, add its entry to `changes/<ticket>.md` as `changes/README.md` says, and run `pnpm changelog check`.
 - Commit subjects follow the root's commit format. If git opens a `#N` message in the editor, for example when a rebase stops on a conflict, restore its subject before saving, because git drops lines that start with `#`.
@@ -49,7 +51,7 @@ The root's rule says which comments to answer, when, and what to link. The comma
 
 ## 5. CI failures
 
-What to do about each kind of failure is in the root's "Branches, commits and PRs": one the PR caused, one it didn't, the dependency audit and CodeQL. `.github/CLAUDE.md` says what CI runs, and what the audit and CodeQL check. The commands:
+What to do about each kind of failure is in the root's "Branches, commits and PRs": one the PR caused, one it didn't, the dependency audit and CodeQL. `.github/CLAUDE.md` says what CI runs, and what the audit and CodeQL check. On a ready PR, run `gh pr ready --undo` before the fix (section 7). The commands:
 
 - A bug's PR has red test jobs on purpose after its tests-only commit: wait for the run to finish, link it, then fix the bug (section 9).
 - See why a run failed: `gh pr checks <PR>`, then `gh run view <run-id> --log-failed`. The dependency audit is a `pnpm audit --audit-level=high` step, run only on PRs into `main`; its log names the package, the advisory and the patched version.
@@ -75,7 +77,7 @@ git merge-base --is-ancestor origin/<base> HEAD   # must succeed
 git log --oneline origin/<base>..HEAD             # only the PR's own commits
 ```
 
-Then run the checks the root asks for before a force-push, and push with `git push --force-with-lease`, never `--force`. Run it exactly like that, on its own, with no `cd`, `&&`, pipe, `2>&1` or refspec: `.claude/settings.json` lets that command run without a prompt, and the hook `scripts/guard-force-push.mts` checks it first. The hook denies the push unless the branch is the current one, isn't `dev` or `main`, has an open PR, and has `origin/<base>` as an ancestor after it fetches the base, and its message says which check failed. Fix that and push again; don't rephrase the push to get around it.
+The PR is a draft by now (run `gh pr ready --undo` if it isn't), so don't wait for the checks: they run before `gh pr ready` (section 7). Push with `git push --force-with-lease`, never `--force`. Run it exactly like that, on its own, with no `cd`, `&&`, pipe, `2>&1` or refspec: `.claude/settings.json` lets that command run without a prompt, and the hook `scripts/guard-force-push.mts` checks it first. The hook denies the push unless the branch is the current one, isn't `dev` or `main`, has an open PR, and has `origin/<base>` as an ancestor after it fetches the base, and its message says which check failed. Fix that and push again; don't rephrase the push to get around it.
 
 When the user updates the PR's branch on GitHub ("Update with rebase", or the `rebase-prs` skill), the next `git push --force-with-lease` is rejected. Never force it. Put the local commits on top of the rebased branch and push again:
 
@@ -91,13 +93,19 @@ When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and th
 
 ## 7. Marking it ready
 
-Mark it ready as soon as the session stops working on it, as the root says, without waiting for CI. For a bug, once the fix is pushed and the "Reproduction" section links the failing run (section 9).
+Mark it ready once no check or change is left, as the root says, without waiting for CI. For a bug, once the fix is pushed and the "Reproduction" section links the failing run (section 9).
 
 1. If it conflicts with its base, rebase onto `origin/<base>` (section 6). If it's only behind, leave it.
-2. Check what the root requires before `gh pr ready`: the local checks, the ticket's definition of done apart from CI, undone work moved to a sub-issue or a separate ticket (the command is in the root's "Tickets and sessions"), and, without PR monitoring, every comment answered.
+2. Check that every change is pushed, then what the root requires before `gh pr ready`: the checks from "Commands" pass on what's pushed, the ticket's definition of done apart from CI, undone work moved to a sub-issue or a separate ticket (the command is in the root's "Tickets and sessions"), and, without PR monitoring, every comment answered.
 3. Run `gh pr ready`. List the checks that can only run after merging in the PR body.
 
-Afterwards, fix CI failures and quick review fixes with the PR still ready. For a requested change bigger than a quick fix, run `gh pr ready --undo` first, and `gh pr ready` once it's pushed.
+Afterwards, every change goes through the same steps, whatever its size: a CI fix, a review fix, a rebase, a follow-up, and one Auto-fix wakes the session for.
+
+```bash
+gh pr ready --undo
+# make the change, commit and push it, then run the checks and push their fixes
+gh pr ready
+```
 
 ## 8. After the user merges
 
@@ -154,6 +162,7 @@ Before any fix commit exists, commit it as another tests-only commit and push it
 Once fix commits exist, put the new tests-only commit before them, so its run fails, and bring them back only after that run has finished. With nothing uncommitted:
 
 ```bash
+gh pr ready --undo   # if the PR is ready
 fix=$(git rev-parse HEAD)
 git reset --hard <last tests-only commit>
 # change the tests, then
@@ -164,7 +173,7 @@ git cherry-pick <last tests-only commit>..$fix
 git push
 ```
 
-The `--force-with-lease` here skips `pnpm test` among the checks, as the root says, since the tests fail on purpose. Only tests that can't exist without the fix, such as ones for new API, go in with the fix instead.
+The PR is a draft throughout, so the `--force-with-lease` doesn't wait for the checks. Run them once the fix is back, before `gh pr ready` (section 7). Only tests that can't exist without the fix, such as ones for new API, go in with the fix instead.
 
 ### Rebasing
 
