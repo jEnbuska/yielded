@@ -175,4 +175,40 @@ describe("sources", () => {
       expect(from).toThrow(message);
     });
   });
+
+  describe("a signal that isn't an AbortSignal throws a TypeError when from is called (#365)", () => {
+    async function* asyncNumbers() {
+      yield* numbers;
+    }
+
+    const sources = {
+      "a sync source": () => numbers,
+      "an async source": () => asyncNumbers(),
+      "a Promise": () => Promise.resolve(numbers),
+    };
+
+    const signals: [string, unknown, RegExp][] = [
+      ["a plain object", {}, /^Yielded\.from\b.*signal.* \[object Object\]$/],
+      ["a number", 5, /^Yielded\.from\b.*signal.* 5$/],
+      ["null", null, /^Yielded\.from\b.*signal.* null$/],
+    ];
+
+    describe.each(Object.entries(sources))("%s", (_source, source) => {
+      test.each(signals)("%s", (_name, signal, message) => {
+        const from = () =>
+          Yielded.from(source() as Iterable<number>, {
+            signal: signal as AbortSignal,
+          });
+        expect(from).toThrow(TypeError);
+        expect(from).toThrow(message);
+      });
+
+      test("undefined gives no signal", async () => {
+        const pipeline = Yielded.from(source() as Iterable<number>, {
+          signal: undefined,
+        });
+        expect(await pipeline.toArray()).toStrictEqual(numbers);
+      });
+    });
+  });
 });
