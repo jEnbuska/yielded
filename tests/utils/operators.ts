@@ -56,8 +56,6 @@ export interface IOperatorSpec<TArgs extends unknown[]> {
   callback?: (hook: IHook) => [...TArgs];
   /** The flows that await a Promise its callback returns. By default async and parallel. */
   awaits?: IFlow[];
-  /** Whether the parallel flow runs its callback one call at a time. */
-  oneAtATime?: boolean;
 }
 
 const operator = <TArgs extends unknown[]>(spec: IOperatorSpec<TArgs>) => spec;

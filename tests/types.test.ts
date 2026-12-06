@@ -81,6 +81,16 @@ describe("flow switches", () => {
     expectTypeOf(parallel()).not.toHaveProperty("batch");
   });
 
+  test("the parallel flow has no reduce", () => {
+    expectTypeOf(parallel()).not.toHaveProperty("reduce");
+    // awaited() first, as the migration says.
+    expectTypeOf(
+      parallel()
+        .awaited()
+        .reduce(async (acc, next) => acc + next, ""),
+    ).toEqualTypeOf<Promise<string>>();
+  });
+
   test("the async flow has no awaited()", () => {
     expectTypeOf(awaited()).not.toHaveProperty("awaited");
   });
@@ -584,22 +594,6 @@ describe("parallel", () => {
     },
 
     // Resolvers
-    reduce: () => {
-      expectTypeOf(parallel().reduce(async (a, b) => a + b)).toEqualTypeOf<
-        Promise<number>
-      >();
-      expectTypeOf(
-        parallel().reduce((acc, next) => acc + next, ""),
-      ).toEqualTypeOf<Promise<string>>();
-      // A Promise initial value is the accumulator as it is, not awaited.
-      const initial = Promise.resolve(0);
-      void parallel().reduce((acc) => {
-        expectTypeOf(acc).toEqualTypeOf<Promise<number>>();
-        return acc;
-      }, initial);
-      // @ts-expect-error: the accumulator is the Promise, not a number
-      void parallel().reduce((acc, next) => acc + next, initial);
-    },
     find: () => {
       // #152: find's predicate gets no index.
       expectTypeOf(parallel().find(async (next) => next > 1)).toEqualTypeOf<

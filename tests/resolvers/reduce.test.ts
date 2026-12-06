@@ -56,7 +56,7 @@ describeResolver("reduce", {
     expected: true,
   },
   "awaits the Promise its reducer returns": {
-    flows: ["async", "parallel"],
+    flows: ["async"],
     input: [1, 2, 3],
     args: [async (acc: number, n: number) => acc + n],
     expected: 6,
@@ -66,12 +66,15 @@ describeResolver("reduce", {
 // Until #257 tests a failing callback through the pipeline for every
 // resolver, in tests/contracts/.
 describe("reduce in a pipeline, when its reducer fails", () => {
-  // Typed as the async flow's reduce, which takes the reducers of all three.
+  // Typed as the async flow's reduce, which takes the reducers of both.
   type IFrom = (input: Iterable<number>) => IYieldedReduce<number, "async">;
   const flows: Array<[string, IFrom]> = [
     ["sync", (input) => Yielded.from(input) as any],
     ["async", (input) => Yielded.from(input).awaited()],
-    ["parallel(1)", (input) => Yielded.from(input).parallel(1)],
+    [
+      "parallel(1), then awaited()",
+      (input) => Yielded.from(input).parallel(1).awaited(),
+    ],
   ];
 
   test.each(flows)(
@@ -109,48 +112,27 @@ describe("reduce in a pipeline, when its reducer fails", () => {
   );
 });
 
-// #270's regression tests: the parallel flow starts no reducer call after a
-// rejection or an abort.
-describe("parallel reduce in a pipeline", () => {
-  test("stops calling the reducer after it rejects", async () => {
-    let calls = 0;
-    const result = Yielded.from([1, 2, 3, 4, 5, 6, 7, 8])
-      .parallel(4)
-      .reduce(async (acc: number, next: number) => {
-        calls++;
-        await sleep(10);
-        if (calls === 1) throw new Error("boom");
-        return acc + next;
-      }, 0);
-    await expect(result).rejects.toThrowError("boom");
-    await sleep(100);
-    expect(calls).toBe(1);
+// reduce isn't in the parallel flow (#337): after parallel steps, awaited()
+// comes first.
+describe("reduce after parallel(n) and awaited()", () => {
+  // Item n takes 40 - 10n ms, so the later items finish first.
+  const slowerFirst = (n: number) => sleep(40 - 10 * n).then(() => n);
+
+  test("gets the items in the order they finish", async () => {
+    const result = await Yielded.from([1, 2, 3])
+      .parallel(3)
+      .map(slowerFirst)
+      .awaited()
+      .reduce((acc: number[], n) => [...acc, n], []);
+    expect(result).toStrictEqual([3, 2, 1]);
   });
 
-  test("starts no reducer call after the signal aborts", async () => {
-    const controller = new AbortController();
-    let aborted = false;
-    let after = 0;
-    setTimeout(() => {
-      aborted = true;
-      controller.abort();
-    }, 30);
-    const result = Yielded.from(
-      Array.from({ length: 1000 }, (_, i) => i),
-      { signal: controller.signal },
-    )
-      .parallel(4)
-      .reduce(async (acc: number, n: number) => {
-        if (aborted) after++;
-        await sleep(2);
-        return acc + n;
-      }, 0);
-    const error = await result.then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    expect(error).toBe(controller.signal.reason);
-    await sleep(50);
-    expect(after).toBe(0);
+  test("gets the items in the source's order after parallel(1)", async () => {
+    const result = await Yielded.from([1, 2, 3])
+      .parallel(1)
+      .map(slowerFirst)
+      .awaited()
+      .reduce((acc: number[], n) => [...acc, n], []);
+    expect(result).toStrictEqual([1, 2, 3]);
   });
 });

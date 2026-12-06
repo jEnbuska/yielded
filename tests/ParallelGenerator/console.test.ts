@@ -16,11 +16,11 @@ describe("parallel flow writes nothing to the console", () => {
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   }
 
-  test("when a resolver rejects for an empty reduce", async () => {
+  test("when a resolver rejects for an empty minBy", async () => {
     await expect(
       Yielded.from<number>([])
         .parallel(2)
-        .reduce((a, b) => a + b),
+        .minBy((next) => next),
     ).rejects.toThrowError(TypeError);
     expectNoConsoleOutput();
   });

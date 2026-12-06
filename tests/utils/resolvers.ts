@@ -4,10 +4,7 @@ import {
   type PipelineSignal,
 } from "../../src/general/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
-import {
-  reduceAsync,
-  reduceParallel,
-} from "../../src/resolvers/apply/reduce.ts";
+import { reduceAsync } from "../../src/resolvers/apply/reduce.ts";
 import {
   toLastAsync,
   toLastParallel,
@@ -65,8 +62,6 @@ export interface IResolverSpec<TArgs extends unknown[]> {
   callback?: (hook: IHook) => [...TArgs];
   /** The flows that await a Promise its callback returns. By default async and parallel. */
   awaits?: IFlow[];
-  /** Whether the parallel flow runs its callback one call at a time (`reduce`). */
-  oneAtATime?: boolean;
 }
 
 const resolver = <TArgs extends unknown[]>(spec: IResolverSpec<TArgs>) => spec;
@@ -77,14 +72,11 @@ export const resolvers = {
       input.reduce(reducer, ...(initial as [unknown])),
     async: (input, _, reducer: ICallback, ...initial: [] | [unknown]) =>
       reduceAsync(input, reducer, ...(initial as [unknown])),
-    parallel: (signal, reducer: ICallback, ...initial: [] | [unknown]) =>
-      reduceParallel(signal, reducer, ...(initial as [unknown])),
     example: { args: [(acc: number, n: number) => acc + n], expected: 6 },
     callback: (hook) => [
       (acc: number, n: number) => after(hook(n), acc + n),
       0,
     ],
-    oneAtATime: true,
   }),
   toLast: resolver({
     sync: (input, _, count: number) => toLastSync(input, count),
