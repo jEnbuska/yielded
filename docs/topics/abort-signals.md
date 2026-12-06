@@ -140,9 +140,9 @@ try {
 // seen is [1, 2]
 ```
 
-To stop a sync pipeline on a condition, use `take`, [`takeWhile`](../operators/takeWhile.md), `find` or `some` ([Stopping early](stopping-early.md)). Once the pipeline becomes async with `awaited()` or `parallel(count)`, the signal works as above, and covers the sync steps before them too.
+To stop a sync pipeline on a condition, use `take`, [`takeWhile`](../../src/operators/takeWhile/README.md), `find` or `some` ([Stopping early](stopping-early.md)). Once the pipeline becomes async with `awaited()` or `parallel(count)`, the signal works as above, and covers the sync steps before them too.
 
 ## See also
 
 - Topics: [Stopping early](stopping-early.md), [Errors](errors.md), [The three flows](flows.md).
-- Operators: [`Yielded.from`](../operators/from.md), [`awaited`](../operators/awaited.md), [`parallel`](../operators/parallel.md).
+- Operators: [`Yielded.from`](../../src/from/README.md), [`awaited`](../../src/operators/awaited/README.md), [`parallel`](../../src/operators/parallel/README.md).

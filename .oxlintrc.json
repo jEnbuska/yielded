@@ -31,8 +31,9 @@
   },
   "overrides": [
     {
-      // #30 (test quality) turns these back on once the tests are rewritten
-      "files": ["tests/**"],
+      // #30 (test quality) turns these back on once the tests are rewritten.
+      // Each operator's and resolver's own tests are in src/**/tests/.
+      "files": ["tests/**", "src/**/tests/**"],
       "rules": {
         "vitest/expect-expect": "off",
         "vitest/no-conditional-expect": "off",

@@ -1,19 +1,19 @@
-import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
+import type { IYieldedAsyncGenerator } from "../../src/flows/async/types.ts";
 import {
   PipelineController,
-  type PipelineSignal,
-} from "../../src/general/PipelineSignal.ts";
-import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
-import { reduceAsync } from "../../src/resolvers/apply/reduce.ts";
+  type IPipelineSignal,
+} from "../../src/pipeline/PipelineSignal.ts";
+import type { IYieldedSyncGenerator } from "../../src/flows/sync/types.ts";
+import { reduceAsync } from "../../src/resolvers/reduce/index.ts";
 import {
   toLastAsync,
   toLastParallel,
   toLastSync,
-} from "../../src/resolvers/apply/toLast.ts";
+} from "../../src/resolvers/toLast/index.ts";
 import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
-} from "../../src/resolvers/parallel/ParallelGeneratorResolver.ts";
+} from "../../src/flows/parallel/ParallelGeneratorResolver.ts";
 import {
   after,
   describeCases,
@@ -38,16 +38,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): unknown;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**

@@ -8,7 +8,9 @@ export default defineConfig({
       {
         test: {
           name: "lib",
-          include: ["tests/**/*.test.ts"],
+          // Each operator's and resolver's own tests sit beside it, in
+          // src/<operators|resolvers>/<name>/tests/
+          include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
           exclude: ["tests/scripts/**", "tests/stress/**"],
         },
       },
@@ -24,6 +26,7 @@ export default defineConfig({
     ],
     coverage: {
       include: ["src/**/*.ts"],
+      exclude: ["src/**/tests/**"],
     },
   },
 });
