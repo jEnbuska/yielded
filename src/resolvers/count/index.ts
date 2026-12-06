@@ -2,7 +2,7 @@ import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedCount<TFlow extends IYieldedFlow> {
   /**
@@ -19,7 +19,7 @@ export interface IYieldedCount<TFlow extends IYieldedFlow> {
    * Yielded.from([]).count() satisfies number // 0
    * ```
    */
-  count(): IResolverReturn<number, TFlow>;
+  count(): IResolverResult<number, TFlow>;
 }
 
 export function countSync(generator: IYieldedSyncGenerator<any>): number {

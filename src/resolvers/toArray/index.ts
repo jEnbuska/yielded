@@ -1,7 +1,7 @@
 import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedToArray<T, TFlow extends IYieldedFlow> {
   /**
@@ -12,7 +12,7 @@ export interface IYieldedToArray<T, TFlow extends IYieldedFlow> {
    *
    * The generator is fully consumed before the array is returned.
    * */
-  toArray(): IResolverReturn<T[], TFlow>;
+  toArray(): IResolverResult<T[], TFlow>;
 }
 
 export async function toArrayAsync<T>(

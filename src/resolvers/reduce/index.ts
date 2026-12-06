@@ -1,7 +1,10 @@
-import type { IMaybeAsync, IYieldedFlow } from "../../flows/types.ts";
+import type {
+  IMaybeAsync,
+  IYieldedFlow,
+  ICallbackResult,
+} from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { ICallbackReturn } from "../../operators/types.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedReduce<
   T,
@@ -70,12 +73,12 @@ export interface IYieldedReduce<
       acc: TOut,
       next: T,
       index: number,
-    ) => ICallbackReturn<TOut, TFlow>,
+    ) => ICallbackResult<TOut, TFlow>,
     initialValue: TOut,
-  ): IResolverReturn<TOut, TFlow>;
+  ): IResolverResult<TOut, TFlow>;
   reduce(
-    reducer: (acc: T, next: T, index: number) => ICallbackReturn<T, TFlow>,
-  ): IResolverReturn<T, TFlow>;
+    reducer: (acc: T, next: T, index: number) => ICallbackResult<T, TFlow>,
+  ): IResolverResult<T, TFlow>;
 }
 
 export async function reduceAsync<T>(

@@ -2,7 +2,7 @@ import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedToReversed<T, TFlow extends IYieldedFlow> {
   /**
@@ -16,7 +16,7 @@ export interface IYieldedToReversed<T, TFlow extends IYieldedFlow> {
    *   .toReversed() satisfies number[] // [3,2,1]
    * ```
    **/
-  toReversed(): IResolverReturn<T[], TFlow>;
+  toReversed(): IResolverResult<T[], TFlow>;
 }
 
 export function toReversedSync<T>(generator: IYieldedSyncGenerator<T>): T[] {

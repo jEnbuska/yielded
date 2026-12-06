@@ -1,7 +1,7 @@
 import type { IMaybeAsync } from "../types.ts";
 import { toCount } from "../../utils/count.ts";
 import type { IYieldedAsyncGenerator, IAsyncYieldedResolver } from "./types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeAsync } from "../../resolvers/consume/index.ts";
 import { countAsync } from "../../resolvers/count/index.ts";
 import { everyAsync } from "../../resolvers/every/index.ts";
@@ -30,7 +30,7 @@ export class AsyncYieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedAsyncGenerator<T>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
   ) {
     super(generator, signal);
   }

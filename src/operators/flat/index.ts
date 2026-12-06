@@ -1,12 +1,12 @@
 import type {
   IMaybeAwaited,
-  INextYielded,
+  IYieldedOf,
   IYieldedFlow,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../flows/parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { toFlatDepth } from "../utils/flat.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
 
 export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
   /**
@@ -41,7 +41,7 @@ export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
    */
   flat<Depth extends number = 1>(
     depth?: Depth,
-  ): INextYielded<IMaybeAwaited<FlatArray<T[], Depth>, TFlow>, TFlow>;
+  ): IYieldedOf<IMaybeAwaited<FlatArray<T[], Depth>, TFlow>, TFlow>;
 }
 
 function nextToFlat<T, const Depth extends number = 1>(

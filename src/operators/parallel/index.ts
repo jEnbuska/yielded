@@ -4,7 +4,7 @@ import type {
   IYieldedParallelGenerator,
 } from "../../flows/parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ParallelGenerator } from "../../flows/parallel/ParallelGenerator.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { parallelToAwaited } from "../awaited/index.ts";
@@ -38,7 +38,7 @@ export type IYieldedParallel<T> = {
 
 export function parallel<T>(
   generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
   parallelCount: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
@@ -58,7 +58,7 @@ export function parallel<T>(
  */
 export function parallelAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
   parallelCount: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return parallel(oneReadAtATime(generator), signal, parallelCount);
@@ -81,7 +81,7 @@ function oneReadAtATime<T>(
 
 export function parallelUpdate<T>(
   generator: IYieldedParallelGenerator<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
   parallelCount: number,
   nextParallelCount: number,
 ): IYieldedParallelGenerator<Awaited<T>> {

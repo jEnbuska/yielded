@@ -2,7 +2,7 @@ import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedConsume<TFlow extends IYieldedFlow> {
   /**
@@ -17,7 +17,7 @@ export interface IYieldedConsume<TFlow extends IYieldedFlow> {
    *   .tap(n => console.log(n)) // logs 1, 2, 3
    *   .consume() satisfies void;
    *  */
-  consume(): IResolverReturn<void, TFlow>;
+  consume(): IResolverResult<void, TFlow>;
 }
 
 export function consumeSync(generator: IYieldedSyncGenerator) {

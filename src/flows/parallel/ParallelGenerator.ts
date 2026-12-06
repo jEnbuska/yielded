@@ -1,19 +1,39 @@
-import type { IYieldedFlow } from "../types.ts";
+import type { IYieldedFlow, IYieldedGenerator, INoValue } from "../types.ts";
 import { assertIsValidParallel, throttle } from "../../utils/parallel.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
-import type { IYieldedGenerator } from "../../operators/types.ts";
-import type {
-  IParallelGeneratorName,
-  IParallelGeneratorOnDone,
-  IParallelGeneratorOnNext,
-  IParallelGeneratorState,
-  IYieldedParallelGenerator,
-  OnNextGenerator,
-  OnNextIterable,
-} from "./types.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IYieldedParallelGenerator } from "./types.ts";
+import type { ISharedYieldedOperations } from "../../operators/types.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
 
-const returnResult: IteratorReturnResult<void | undefined> = {
+export type IOnNextGenerator<TOut> = AsyncGenerator<TOut, INoValue, INoValue>;
+
+export type IOnNextIterable<TOut> = AsyncIteratorObject<
+  TOut,
+  INoValue,
+  INoValue
+>;
+
+export type IParallelGeneratorState = "running" | "done" | "aborted";
+
+export type IParallelGeneratorOnNext<T, TOut> = (
+  value: T,
+) => IOnNextGenerator<TOut>;
+
+export type IParallelGeneratorOnDone<TOut> = () => IOnNextGenerator<TOut>;
+
+export type IParallelGeneratorSubConfig<T, TOut = T> = {
+  onNext?: IParallelGeneratorOnNext<T, TOut>;
+  onDone?: IParallelGeneratorOnDone<TOut>;
+  name: IParallelGeneratorName;
+};
+
+export type IParallelGeneratorName =
+  | keyof ISharedYieldedOperations<any, any>
+  | "parallel"
+  | "awaited"
+  | "_test";
+
+const returnResult: IteratorReturnResult<INoValue> = {
   done: true,
   value: undefined,
 };
@@ -41,11 +61,11 @@ export class ParallelGenerator<
 
   readonly #parallelCount: number;
 
-  readonly #buffer: Array<OnNextGenerator<TOut>> = [];
+  readonly #buffer: Array<IOnNextGenerator<TOut>> = [];
 
   readonly #generator: IYieldedParallelGenerator<T>;
 
-  readonly #signal: PipelineSignal;
+  readonly #signal: IPipelineSignal;
 
   /** Set on the first `next()`: it reacts to the signal's abort from then. */
   #listening = false;
@@ -58,7 +78,7 @@ export class ParallelGenerator<
     parallelCount: number;
     /** The pipeline's signal, whose abort stops this step as `return()`
      * does. */
-    signal: PipelineSignal;
+    signal: IPipelineSignal;
   }): IYieldedParallelGenerator<TOut> {
     const {
       generator,
@@ -78,7 +98,7 @@ export class ParallelGenerator<
     );
   }
 
-  static async *#defaultOnNext<T>(next: Promise<T> | T): OnNextIterable<T> {
+  static async *#defaultOnNext<T>(next: Promise<T> | T): IOnNextIterable<T> {
     yield next;
   }
 
@@ -88,7 +108,7 @@ export class ParallelGenerator<
     parallelCount: number,
     onNext: IParallelGeneratorOnNext<T, TOut>,
     onDone: IParallelGeneratorOnDone<TOut> | undefined,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
   ) {
     assertIsValidParallel(parallelCount);
     this.#generator = generator;
@@ -109,12 +129,12 @@ export class ParallelGenerator<
     this.#setState("aborted");
   }
 
-  async return(): Promise<IteratorReturnResult<void | undefined>> {
+  async return(): Promise<IteratorReturnResult<INoValue>> {
     this.#setState("aborted");
     return returnResult;
   }
 
-  async throw(err: unknown): Promise<IteratorReturnResult<void | undefined>> {
+  async throw(err: unknown): Promise<IteratorReturnResult<INoValue>> {
     this.#setState("aborted");
     throw err;
   }
@@ -153,7 +173,7 @@ export class ParallelGenerator<
 
   // Closes an onNext generator that the abort leaves open, so what it reads
   // (flatMap's inner iterable) is closed too and its finally blocks run.
-  static #close(generator: OnNextGenerator<unknown>) {
+  static #close(generator: IOnNextGenerator<unknown>) {
     generator.return(undefined).catch(ignoreError);
   }
 

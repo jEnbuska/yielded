@@ -5,6 +5,7 @@ import type { ISharedYieldedOperations } from "../../operators/types.ts";
 import type { IYieldedReduce } from "../../resolvers/reduce/index.ts";
 import type { IYieldedToSortedIncrementally } from "../../resolvers/toSortedIncrementally/index.ts";
 import type { ISharedYieldedResolver } from "../../resolvers/types.ts";
+import type { INoValue } from "../types.ts";
 
 export interface IAsyncYielded<T>
   extends
@@ -19,19 +20,15 @@ export interface IAsyncYieldedResolver<T>
     ISharedYieldedResolver<T, "async">,
     IYieldedReduce<T, "async">,
     IYieldedToSortedIncrementally<T> {
-  next(value?: undefined): Promise<IteratorResult<T, void | undefined>>;
-  return(value?: undefined): Promise<IteratorResult<T, void | undefined>>;
-  throw(e: any): Promise<IteratorResult<T, void | undefined>>;
+  next(value?: undefined): Promise<IteratorResult<T, INoValue>>;
+  return(value?: undefined): Promise<IteratorResult<T, INoValue>>;
+  throw(e: any): Promise<IteratorResult<T, INoValue>>;
   [Symbol.asyncDispose](): Promise<void>;
-  [Symbol.asyncIterator](): AsyncGenerator<
-    T,
-    void | undefined,
-    void | undefined
-  >;
+  [Symbol.asyncIterator](): AsyncGenerator<T, INoValue, INoValue>;
 }
 
 export type IYieldedAsyncGenerator<TOut = unknown> = AsyncGenerator<
   TOut,
-  undefined | void,
+  INoValue,
   void
 >;

@@ -5,7 +5,7 @@ import { PipelineRunner } from "../../pipeline/PipelineRunner.ts";
 /**
  * Runs an async pipeline for its resolvers, which reject with the signal's reason if it has
  * aborted before they run or by the time they settle, and as soon as it
- * aborts while they run (`abortable`). The `PipelineSignal` stops the steps and
+ * aborts while they run (`abortable`). The `IPipelineSignal` stops the steps and
  * the source: the resolver closes the pipeline once it settles.
  */
 export class AsyncPipelineRunner<T> extends PipelineRunner<

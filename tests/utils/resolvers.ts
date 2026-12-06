@@ -1,7 +1,7 @@
 import type { IYieldedAsyncGenerator } from "../../src/flows/async/types.ts";
 import {
   PipelineController,
-  type PipelineSignal,
+  type IPipelineSignal,
 } from "../../src/pipeline/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/flows/sync/types.ts";
 import { reduceAsync } from "../../src/resolvers/reduce/index.ts";
@@ -38,16 +38,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): unknown;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**

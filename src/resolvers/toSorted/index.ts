@@ -2,7 +2,7 @@ import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedToSorted<T, TFlow extends IYieldedFlow> {
   /**
@@ -39,7 +39,7 @@ export interface IYieldedToSorted<T, TFlow extends IYieldedFlow> {
    * */
   toSorted(
     compare?: (previous: T, next: T) => number,
-  ): IResolverReturn<T[], TFlow>;
+  ): IResolverResult<T[], TFlow>;
 }
 
 export function toSortedSync<T>(

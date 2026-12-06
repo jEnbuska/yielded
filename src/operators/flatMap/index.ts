@@ -1,19 +1,19 @@
 import type {
   IMaybeAsync,
   IMaybeAwaited,
-  INextYielded,
+  IYieldedOf,
   IYieldedFlow,
   IYieldedIterableSource,
+  ICallbackResult,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { untilAbortedAsync } from "../utils/untilAbortedAsync.ts";
-import type { IParallelGeneratorSubConfig } from "../../flows/parallel/types.ts";
-import type { ICallbackReturn } from "../types.ts";
 import {
   asyncIterableProviderToAsyncIterable,
   isAsyncIterableProvider,
 } from "../utils/iteration.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
 
 /**
  * What flatMap's mapper may return in the given flow: an iterable or an
@@ -74,8 +74,8 @@ export interface IYieldedFlatMap<T, TFlow extends IYieldedFlow> {
     mapper: (
       next: T,
       index: number,
-    ) => ICallbackReturn<IFlatMapSource<TOut, TFlow>, TFlow>,
-  ): INextYielded<IMaybeAwaited<TOut, TFlow>, TFlow>;
+    ) => ICallbackResult<IFlatMapSource<TOut, TFlow>, TFlow>,
+  ): IYieldedOf<IMaybeAwaited<TOut, TFlow>, TFlow>;
 }
 
 // The async and parallel flows' counterpart of the check the native
@@ -92,7 +92,7 @@ function assertFlattenable<T>(
 
 export async function* flatMapAsync<T, TOut>(
   generator: IYieldedAsyncGenerator<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
   callback: (
     next: T,
     index: number,
@@ -110,7 +110,7 @@ export async function* flatMapAsync<T, TOut>(
 }
 
 export function flatMapParallel<T, TOut>(
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
   callback: (
     next: T,
     index: number,

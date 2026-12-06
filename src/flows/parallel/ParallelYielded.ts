@@ -16,13 +16,10 @@ import { takeParallel } from "../../operators/take/index.ts";
 import { tapParallel } from "../../operators/tap/index.ts";
 import { getEmptyAsyncGenerator } from "../../operators/utils/take.ts";
 import { ParallelGenerator } from "./ParallelGenerator.ts";
-import type {
-  IParallelGeneratorSubConfig,
-  IYieldedParallelGenerator,
-  IParallelYielded,
-} from "./types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IYieldedParallelGenerator, IParallelYielded } from "./types.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ParallelYieldedResolver } from "./ParallelYieldedResolver.ts";
+import type { IParallelGeneratorSubConfig } from "./ParallelGenerator.ts";
 
 export class ParallelYielded<T>
   extends ParallelYieldedResolver<T>
@@ -31,7 +28,7 @@ export class ParallelYielded<T>
   public constructor(
     generator: IYieldedParallelGenerator<T>,
     parallelCount: number,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
   ) {
     super(generator, parallelCount, signal);
   }

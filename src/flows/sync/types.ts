@@ -5,6 +5,7 @@ import type { IYieldedTakeWhile } from "../../operators/takeWhile/index.ts";
 import type { ISharedYieldedOperations } from "../../operators/types.ts";
 import type { IYieldedReduce } from "../../resolvers/reduce/index.ts";
 import type { ISharedYieldedResolver } from "../../resolvers/types.ts";
+import type { INoValue } from "../types.ts";
 
 export interface IYielded<T>
   extends
@@ -17,11 +18,11 @@ export interface IYielded<T>
 
 export interface IYieldedResolver<T>
   extends ISharedYieldedResolver<T, "sync">, IYieldedReduce<T, "sync"> {
-  next(value?: undefined): IteratorResult<T, void | undefined>;
-  return(value?: undefined): IteratorResult<T, void | undefined>;
-  throw(e: any): IteratorResult<T, void | undefined>;
+  next(value?: undefined): IteratorResult<T, INoValue>;
+  return(value?: undefined): IteratorResult<T, INoValue>;
+  throw(e: any): IteratorResult<T, INoValue>;
   [Symbol.dispose](): void;
-  [Symbol.iterator](): Generator<T, void | undefined, void | undefined>;
+  [Symbol.iterator](): Generator<T, INoValue, INoValue>;
 }
 
 export type IYieldedSyncGenerator<TOut = unknown> = IteratorObject<

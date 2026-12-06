@@ -1,12 +1,12 @@
 import type {
   IMaybeAsync,
-  INextYielded,
+  IYieldedOf,
   IYieldedFlow,
+  ICallbackResult,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../flows/parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../types.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
 
 export interface IYieldedMapPairwise<T, TFlow extends IYieldedFlow> {
   /**
@@ -28,8 +28,8 @@ export interface IYieldedMapPairwise<T, TFlow extends IYieldedFlow> {
    * ```
    */
   mapPairwise<TOut>(
-    mapper: (previous: T, next: T) => ICallbackReturn<TOut, TFlow>,
-  ): INextYielded<TOut, TFlow>;
+    mapper: (previous: T, next: T) => ICallbackResult<TOut, TFlow>,
+  ): IYieldedOf<TOut, TFlow>;
 }
 export function* mapPairwiseSync<T, TOut>(
   generator: IYieldedSyncGenerator<T>,

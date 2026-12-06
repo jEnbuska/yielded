@@ -1,8 +1,7 @@
-import type { IYieldedFlow } from "../../flows/types.ts";
+import type { IYieldedFlow, ICallbackResult } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { ICallbackReturn } from "../../operators/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
   /**
@@ -29,10 +28,10 @@ export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
    */
   find<TOut extends T>(
     predicate: (next: T, index: number) => next is TOut,
-  ): IResolverReturn<TOut | undefined, TFlow>;
+  ): IResolverResult<TOut | undefined, TFlow>;
   find(
-    predicate: (next: T, index: number) => ICallbackReturn<unknown, TFlow>,
-  ): IResolverReturn<T | undefined, TFlow>;
+    predicate: (next: T, index: number) => ICallbackResult<unknown, TFlow>,
+  ): IResolverResult<T | undefined, TFlow>;
 }
 
 export function findAsync<T, TOut extends T = T>(

@@ -1,9 +1,12 @@
-import type { IMaybeAsync, IYieldedFlow } from "../../flows/types.ts";
+import type {
+  IMaybeAsync,
+  IYieldedFlow,
+  ICallbackResult,
+} from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../../operators/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedGroupBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -42,16 +45,16 @@ export interface IYieldedGroupBy<T, TFlow extends IYieldedFlow> {
    *    ```
    */
   groupBy<TKey extends PropertyKey, const TGroups extends PropertyKey>(
-    keySelector: (next: T, index: number) => ICallbackReturn<TKey, TFlow>,
+    keySelector: (next: T, index: number) => ICallbackResult<TKey, TFlow>,
     groups: TGroups[] | readonly TGroups[],
-  ): IResolverReturn<
+  ): IResolverResult<
     Record<TGroups, T[]> & Partial<Record<Exclude<TKey, TGroups>, T[]>>,
     TFlow
   >;
   groupBy<TKey extends PropertyKey>(
-    keySelector: (next: T, index: number) => ICallbackReturn<TKey, TFlow>,
+    keySelector: (next: T, index: number) => ICallbackResult<TKey, TFlow>,
     groups?: undefined,
-  ): IResolverReturn<Partial<Record<TKey, T[]>>, TFlow>;
+  ): IResolverResult<Partial<Record<TKey, T[]>>, TFlow>;
 }
 
 /**

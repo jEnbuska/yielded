@@ -1,9 +1,12 @@
-import type { IMaybeAsync, IYieldedFlow } from "../../flows/types.ts";
+import type {
+  IMaybeAsync,
+  IYieldedFlow,
+  ICallbackResult,
+} from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../../operators/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedSumBy<T, TFlow extends IYieldedFlow> {
   /**
@@ -23,8 +26,8 @@ export interface IYieldedSumBy<T, TFlow extends IYieldedFlow> {
    * .sumBy(n => n) satisfies number | undefined // 0
    */
   sumBy(
-    fn: (next: T) => ICallbackReturn<number, TFlow>,
-  ): IResolverReturn<number, TFlow>;
+    fn: (next: T) => ICallbackResult<number, TFlow>,
+  ): IResolverResult<number, TFlow>;
 }
 
 export function sumBySync<T>(
