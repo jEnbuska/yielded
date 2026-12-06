@@ -38,22 +38,49 @@ export async function abortable<TReturn>(
 }
 
 /**
+ * Aborts `signal` and waits for the source to close, then calls `dispose`.
+ * It rejects with an error from closing the source.
+ */
+async function stop(signal: IPipelineSignal, dispose: () => void) {
+  try {
+    await signal.abort();
+  } finally {
+    dispose();
+  }
+}
+
+/**
  * Iterates `iterator`, the end of the pipeline, making each `next()` with
  * `abortable`, and closes it and calls `dispose` once the iteration ends.
+ * A loop that ends without an error, at a `break` or at the end, waits for
+ * the source to close and throws an error from closing it, as a `for await`
+ * over the source would (#347). A loop that fails keeps its error.
  */
 export async function* iterateAbortable<T>(
   signal: IPipelineSignal,
   dispose: () => void,
   iterator: AsyncIterator<T>,
 ): AsyncGenerator<T, void, undefined> {
+  const closeAll = () => {
+    close(iterator);
+    dispose();
+  };
+  let failed = false;
   try {
     while (true) {
       const result = await abortable(signal, () => iterator.next());
       if (result.done) return;
       yield result.value;
     }
+  } catch (error) {
+    // The loop keeps its error, and doesn't wait for a step that may never
+    // settle after the user's abort.
+    failed = true;
+    closeAll();
+    throw error;
   } finally {
-    close(iterator);
-    dispose();
+    // The source closes first: closing the steps first would close it too,
+    // and drop its error.
+    if (!failed) await stop(signal, closeAll);
   }
 }
