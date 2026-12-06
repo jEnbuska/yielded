@@ -10,8 +10,9 @@ export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
    *
    * Returns the first item in the generator that satisfies the provided predicate.
    *
-   * Iterates through the generator until `predicate` returns a truthy value
-   * (or a resolved truthy value for async generators). If a matching item is
+   * Iterates through the generator until `predicate`, called with each item
+   * and its index, returns a truthy value (or a resolved truthy value for
+   * async generators). If a matching item is
    * found, it is returned; otherwise, `undefined` is returned.
    *
    * There are two overloads:
@@ -27,10 +28,10 @@ export interface IYieldedFind<T, TFlow extends IYieldedFlow> {
    * ```
    */
   find<TOut extends T>(
-    predicate: (next: T) => next is TOut,
+    predicate: (next: T, index: number) => next is TOut,
   ): IResolverReturn<TOut | undefined, TFlow>;
   find(
-    predicate: (next: T) => ICallbackReturn<unknown, TFlow>,
+    predicate: (next: T, index: number) => ICallbackReturn<unknown, TFlow>,
   ): IResolverReturn<T | undefined, TFlow>;
 }
 

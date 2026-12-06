@@ -89,10 +89,10 @@ export class AsyncYieldedResolver<T>
   }
 
   find<TOut extends T>(
-    predicate: (next: T) => next is TOut,
+    predicate: (next: T, index: number) => next is TOut,
   ): Promise<TOut | undefined>;
 
-  find(predicate: (next: T) => unknown): Promise<T | undefined>;
+  find(predicate: (next: T, index: number) => unknown): Promise<T | undefined>;
 
   find(...args: unknown[]) {
     // @ts-expect-error
