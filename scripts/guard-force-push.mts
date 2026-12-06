@@ -86,8 +86,8 @@ const globalOptionsWithValue = new Set([
 
 const howTo =
   "A session may force-push only its own PR's branch, from its own checkout: " +
-  "`git fetch origin`, `git rebase origin/<base>`, run the checks, then a " +
-  "plain `git push --force-with-lease` on its own (CLAUDE.md, " +
+  "`git fetch origin`, `git rebase origin/<base>`, then a plain " +
+  "`git push --force-with-lease` on its own (CLAUDE.md, " +
   '"Branches, commits and PRs"). Never --force, and never force a push that ' +
   "was rejected.";
 
