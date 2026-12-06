@@ -12,16 +12,14 @@ import { parallelAsync } from "../generators/apply/parallel.ts";
 import { takeAsync } from "../generators/apply/take.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import {
-  closeAtAbort,
-  untilAbortedAsync,
-} from "../generators/apply/utils/untilAbortedAsync.ts";
+import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type { PipeSignal } from "../general/PipeSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { AsyncYieldedResolver } from "../resolvers/async/AsyncYieldedResolver.ts";
+import { close } from "../resolvers/ResolversDisposableParent.ts";
 import type { IAsyncYielded } from "./types.ts";
 
 export class AsyncYielded<T>
@@ -30,6 +28,10 @@ export class AsyncYielded<T>
 {
   public constructor(generator: IYieldedAsyncGenerator<T>, signal: PipeSignal) {
     super(generator, signal);
+    // The step closes once the pipeline's signal aborts, also while the step
+    // after it waits on a callback that never settles (#269): waiting at a
+    // `yield`, it closes at once, and closes what it reads in turn.
+    signal.promise.catch(() => close(generator));
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -58,13 +60,7 @@ export class AsyncYielded<T>
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(
-        untilAbortedAsync(
-          closeAtAbort(this.generator, this.signal),
-          this.signal,
-        ),
-        ...args,
-      ),
+      next(untilAbortedAsync(this.generator, this.signal), ...args),
       this.signal,
     );
   }
