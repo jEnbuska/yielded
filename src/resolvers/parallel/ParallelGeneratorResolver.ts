@@ -1,5 +1,6 @@
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
+import type { PipeSignal } from "../../generators/source.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 
 type ResolveCallback<TReturn> = (value: TReturn) => void;
@@ -10,6 +11,23 @@ type OnNext<T, TReturn> = (
 ) => unknown;
 
 type OnDone<TReturn> = (resolve: ResolveCallback<TReturn>) => unknown;
+
+/**
+ * For a resolver that's satisfied before its input ends (`first`, `find`,
+ * `some`, `every`): aborts `signal`, which stops the steps before it and
+ * closes the source, then resolves with `value`, or rejects with an error
+ * from closing the source. Only the first item that satisfies it does: one
+ * that does it after the abort is dropped.
+ */
+export async function resolveEarly<TReturn>(
+  signal: PipeSignal | undefined,
+  resolve: ResolveCallback<TReturn>,
+  value: TReturn,
+): Promise<void> {
+  if (signal?.aborted) return;
+  await signal?.abort();
+  resolve(value);
+}
 
 export type IParallelResolverName =
   | keyof ISharedYieldedResolver<any, "parallel">
@@ -70,7 +88,8 @@ export class ParallelGeneratorResolver<T, TReturn> {
     if (this.#state !== "running" && this.#state !== "depleted") return;
     this.#state = "rejected";
     this.#resolvable.reject(error);
-    void this.#generator.return();
+    // The run has rejected: an error from closing has no caller left to reach.
+    this.#generator.return().catch(() => {});
     this.#onNextResolvable.resolve();
   };
 
