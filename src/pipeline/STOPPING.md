@@ -18,6 +18,7 @@ One mechanism stops a pipeline in every flow: its `IPipelineSignal`. Before addi
 - **The user**, through their `AbortSignal`.
 - **The resolver, when it's done**, whether it returned, threw or was disposed: `PipelineRunner.dispose()` closes the last step, then aborts the `IPipelineSignal`, which closes the source even if nothing read it.
 - **A parallel resolver satisfied early** (`first`, `find`, `some`, `every`): `ParallelGeneratorResolver` aborts it before it resolves, and rejects with an error from closing the source.
+- **A `for await` loop that ends without an error**, at a `break`, an error in its body, or the end of the pipeline: `iterateAbortable` (`pipeline/abortable.ts`) aborts it and waits for the source to close, then closes the steps, as a `for await` over the source would. A loop that fails, because the pipeline threw or the user's signal aborted, closes the pipeline without waiting.
 - **A parallel `take`**, at its `count`-th item: it aborts the `IPipelineSignal` of the steps before it, and the steps after it get a `proxy()`.
 
 ## How each layer stops
@@ -30,7 +31,7 @@ One mechanism stops a pipeline in every flow: its `IPipelineSignal`. Before addi
 
 ## Errors
 
-An error from a callback or the source reaches the caller from the resolver. An error from closing the pipeline after the result is out has no caller left: catch it with `ignoreError` (`utils/ignoreError.ts`) so it isn't reported as unhandled. The exception is a parallel early stop, which awaits the close and rejects with its error (#304), unless a read of the source is still in flight.
+An error from a callback or the source reaches the caller from the resolver. An error from closing the pipeline after the result is out has no caller left: catch it with `ignoreError` (`utils/ignoreError.ts`) so it isn't reported as unhandled. The exceptions are a parallel early stop, which awaits the close and rejects with its error (#304), and a `for await` loop that ends without an error, which awaits it and throws its error at a `break` (#347), unless a read of the source is still in flight.
 
 ## Adding an operator or a resolver
 
