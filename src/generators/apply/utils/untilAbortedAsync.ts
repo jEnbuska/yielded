@@ -10,15 +10,15 @@ const done = { done: true, value: undefined } as const;
  */
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T>,
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
 ): AsyncIterable<T>;
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
 ): AsyncIterable<T> | Iterable<T>;
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
 ): AsyncIterable<T> | Iterable<T> {
   if (!(Symbol.asyncIterator in iterable)) {
     return untilAborted(iterable, signal);
@@ -26,7 +26,7 @@ export function untilAbortedAsync<T>(
   return {
     [Symbol.asyncIterator]() {
       const iterator = iterable[Symbol.asyncIterator]();
-      return signal ? new UntilAbortedAsync(iterator, signal) : iterator;
+      return new UntilAbortedAsync(iterator, signal);
     },
   };
 }

@@ -96,7 +96,7 @@ export async function* flatMapAsync<T, TOut>(
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
   for await (const next of untilAbortedAsync(generator, signal)) {
@@ -114,7 +114,7 @@ export function flatMapParallel<T, TOut>(
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
 ): IParallelGeneratorSubConfig<T, Awaited<TOut>> {
   let index = 0;
   return {
@@ -123,7 +123,7 @@ export function flatMapParallel<T, TOut>(
       const value = await callback(next, index++);
       // The mapper was in progress when the signal aborted: don't read what
       // it returned. ParallelGenerator checks between the inner items.
-      if (signal?.aborted) return;
+      if (signal.aborted) return;
       assertFlattenable<TOut>(value);
       for await (const item of asyncIterableProviderToAsyncIterable<TOut>(
         value,

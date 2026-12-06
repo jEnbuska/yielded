@@ -62,15 +62,15 @@ export async function firstAsync<T, TDefault = undefined>(
 }
 
 export function firstParallel<T, TDefault = undefined>(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   defaultValue?: TDefault,
 ): IParallelResolverSubConfig<T, T | TDefault | undefined> {
   return {
     name: "first",
     async onNext(value, resolve) {
       // Only the first item stops the pipeline: one after the abort is dropped.
-      if (signal?.aborted) return;
-      await signal?.abort();
+      if (signal.aborted) return;
+      await signal.abort();
       resolve(value);
     },
     onDone(resolve) {

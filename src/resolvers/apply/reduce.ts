@@ -100,16 +100,16 @@ export async function reduceAsync(
 }
 
 export function reduceParallel<T>(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
 ): IParallelResolverSubConfig<T, T>;
 export function reduceParallel<T, TOut>(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
   initialValue: TOut,
 ): IParallelResolverSubConfig<T, TOut>;
 export function reduceParallel(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): IParallelResolverSubConfig<unknown, unknown> {
@@ -123,7 +123,7 @@ export function reduceParallel(
     name: "reduce",
     onNext(value) {
       reduced = reduced.then(async () => {
-        signal?.throwIfAborted();
+        signal.throwIfAborted();
         if (isEmptySlot(acc)) {
           acc = value;
           index++;

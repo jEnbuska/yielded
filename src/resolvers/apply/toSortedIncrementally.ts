@@ -53,9 +53,9 @@ const MAX_CHUNK_SIZE = 256;
  * Once `signal` aborts, an insertion throws its reason instead of starting
  * another comparison (#253).
  */
-function createSortedList<T>(compareFn: ICompare<T>, signal?: PipeSignal) {
+function createSortedList<T>(compareFn: ICompare<T>, signal: PipeSignal) {
   const compare: ICompare<T> = (a, b) => {
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     return compareFn(a, b);
   };
   const chunks: T[][] = [[]];
@@ -121,7 +121,7 @@ function defaultCompare(a: unknown, b: unknown): number {
 export async function toSortedIncrementallyAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
   compareFn: ICompare<T> = defaultCompare,
-  signal?: PipeSignal,
+  signal: PipeSignal,
 ): Promise<T[]> {
   const sorted = createSortedList(compareFn, signal);
   for await (const next of generator) {
@@ -132,7 +132,7 @@ export async function toSortedIncrementallyAsync<T>(
 
 export function toSortedIncrementallyParallel<T>(
   compareFn: ICompare<T> = defaultCompare,
-  signal?: PipeSignal,
+  signal: PipeSignal,
 ): IParallelResolverSubConfig<T, T[]> {
   const sorted = createSortedList(compareFn, signal);
   // One insertion at a time, in the order the items resolve. Once one

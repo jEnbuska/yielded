@@ -22,7 +22,7 @@ export class YieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedSyncGenerator<T>,
-    signal?: PipeSignal,
+    signal: PipeSignal,
   ) {
     super(generator, signal);
   }

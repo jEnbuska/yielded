@@ -48,7 +48,7 @@ export class ParallelGenerator<
 
   readonly #generator: IYieldedParallelGenerator<T>;
 
-  readonly #signal?: PipeSignal;
+  readonly #signal: PipeSignal;
 
   static create<T, TOut = T>(options: {
     name: IParallelGeneratorName;
@@ -58,7 +58,7 @@ export class ParallelGenerator<
     parallel: number;
     /** The pipeline's signal, whose abort stops this step as `return()`
      * does. */
-    signal?: PipeSignal;
+    signal: PipeSignal;
   }): IYieldedParallelGenerator<TOut> {
     const {
       generator,
@@ -88,7 +88,7 @@ export class ParallelGenerator<
     parallel: number,
     onNext: IParallelGeneratorOnNext<T, TOut>,
     onDone: IParallelGeneratorOnDone<TOut> | undefined,
-    signal: PipeSignal | undefined,
+    signal: PipeSignal,
   ) {
     assertIsValidParallel(parallel);
     this.#generator = generator;
@@ -161,7 +161,7 @@ export class ParallelGenerator<
     // The pipeline's signal aborts this step as `return()` does, without
     // waiting for `return()` to reach it: an `awaited()` after it passes
     // `return()` on only once its own wait is over.
-    if (this.#signal?.aborted) this.#setState("aborted");
+    if (this.#signal.aborted) this.#setState("aborted");
     return this.#state;
   }
 

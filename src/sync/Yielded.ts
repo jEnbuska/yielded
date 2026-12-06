@@ -29,10 +29,7 @@ import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
 import type { IYielded } from "./types.ts";
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
-  private constructor(
-    generator: IYieldedSyncGenerator<T>,
-    signal?: PipeSignal,
-  ) {
+  private constructor(generator: IYieldedSyncGenerator<T>, signal: PipeSignal) {
     super(generator, signal);
   }
 

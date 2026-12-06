@@ -28,7 +28,7 @@ export class AsyncResolversDisposableParent<
   /** Closes the pipeline and throws the signal's reason if it's aborted. */
   protected throwIfAborted(): void {
     try {
-      this.signal?.throwIfAborted();
+      this.signal.throwIfAborted();
     } catch (reason) {
       this.dispose();
       throw reason;
@@ -108,7 +108,6 @@ export class AsyncResolversDisposableParent<
   async #abortable<TReturn>(run: () => Promise<TReturn>): Promise<TReturn> {
     this.throwIfAborted();
     const abortListener = this.#listenForAbort();
-    if (!abortListener) return run();
     try {
       const running = run();
       // Once the abort wins, the run's own outcome has nowhere to go.
@@ -117,7 +116,7 @@ export class AsyncResolversDisposableParent<
       this.throwIfAborted();
       return result;
     } catch (error) {
-      if (this.signal?.aborted) this.dispose();
+      if (this.signal.aborted) this.dispose();
       throw error;
     } finally {
       abortListener.stop();
@@ -132,7 +131,6 @@ export class AsyncResolversDisposableParent<
    */
   #listenForAbort() {
     const { signal } = this;
-    if (!signal) return undefined;
     if (!this.#listening) {
       this.#listening = true;
       signal.promise.catch(() => {

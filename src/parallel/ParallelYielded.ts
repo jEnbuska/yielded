@@ -31,7 +31,7 @@ export class ParallelYielded<T>
   public constructor(
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    signal?: PipeSignal,
+    signal: PipeSignal,
   ) {
     super(generator, parallel, signal);
   }
