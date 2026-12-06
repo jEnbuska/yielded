@@ -39,6 +39,50 @@ test("no pipeline has throw()", () => {
   expectTypeOf<IParallelYielded<number>>().not.toHaveProperty("throw");
 });
 
+// What the language does with a pipeline gives its items' type, without
+// `throw()` (#386).
+describe("iterating a pipeline", () => {
+  test("for…of and for await", async () => {
+    for (const next of sync().map(String)) {
+      expectTypeOf(next).toEqualTypeOf<string>();
+    }
+    for await (const next of awaited().map(String)) {
+      expectTypeOf(next).toEqualTypeOf<string>();
+    }
+    for await (const next of parallel().map(String)) {
+      expectTypeOf(next).toEqualTypeOf<string>();
+    }
+  });
+
+  test("spread, destructuring and Array.from", () => {
+    expectTypeOf([...sync()]).toEqualTypeOf<number[]>();
+    const [first, ...rest] = sync();
+    // As from a `number[]`, with `noUncheckedIndexedAccess`.
+    expectTypeOf(first).toEqualTypeOf<number | undefined>();
+    expectTypeOf(rest).toEqualTypeOf<number[]>();
+    expectTypeOf(Array.from(sync())).toEqualTypeOf<number[]>();
+  });
+
+  test("Array.fromAsync", async () => {
+    expectTypeOf(await Array.fromAsync(awaited())).toEqualTypeOf<number[]>();
+    expectTypeOf(await Array.fromAsync(parallel())).toEqualTypeOf<number[]>();
+  });
+
+  test("yield* in a generator", async () => {
+    function* delegate() {
+      yield* sync();
+    }
+    async function* delegateAsync() {
+      yield* awaited();
+      yield* parallel();
+    }
+    expectTypeOf([...delegate()]).toEqualTypeOf<number[]>();
+    expectTypeOf(await Array.fromAsync(delegateAsync())).toEqualTypeOf<
+      number[]
+    >();
+  });
+});
+
 describe("sources", () => {
   function* generator() {
     yield 1;
