@@ -1,14 +1,19 @@
 Closes #
 
-<!-- A bug's reproduction PR says Reproduces #N here instead (CONTRIBUTING.md's "Fixing a bug"). -->
-
 ## What changes
 
 <!-- What this PR changes, and why, in a few sentences. -->
+
+## Reproduction
+
+<!-- For a bug fix only; delete this section otherwise. Link the commit with only the failing tests and its failing CI run (CONTRIBUTING.md's "Fixing a bug"). -->
+
+- Failing tests: https://github.com/jEnbuska/yielded/commit/<sha>
+- Failing run: https://github.com/jEnbuska/yielded/actions/runs/<id>
 
 ## Checks
 
 <!-- CI runs these too. See CONTRIBUTING.md's "Before you push". -->
 
-- [ ] `changes/<ticket>.md`, if users can notice the change (not `CHANGELOG.md`; none on a reproduction PR)
+- [ ] `changes/<ticket>.md`, if users can notice the change (not `CHANGELOG.md`)
 - [ ] Docs (JSDoc and README) match the change

@@ -12,7 +12,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is. It keeps that title: the PR's number never goes in it (the root's "Tickets and sessions"). In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
 2. Check the ticket against `origin/dev` as it is now, and handle what's out of date, as the root's "Tickets and sessions" says.
 3. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
-4. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, that's the reproduction PR (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
+4. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, it starts with the commit of failing tests instead (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
 
    ```bash
    git commit --allow-empty -m "<N> Start"
@@ -25,7 +25,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
 ## 2. Turn on PR monitoring
 
-Right after opening the PR, turn on PR monitoring if the environment has it, except on a bug's reproduction PR (section 9). Only the session itself can, so don't wait to be asked.
+Right after opening the PR, turn on PR monitoring if the environment has it. Only the session itself can, so don't wait to be asked.
 
 - In the Claude desktop app it's the PR's Auto-fix switch: the `set_monitor` tool with `auto_fix: true` and `address_comments: true`. It wakes the session on review comments, CI failures and merge conflicts. If the tool is refused, say so.
 - Without PR monitoring, check the PR's comments and reviews whenever the session is resumed and before marking the PR ready (section 4 has the commands).
@@ -51,7 +51,7 @@ The root's rule says which comments to answer, when, and what to link. The comma
 
 What to do about each kind of failure is in the root's "Branches, commits and PRs": one the PR caused, one it didn't, the dependency audit and CodeQL. `.github/CLAUDE.md` says what CI runs, and what the audit and CodeQL check. The commands:
 
-- A bug's reproduction PR has red test jobs on purpose: don't fix them (section 9).
+- A bug's PR has red test jobs on purpose after its tests-only commit: link the run, then fix the bug (section 9).
 - See why a run failed: `gh pr checks <PR>`, then `gh run view <run-id> --log-failed`. The dependency audit is a `pnpm audit --audit-level=high` step, run only on PRs into `main`; its log names the package, the advisory and the patched version.
 - List the PR's open CodeQL alerts: `gh api "repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/<PR>/merge&state=open"`.
 - Dismiss an alert, only with the user's OK: `gh api -X PATCH repos/{owner}/{repo}/code-scanning/alerts/<number> -f state=dismissed -f dismissed_reason='false positive' -f dismissed_comment='...'` (or `won't fix`), and put the reason in the PR.
@@ -62,7 +62,7 @@ The rules are the root's (only the PR's own branch, rebased, never merged). Reba
 
 - GitHub reports a conflict with the base (`gh pr view <PR> --json mergeable` says `CONFLICTING`, or Auto-fix wakes the session for one);
 - the maintainer asks;
-- a branch the PR builds on moved: `<N>-repro` under a bug's fix branch (section 9), or the PR below it in a stack.
+- the PR below it in a stack moved.
 
 A PR that's only behind `dev` can merge as it is: the `dev` ruleset doesn't require it to be up to date. Don't rebase it just because `dev` moved.
 
@@ -91,7 +91,7 @@ When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and th
 
 ## 7. Marking it ready
 
-Mark it ready as soon as the session stops working on it, as the root says, without waiting for CI. For a bug, only the fix PR.
+Mark it ready as soon as the session stops working on it, as the root says, without waiting for CI. For a bug, once the fix is pushed and the "Reproduction" section links the failing run (section 9).
 
 1. If it conflicts with its base, rebase onto `origin/<base>` (section 6). If it's only behind, leave it.
 2. Check what the root requires before `gh pr ready`: the local checks, the ticket's definition of done apart from CI, undone work moved to a sub-issue or a separate ticket (the command is in the root's "Tickets and sessions"), and, without PR monitoring, every comment answered.
@@ -101,88 +101,71 @@ Afterwards, fix CI failures and quick review fixes with the PR still ready. For 
 
 ## 8. After the user merges
 
-Only the user merges (the root's "Merging and releasing"). After they do, check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed. After a bug's fix PR merges, also close its reproduction PR (section 9).
+Only the user merges (the root's "Merging and releasing"). After they do, check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed.
 
 Don't run `rebase-prs` or rebase other PRs: one that's only behind `dev` can still merge, and one that now conflicts is rebased by its own session.
 
-## 9. A bug's two PRs
+## 9. A bug's PR
 
-A bug fix comes in two PRs, both this session's own, as the root's "Branches, commits and PRs" says.
+A bug's PR proves the bug before it fixes it, as the root's "Branches, commits and PRs" says: one PR on `<N>-<name>`, cut from `origin/dev`, whose first push holds only the failing tests.
 
-The session has a worktree for each branch, both named after their branch (the `tickets` skill, section 3): it starts in `.claude/worktrees/<N>-repro`, and creates `.claude/worktrees/<N>-<name>` beside it for the fix. It goes between them with `cd`, never `git switch`, and keeps each branch in its own folder. The commands below start in the folder named before each block. In the Claude desktop app, add the fix worktree to the session's folders once it's made (`request_directory` with its absolute path): a `cd` into a folder outside them doesn't last past the command, and the force-push hook checks the branch of the folder the session is in.
+### The tests-only commit
 
-### The reproduction PR
-
-It replaces section 1's empty "Start" commit: it's the first draft PR the bug's session opens. In `.claude/worktrees/<N>-repro`, on `<N>-repro`, cut from `origin/dev`:
+It replaces section 1's empty "Start" commit:
 
 ```bash
-# add only the failing tests, then commit them
-git push -u origin <N>-repro
-gh pr create --draft --base dev --title "<N>-repro: failing test for <bug>" --body-file <file>
-```
-
-- The body says `Reproduces #N` (never `Closes`), what the tests show (the expected and the actual result), and `Fix PR: not opened yet`.
-- Check that the tests fail for the bug's reason, with the assertion the ticket describes, and that everything else passes: `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check` and `pnpm build`. Its CI should be red only in the test jobs.
-- It has no Auto-fix (section 2), so check its comments by hand whenever the session is resumed, and before marking the fix PR ready.
-
-### The fix PR
-
-Create the fix worktree from the pushed reproduction. In `.claude/worktrees/<N>-repro`:
-
-```bash
-git fetch origin
-git worktree add ../<N>-<name> -b <N>-<name> origin/<N>-repro
-cd ../<N>-<name>
-pnpm install --frozen-lockfile
-# fix the bug and commit
+# add only the new tests, which fail without the fix, then
+git commit -m "<N> Add failing tests for <bug>"
 git push -u origin <N>-<name>
 gh pr create --draft --base dev --title "<N>-<name>" --body-file <file>
 ```
 
-- The body says `Closes #N` and `Reproduction: #<repro PR>`.
-- Edit the reproduction PR's body to link it: `gh pr edit <repro PR> --body-file <file>`.
-- Turn on Auto-fix for the fix PR (section 2).
+- The body says `Closes #N`, what the tests show (the expected and the actual result), and that the fix comes next.
+- Check that the tests fail for the bug's reason, with the assertion the ticket describes, and that everything else passes: `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check` and `pnpm build`.
 
-### Changing the tests
+### Linking the failing run
 
-Change the tests in `<N>-repro`'s worktree, then rebase the fix branch onto it. Both worktrees share one repository, so the fix worktree sees the new `<N>-repro` commit without a fetch. In `.claude/worktrees/<N>-<name>`:
-
-```bash
-cd ../<N>-repro
-# change the tests, commit, git push
-cd ../<N>-<name>
-git rebase <N>-repro
-git push --force-with-lease
-```
-
-### Rebasing both onto `dev`
-
-The two branches move together. Rebase them onto `dev` only when either conflicts with it or the maintainer asks, not because `dev` moved. Rebase `<N>-repro` onto `origin/dev` in its worktree, then move the fix branch's own commits onto the rebased `<N>-repro`. Until it's pushed, `origin/<N>-repro` is still the old reproduction, so it marks where the fix's own commits start. Then force-push each branch from its own worktree, as section 6 says. In `.claude/worktrees/<N>-<name>`:
+Wait for CI on that push: Auto-fix wakes the session when it fails. It must fail in the test jobs and only there. A failure anywhere else, such as lint, typecheck or build, is a real one: fix it in a new tests-only commit and push again. Find the run of the tests-only commit:
 
 ```bash
-cd ../<N>-repro
-git fetch origin
-git rebase origin/dev
-cd ../<N>-<name>
-git rebase --onto <N>-repro origin/<N>-repro
-# run the checks on the fix branch, then
-git push --force-with-lease
-cd ../<N>-repro
-git push --force-with-lease
+gh pr checks <PR>
+gh run list --commit <sha> --workflow ci.yml --json databaseId,conclusion,url
 ```
 
-If `<N>-repro` has a commit the fix branch hasn't got yet, rebase the fix branch onto it first ("Changing the tests").
+Then add the section to the PR body with `gh pr edit <PR> --body-file <file>`:
 
-### CI
+```markdown
+## Reproduction
 
-Red test jobs on the reproduction PR are its point, not a failure to fix (section 5). Any other failure there, such as lint, typecheck or `PR rules`, is a real one. The fix PR has to be green like any other PR.
+- Failing tests: https://github.com/jEnbuska/yielded/commit/<sha>
+- Failing run: https://github.com/jEnbuska/yielded/actions/runs/<id>
+```
 
-### After the fix PR merges
+`PR rules` checks that both links are there once the PR is ready. It can't tell whether the run failed, so link only a run that did.
 
-Close the reproduction PR with a comment linking the merged fix. The maintainer deletes its branch: sessions never delete a remote branch (the root's "Branches, commits and PRs").
+### The fix
+
+Commit the fix and `changes/<N>.md`, push, and mark the PR ready as section 7 says. CI has to go green like on any PR.
+
+### A test added or changed later
+
+Before the fix is pushed, commit it as another tests-only commit, push, and once its run has failed, add the commit and run links to the "Reproduction" section, beside the first.
+
+After the fix is pushed, put the new tests-only commit before the fix commits, so its run fails. With nothing uncommitted:
 
 ```bash
-gh pr close <repro PR> --comment "Fixed by #<fix PR>, which merged with these tests."
+fix=$(git rev-parse HEAD)
+git reset --hard <last tests-only commit>
+# change the tests, then
+git commit -m "<N> Add failing tests for <case>"
+git push --force-with-lease
+# once its CI has failed in the test jobs, link the run as above, then
+git cherry-pick <last tests-only commit>..$fix
+git push
 ```
 
-Then check that the ticket closed (section 8).
+The `--force-with-lease` here skips `pnpm test` among the checks, as the root says, since the tests fail on purpose. Only tests that can't exist without the fix, such as ones for new API, go in with the fix instead.
+
+### Rebasing
+
+Rebase as section 6 says. If that changes the tests-only commit's SHA, leave the "Reproduction" links as they are: GitHub keeps the original commit for the PR.
