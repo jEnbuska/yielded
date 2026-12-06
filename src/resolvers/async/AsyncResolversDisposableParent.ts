@@ -27,10 +27,8 @@ export class AsyncResolversDisposableParent<
     ...args: TArgs
   ): Promise<TReturn> {
     try {
-      return await abortable(
-        this.signal,
-        () => this.dispose(),
-        () => resolver(this.generator, ...args),
+      return await abortable(this.signal, () =>
+        resolver(this.generator, ...args),
       );
     } finally {
       this.dispose();
@@ -48,11 +46,7 @@ export class AsyncResolversDisposableParent<
    */
   protected async pull(): Promise<IteratorResult<T>> {
     try {
-      const result = await abortable(
-        this.signal,
-        () => this.dispose(),
-        () => this.generator.next(),
-      );
+      const result = await abortable(this.signal, () => this.generator.next());
       if (result.done) this.dispose();
       return result;
     } catch (error) {

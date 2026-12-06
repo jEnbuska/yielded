@@ -14,9 +14,9 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   }
 
   /**
-   * Runs `resolver` over `iterate()`, and closes the pipeline. It throws the
-   * signal's reason if it has aborted before `resolver` runs or by the time
-   * it returns.
+   * Runs `resolver` over the pipeline, and closes it. It throws the signal's
+   * reason if it has aborted before `resolver` runs or by the time it
+   * returns.
    */
   protected resolve<TArgs extends any[], TReturn>(
     resolver: (generator: IYieldedSyncGenerator<T>, ...args: TArgs) => TReturn,
@@ -24,7 +24,7 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   ): TReturn {
     try {
       this.signal.throwIfAborted();
-      const result = resolver(this.iterate(), ...args);
+      const result = resolver(this.generator, ...args);
       this.signal.throwIfAborted();
       return result;
     } finally {

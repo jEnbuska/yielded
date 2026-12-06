@@ -23,11 +23,7 @@ export class ParallelResolversDisposableParent<
     run: (generator: IYieldedParallelGenerator<T>) => Promise<TReturn>,
   ): Promise<TReturn> {
     try {
-      return await abortable(
-        this.signal,
-        () => this.dispose(),
-        () => run(this.generator),
-      );
+      return await abortable(this.signal, () => run(this.generator));
     } finally {
       this.dispose();
     }
