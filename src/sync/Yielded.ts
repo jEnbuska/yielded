@@ -14,6 +14,7 @@ import { tapSync } from "../generators/apply/tap.ts";
 import {
   isAsyncIterable,
   isIterable,
+  isIterator,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import { AsyncSource } from "../generators/AsyncSource.ts";
@@ -52,8 +53,8 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * resolver or a loop consumes the pipeline, and its resolvers return the
    * value itself. A value that is async iterable too is read through its
    * `[Symbol.iterator]`, and still gives a sync pipeline. A value that isn't
-   * an iterable, an async iterable or a `Promise`, such as an object with only
-   * a `next()` method, throws a `TypeError`.
+   * an iterable, an async iterable, an iterator or a `Promise` throws a
+   * `TypeError`.
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline. While the
    * pipeline stays sync, the source reads nothing after the abort, and the
@@ -77,7 +78,30 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   ): IYielded<T>;
 
   /**
-   * Starts an async pipeline over the iterable `promise` resolves to. The
+   * Starts a sync pipeline over a plain iterator, an object with a `next()`
+   * method but no `[Symbol.iterator]()`, as `Iterator.from` reads it. The
+   * pipeline closes it with its `return()`, if it has one, when it stops
+   * early. An iterator whose `next()` returns a `Promise` isn't awaited: give
+   * it a `[Symbol.asyncIterator]()` method instead.
+   *
+   * @example
+   * ```ts
+   * let n = 0;
+   * const counter = { next: () => ({ value: n++, done: n > 3 }) };
+   *
+   * Yielded.from(counter).toArray(); // => [0, 1, 2]
+   * ```
+   *
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   */
+  static from<T>(
+    iterator: Iterator<T, unknown, unknown>,
+    options?: IYieldedSignalOptions,
+  ): IYielded<T>;
+
+  /**
+   * Starts an async pipeline over the iterable or the iterator `promise`
+   * resolves to. The
    * pipeline awaits it when it runs, and its resolvers return a `Promise`. A
    * rejected `promise` rejects the resolver, and so does one that resolves to
    * a value `Yielded.from` doesn't take, with a `TypeError`.
@@ -96,7 +120,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
    */
   static from<T>(
-    promise: Promise<Iterable<T>>,
+    promise: Promise<Iterable<T> | Iterator<T>>,
     options?: IYieldedSignalOptions,
   ): IAsyncYielded<T>;
 
@@ -236,13 +260,15 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 }
 
 /**
- * A sync source as it is, if it's iterable. Anything else, an object with
- * only a `next()` method included, throws a `TypeError`.
+ * A sync source as an iterable: an iterable as it is, and a plain iterator
+ * wrapped by `Iterator.from`, which forwards `return()` to it. Anything else,
+ * an object whose `next` isn't a function included, throws a `TypeError`.
  */
 function toIterable(source: unknown): Iterable<unknown> {
   if (isIterable(source)) return source;
+  if (isIterator(source)) return Iterator.from(source);
   throw new TypeError(
-    `Yielded.from(source): source must be an iterable, an async iterable or a Promise of one, but got ${describe(source)}`,
+    `Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
   );
 }
 
