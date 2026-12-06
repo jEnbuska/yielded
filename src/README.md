@@ -1,5 +1,7 @@
 # The source folders
 
+![Where things are in src/](folder-structure.svg)
+
 A map of `src/`. The rules for working in it are in [CLAUDE.md](CLAUDE.md).
 
 | Folder              | What's in it                                                                                                                                                                                                                                               |
