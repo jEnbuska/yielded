@@ -120,8 +120,8 @@ function defaultCompare(a: unknown, b: unknown): number {
 
 export async function toSortedIncrementallyAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
-  compareFn: ICompare<T> = defaultCompare,
   signal: PipeSignal,
+  compareFn: ICompare<T> = defaultCompare,
 ): Promise<T[]> {
   const sorted = createSortedList(compareFn, signal);
   for await (const next of generator) {
