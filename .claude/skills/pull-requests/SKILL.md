@@ -35,7 +35,7 @@ Right after opening the PR, turn on PR monitoring if the environment has it. Onl
 
 - Push often and keep the PR body current, as the root says.
 - If users can notice the change, add its entry to `changes/<ticket>.md` as `changes/README.md` says, and run `pnpm changelog check`.
-- Commit subjects follow the root's commit format. If git opens a `#N` message in the editor, for example when a rebase stops on a conflict, restore its subject before saving, because git drops lines that start with `#`.
+- Commit subjects follow the root's commit format. If git opens a `#N` message in the editor, for example when a merge or rebase stops on a conflict, restore its subject before saving, because git drops lines that start with `#`.
 
 ## 4. Answering comments
 
@@ -56,17 +56,30 @@ What to do about each kind of failure is in the root's "Branches, commits and PR
 - List the PR's open CodeQL alerts: `gh api "repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/<PR>/merge&state=open"`.
 - Dismiss an alert, only with the user's OK: `gh api -X PATCH repos/{owner}/{repo}/code-scanning/alerts/<number> -f state=dismissed -f dismissed_reason='false positive' -f dismissed_comment='...'` (or `won't fix`), and put the reason in the PR.
 
-## 6. Rebasing
+## 6. Updating the branch
 
-The rules are the root's (only the PR's own branch, rebased, never merged). Rebase only when it's needed:
+The rules are the root's (only the PR's own branch, with `origin/<base>` merged in; rebasing allowed, never required). Update it only when it's needed:
 
 - GitHub reports a conflict with the base (`gh pr view <PR> --json mergeable` says `CONFLICTING`, or Auto-fix wakes the session for one);
 - the maintainer asks;
 - the PR below it in a stack moved.
 
-A PR that's only behind `dev` can merge as it is: the `dev` ruleset doesn't require it to be up to date. Don't rebase it just because `dev` moved.
+A PR that's only behind `dev` can merge as it is: the `dev` ruleset doesn't require it to be up to date. Don't update it just because `dev` moved.
 
-Before every force-push:
+Merge the base in and push normally, as section 3 says for any change:
+
+```bash
+git fetch origin
+git merge origin/<base> -m "<N> Merge origin/<base>"
+# resolve any conflict and commit, then
+git push
+```
+
+Auto-fix resolves a conflict the same way, so let it. The squash merge puts only the PR's changes on `dev`, so the merge commit never reaches it.
+
+### Rebasing instead
+
+Rebasing onto `origin/<base>` is still allowed, for example to put a bug's tests-only commit back on top (section 9). It needs a force-push. Before every force-push:
 
 ```bash
 git fetch origin
@@ -77,23 +90,23 @@ git log --oneline origin/<base>..HEAD             # only the PR's own commits
 
 Then run the checks the root asks for before a force-push, and push with `git push --force-with-lease`, never `--force`. Run it exactly like that, on its own, with no `cd`, `&&`, pipe, `2>&1` or refspec: `.claude/settings.json` lets that command run without a prompt, and the hook `scripts/guard-force-push.mts` checks it first. The hook denies the push unless the branch is the current one, isn't `dev` or `main`, has an open PR, and has `origin/<base>` as an ancestor after it fetches the base, and its message says which check failed. Fix that and push again; don't rephrase the push to get around it.
 
-When the user updates the PR's branch on GitHub ("Update with rebase", or the `rebase-prs` skill), the next `git push --force-with-lease` is rejected. Never force it. Put the local commits on top of the rebased branch and push again:
+When the user updates the PR's branch on GitHub ("Update branch", or the `rebase-prs` skill), the next push is rejected. Never force it. Put the local commits on top of the updated branch and push again:
 
 ```bash
 git fetch origin
 git rebase origin/<branch>
-git push --force-with-lease
+git push
 ```
 
 With no local commits that aren't pushed, `git reset --hard origin/<branch>` replaces the rebase.
 
-When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and the PR's own session rebases it.
+When `rebase-prs` finds a PR that conflicts, it leaves one comment on it, and the PR's own session merges `origin/<base>` in.
 
 ## 7. Marking it ready
 
 Mark it ready as soon as the session stops working on it, as the root says, without waiting for CI. For a bug, once the fix is pushed and the "Reproduction" section links the failing run (section 9).
 
-1. If it conflicts with its base, rebase onto `origin/<base>` (section 6). If it's only behind, leave it.
+1. If it conflicts with its base, merge `origin/<base>` in (section 6). If it's only behind, leave it.
 2. Check what the root requires before `gh pr ready`: the local checks, the ticket's definition of done apart from CI, undone work moved to a sub-issue or a separate ticket (the command is in the root's "Tickets and sessions"), and, without PR monitoring, every comment answered.
 3. Run `gh pr ready`. List the checks that can only run after merging in the PR body.
 
@@ -103,7 +116,7 @@ Afterwards, fix CI failures and quick review fixes with the PR still ready. For 
 
 Only the user merges (the root's "Merging and releasing"). After they do, check that the ticket is closed, and close it with `gh issue close <N>` if it isn't, for example when a different PR resolved it or no PR was needed.
 
-Don't run `rebase-prs` or rebase other PRs: one that's only behind `dev` can still merge, and one that now conflicts is rebased by its own session.
+Don't run `rebase-prs` or update other PRs: one that's only behind `dev` can still merge, and one that now conflicts gets `origin/dev` merged in by its own session.
 
 ## 9. A bug's PR
 
@@ -151,7 +164,7 @@ Only once the run is finished and linked, commit the fix and `changes/<N>.md`, p
 
 Before any fix commit exists, commit it as another tests-only commit and push it. Once its run has finished with the test jobs failed, add the commit and run links to the "Reproduction" section, beside the first, and only then commit the fix.
 
-Once fix commits exist, put the new tests-only commit before them, so its run fails, and bring them back only after that run has finished. With nothing uncommitted:
+Once fix commits exist, put the new tests-only commit before them, so its run fails, and bring them back only after that run has finished. If the branch has `origin/<base>` merged in, rebase it onto `origin/<base>` first (section 6), so that the tests-only commit sits on the base, which the force-push hook checks, and the cherry-pick below has no merge commit to pick. With nothing uncommitted:
 
 ```bash
 fix=$(git rev-parse HEAD)
@@ -166,6 +179,6 @@ git push
 
 The `--force-with-lease` here skips `pnpm test` among the checks, as the root says, since the tests fail on purpose. Only tests that can't exist without the fix, such as ones for new API, go in with the fix instead.
 
-### Rebasing
+### Updating the branch
 
-Rebase as section 6 says. If that changes the tests-only commit's SHA, leave the "Reproduction" links as they are: GitHub keeps the original commit for the PR.
+Merge `origin/<base>` in as section 6 says. If a rebase changes the tests-only commit's SHA, leave the "Reproduction" links as they are: GitHub keeps the original commit for the PR, and `dev` never gets it, only the squash commit.
