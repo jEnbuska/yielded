@@ -92,11 +92,11 @@ function assertFlattenable<T>(
 
 export async function* flatMapAsync<T, TOut>(
   generator: IYieldedAsyncGenerator<T>,
+  signal: PipeSignal,
   callback: (
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
-  signal: PipeSignal,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
   for await (const next of untilAbortedAsync(

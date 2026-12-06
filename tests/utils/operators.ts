@@ -25,9 +25,10 @@ import { tracked, type IInputLog } from "./inputs.ts";
 export interface IOperatorSpec<TArgs extends unknown[]> {
   /**
    * One per flow the operator has, each calling it as Yielded,
-   * AsyncYielded and ParallelYielded do: the input first, then `args`, and
-   * the pipeline where the class passes it. `parallel` gives the config
-   * ParallelYielded runs. Left out where the flow doesn't have it.
+   * AsyncYielded and ParallelYielded do: the input first, then the
+   * pipeline's signal where the class passes it, then `args`. `parallel`
+   * gives the config ParallelYielded runs. Left out where the flow doesn't
+   * have it.
    */
   sync?(
     input: IYieldedSyncGenerator<any>,

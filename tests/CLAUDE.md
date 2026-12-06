@@ -21,7 +21,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and 
 
 The key is the public method's name. An entry has:
 
-- `sync`, `async` and `parallel`: one line each, calling the function as `Yielded`, `AsyncYielded` and `ParallelYielded` (or their resolver classes) do. The input comes first, then the arguments, then the pipeline where the class passes it, such as `flatMapAsync(input, callback, pipeline)`. For a native Iterator helper, call it on the input (`input.map(mapper)`). `parallel` returns the config. Leave out a flow the method doesn't have: `wiring.test.ts` checks that the class agrees.
+- `sync`, `async` and `parallel`: one line each, calling the function as `Yielded`, `AsyncYielded` and `ParallelYielded` (or their resolver classes) do. The input comes first, then the pipeline's signal where the class passes it, then the arguments, such as `flatMapAsync(input, signal, callback)`. For a native Iterator helper, call it on the input (`input.map(mapper)`). `parallel` returns the config. Leave out a flow the method doesn't have: `wiring.test.ts` checks that the class agrees.
 - Type a callback parameter as `ICallback`. These tests check behaviour, and `types.test.ts` checks the types.
 - `example`: a call over `input` (by default `[1, 2, 3]`) and its result. An operator's example yields at least one item.
 - `callback(hook)`, for a method with a callback: the arguments, with a callback that calls `hook` with the item and then does what the example's does, through `after(hook(n), value)`.

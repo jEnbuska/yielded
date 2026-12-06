@@ -35,9 +35,9 @@ export interface IResolverSpec<TArgs extends unknown[]> {
   /**
    * One per flow the resolver has, each calling it as YieldedResolver,
    * AsyncYieldedResolver and ParallelYieldedResolver do: the input first,
-   * then `args`, and the pipeline where the class passes it. `parallel`
-   * gives the config ParallelYieldedResolver runs. Left out where the flow
-   * doesn't have it.
+   * then the pipeline's signal where the class passes it, then `args`.
+   * `parallel` gives the config ParallelYieldedResolver runs. Left out where
+   * the flow doesn't have it.
    */
   sync?(
     input: IYieldedSyncGenerator<any>,

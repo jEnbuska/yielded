@@ -71,19 +71,18 @@ export class AsyncYielded<T>
 
   /**
    * `#next`, for an operator that checks the pipeline's signal itself,
-   * beyond its input: it gets the pipeline's source last, and reads the
-   * signal from it when it runs, since a `parallel()` after it may give the
-   * signal.
+   * beyond its input: it gets the signal right after its input.
    */
   #nextWithSignal<TNext, TArgs extends any[]>(
     next: (
       generator: IYieldedAsyncGenerator<T>,
-      ...args: [...TArgs, PipeSignal]
+      signal: PipeSignal,
+      ...args: TArgs
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(this.generator, ...args, this.signal),
+      next(this.generator, this.signal, ...args),
       this.signal,
     );
   }
