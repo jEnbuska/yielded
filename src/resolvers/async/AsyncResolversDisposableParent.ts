@@ -5,13 +5,11 @@ import {
 } from "../ResolversDisposableParent.ts";
 
 /**
- * The async and parallel flows' resolvers. The pipeline's signal is given to
- * `Yielded.from` for an async source, or to `awaited()` or `parallel()`, and
- * the source holds it. They reject with the signal's reason as soon as the
- * signal aborts, without waiting for the items in progress, and close the
- * pipeline from a later microtask, when no sync generator of it can be
- * running. The source stops reading once the signal
- * aborts, but never throws: the resolver does.
+ * The async and parallel flows' resolvers. They reject with the signal's
+ * reason if it has aborted before they run or by the time they settle, and
+ * as soon as it aborts while they run, without waiting for the items in
+ * progress. The `PipeSignal` stops the steps and the source: the resolver
+ * closes the pipeline once it settles.
  */
 export class AsyncResolversDisposableParent<
   T,
@@ -19,11 +17,6 @@ export class AsyncResolversDisposableParent<
   [Symbol.asyncDispose](): Promise<void> {
     return this.disposeAsync();
   }
-
-  /** The runs waiting for the user's signal to abort (`#listenForAbort`). */
-  readonly #waiting = new Set<(reason: unknown) => void>();
-
-  #listening = false;
 
   /** Closes the pipeline and throws the signal's reason if it's aborted. */
   protected throwIfAborted(): void {
@@ -36,11 +29,8 @@ export class AsyncResolversDisposableParent<
   }
 
   /**
-   * Runs `resolver` over the pipeline, read with `pull()`, and closes the
-   * pipeline once it settles. It rejects with the signal's reason as soon as
-   * the signal aborts, also while the resolver waits for one of its own
-   * callbacks. Reads may overlap: the parallel flow's resolvers make several
-   * at a time.
+   * Runs `resolver` over the pipeline, with `#abortable()`, and closes the
+   * pipeline once it settles.
    */
   protected async resolve<TArgs extends any[], TReturn>(
     resolver: (
@@ -50,9 +40,7 @@ export class AsyncResolversDisposableParent<
     ...args: TArgs
   ): Promise<TReturn> {
     try {
-      return await this.#abortable(() =>
-        resolver(this.#pulled(this.generator), ...args),
-      );
+      return await this.#abortable(() => resolver(this.generator, ...args));
     } finally {
       this.dispose();
     }
@@ -66,38 +54,22 @@ export class AsyncResolversDisposableParent<
     source: IYieldedAsyncGenerator<TItem>,
   ): AsyncGenerator<TItem, void, undefined> {
     try {
-      yield* this.#pulled(source);
+      while (true) {
+        const result = await this.pull(source);
+        if (result.done) return;
+        yield result.value;
+      }
     } finally {
       close(source);
       this.dispose();
     }
   }
 
-  /**
-   * `source.next()`, but it rejects with the signal's reason, and closes the
-   * pipeline, as soon as the signal aborts.
-   */
+  /** `source.next()`, with `#abortable()`. */
   protected pull<TItem>(
     source: AsyncIterator<TItem>,
   ): Promise<IteratorResult<TItem>> {
     return this.#abortable(() => source.next());
-  }
-
-  /** `source`, with every `next()` made with `pull()`. */
-  #pulled<TItem>(
-    source: IYieldedAsyncGenerator<TItem>,
-  ): IYieldedAsyncGenerator<TItem> {
-    return {
-      next: () => this.pull(source),
-      return: (value) => source.return(value),
-      throw: (error) => source.throw(error),
-      [Symbol.asyncIterator]() {
-        return this;
-      },
-      async [Symbol.asyncDispose]() {
-        await source.return(undefined);
-      },
-    };
   }
 
   /**
@@ -107,51 +79,19 @@ export class AsyncResolversDisposableParent<
    */
   async #abortable<TReturn>(run: () => Promise<TReturn>): Promise<TReturn> {
     this.throwIfAborted();
-    const abortListener = this.#listenForAbort();
+    const aborted = this.signal.listen();
     try {
       const running = run();
       // Once the abort wins, the run's own outcome has nowhere to go.
       running.catch(() => {});
-      const result = await Promise.race([running, abortListener.promise]);
+      const result = await Promise.race([running, aborted.promise]);
       this.throwIfAborted();
       return result;
     } catch (error) {
       if (this.signal.aborted) this.dispose();
       throw error;
     } finally {
-      abortListener.stop();
+      aborted.stop();
     }
-  }
-
-  /**
-   * Listens for the user's signal's abort: `promise` rejects with its
-   * reason, and `stop()` stops listening once the run ends. The resolver
-   * reacts to the signal's `promise` once, and not for each run: a promise
-   * keeps every reaction until it settles.
-   */
-  #listenForAbort() {
-    const { signal } = this;
-    if (!this.#listening) {
-      this.#listening = true;
-      signal.promise.catch(() => {
-        try {
-          signal.throwIfAborted();
-        } catch (reason) {
-          for (const reject of this.#waiting) reject(reason);
-        }
-      });
-    }
-    const { promise, reject } = Promise.withResolvers<never>();
-    // It's only ever raced: don't report it as unhandled when nothing waits.
-    promise.catch(() => {});
-    this.#waiting.add(reject);
-    const stopListening = signal.listen();
-    return {
-      promise,
-      stop: () => {
-        this.#waiting.delete(reject);
-        stopListening();
-      },
-    };
   }
 }

@@ -10,16 +10,17 @@ const done = { done: true, value: undefined } as const;
  * `abort()` was called. `abort()` aborts only the pipeline, never the user's
  * signal, and closes the source: it returns what the source's `return()`
  * does. `throwIfAborted()` throws the user's signal's reason once it has
- * aborted. `promise` rejects at either abort, to race a read or a callback
- * against: at the user's abort only while something listens, from
- * `listen()` until it calls the function `listen()` returns.
+ * aborted. `listen()` gives a promise that rejects with that reason once the
+ * user's signal aborts, to race a read against, until `stop()`. `promise`
+ * rejects at either abort: at the user's only while a `listen()` hasn't
+ * stopped.
  */
 export interface PipeSignal {
   abort(): unknown;
   readonly aborted: boolean;
   throwIfAborted(): void;
   readonly promise: Promise<never>;
-  listen(): () => void;
+  listen(): { promise: Promise<never>; stop(): void };
 }
 
 /**
@@ -39,10 +40,14 @@ export class PipeController implements PipeSignal {
 
   #aborted = false;
 
-  /** How many `listen()` haven't stopped. */
-  #listeners = 0;
+  /** What rejects each `listen()` that hasn't stopped. */
+  readonly #listeners = new Set<(reason: unknown) => void>();
 
-  readonly #onAbort = () => this.#resolvable.reject(this.#signal?.reason);
+  readonly #onAbort = () => {
+    const reason = this.#signal?.reason;
+    this.#resolvable.reject(reason);
+    for (const reject of this.#listeners) reject(reason);
+  };
 
   constructor(signal: AbortSignal | undefined, close: () => unknown) {
     this.#signal = signal;
@@ -54,6 +59,7 @@ export class PipeController implements PipeSignal {
   abort(): unknown {
     this.#aborted = true;
     this.#resolvable.reject();
+    this.#listeners.clear();
     this.#signal?.removeEventListener("abort", this.#onAbort);
     return this.#close();
   }
@@ -66,20 +72,23 @@ export class PipeController implements PipeSignal {
     return this.#resolvable.promise;
   }
 
-  listen(): () => void {
+  listen(): { promise: Promise<never>; stop(): void } {
+    const { promise, reject } = Promise.withResolvers<never>();
+    // It's only ever raced: don't report it as unhandled when nothing waits.
+    promise.catch(() => {});
     const signal = this.#signal;
-    if (!signal || this.#aborted) return () => {};
-    if (this.#listeners++ === 0) {
-      if (signal.aborted) this.#onAbort();
-      else signal.addEventListener("abort", this.#onAbort, { once: true });
+    if (!signal || this.#aborted) return { promise, stop() {} };
+    if (!this.#listeners.size) {
+      signal.addEventListener("abort", this.#onAbort, { once: true });
     }
-    let stopped = false;
-    return () => {
-      if (stopped) return;
-      stopped = true;
-      if (--this.#listeners === 0) {
-        signal.removeEventListener("abort", this.#onAbort);
-      }
+    this.#listeners.add(reject);
+    return {
+      promise,
+      stop: () => {
+        if (this.#listeners.delete(reject) && !this.#listeners.size) {
+          signal.removeEventListener("abort", this.#onAbort);
+        }
+      },
     };
   }
 
