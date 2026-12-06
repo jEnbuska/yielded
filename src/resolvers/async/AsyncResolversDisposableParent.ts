@@ -20,19 +20,19 @@ export class AsyncResolversDisposableParent<
     return this.disposeAsync();
   }
 
-  /**
-   * The pipeline's signal. It's read when the resolver runs, so it's there
-   * even when it was given after this step was built.
-   */
-  protected get signal(): AbortSignal | undefined {
-    return this.source?.signal;
-  }
+  /** The runs waiting for the user's signal to abort (`#listenForAbort`). */
+  readonly #waiting = new Set<(reason: unknown) => void>();
+
+  #listening = false;
 
   /** Closes the pipeline and throws the signal's reason if it's aborted. */
   protected throwIfAborted(): void {
-    if (!this.signal?.aborted) return;
-    this.dispose();
-    throw this.signal.reason;
+    try {
+      this.signal?.throwIfAborted();
+    } catch (reason) {
+      this.dispose();
+      throw reason;
+    }
   }
 
   /**
@@ -125,20 +125,28 @@ export class AsyncResolversDisposableParent<
   }
 
   /**
-   * Listens for the signal's abort: `promise` rejects with its reason, and
-   * `stop()` removes the listener once the run ends.
+   * Listens for the user's signal's abort: `promise` rejects with its
+   * reason, and `stop()` stops listening once the run ends. The resolver
+   * listens to the signal's `promise` once, and not for each run: a promise
+   * keeps every reaction until it settles.
    */
   #listenForAbort() {
     const { signal } = this;
     if (!signal) return undefined;
+    if (!this.#listening) {
+      this.#listening = true;
+      signal.promise.catch(() => {
+        try {
+          signal.throwIfAborted();
+        } catch (reason) {
+          for (const reject of this.#waiting) reject(reason);
+        }
+      });
+    }
     const { promise, reject } = Promise.withResolvers<never>();
     // It's only ever raced: don't report it as unhandled when nothing waits.
     promise.catch(() => {});
-    const onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort);
-    return {
-      promise,
-      stop: () => signal.removeEventListener("abort", onAbort),
-    };
+    this.#waiting.add(reject);
+    return { promise, stop: () => this.#waiting.delete(reject) };
   }
 }

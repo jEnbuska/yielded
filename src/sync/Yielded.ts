@@ -18,7 +18,7 @@ import {
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import {
   AsyncSource,
-  type IYieldedSource,
+  type PipeSignal,
   PipeController,
   SyncSource,
 } from "../generators/source.ts";
@@ -31,9 +31,9 @@ import type { IYielded } from "./types.ts";
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     generator: IYieldedSyncGenerator<T>,
-    source?: IYieldedSource,
+    signal?: PipeSignal,
   ) {
-    super(generator, source);
+    super(generator, signal);
   }
 
   static #extractIterable(source: any): any {
@@ -138,12 +138,13 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      const asyncSource = new AsyncSource(iterable, signal);
-      return new AsyncYielded(asyncSource, asyncSource) as any;
+      const controller = new PipeController(signal, () => asyncSource.return());
+      const asyncSource = new AsyncSource(iterable, controller);
+      return new AsyncYielded(asyncSource, controller) as any;
     }
-    const controller = new PipeController(signal);
-    const syncSource = new SyncSource(iterable, signal, controller);
-    return new Yielded(syncSource, syncSource) as any;
+    const controller = new PipeController(signal, () => syncSource.return());
+    const syncSource = new SyncSource(iterable, controller);
+    return new Yielded(syncSource, controller) as any;
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -153,7 +154,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     ) => IYieldedSyncGenerator<TNext>,
     ...args: TArgs
   ): IYielded<TNext> {
-    return new Yielded<TNext>(next(this.generator, ...args), this.source);
+    return new Yielded<TNext>(next(this.generator, ...args), this.signal);
   }
 
   filter<TOut extends T>(
@@ -207,17 +208,17 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
-      syncToAwaited(untilAborted(this.generator, this.source)),
-      this.source,
+      syncToAwaited(untilAborted(this.generator, this.signal)),
+      this.signal,
     );
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, count, this.source),
+      parallel(this.generator, count, this.signal),
       count,
-      this.source,
+      this.signal,
     );
   }
 

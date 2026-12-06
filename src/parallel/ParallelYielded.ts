@@ -20,7 +20,7 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { IYieldedSource } from "../generators/source.ts";
+import type { PipeSignal } from "../generators/source.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 
@@ -31,9 +31,9 @@ export class ParallelYielded<T>
   public constructor(
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    source?: IYieldedSource,
+    signal?: PipeSignal,
   ) {
-    super(generator, parallel, source);
+    super(generator, parallel, signal);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -43,13 +43,13 @@ export class ParallelYielded<T>
     const nextGenerator = ParallelGenerator.create({
       generator: this.generator,
       parallel: this._parallel,
-      pipeline: this.source,
+      signal: this.signal,
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
       nextGenerator,
       this._parallel,
-      this.source,
+      this.signal,
     );
   }
 
@@ -72,7 +72,7 @@ export class ParallelYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
   ) {
-    return this.#next(flatMapParallel, callback, this.source);
+    return this.#next(flatMapParallel, callback, this.signal);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
@@ -97,7 +97,7 @@ export class ParallelYielded<T>
     return new ParallelYielded(
       getEmptyAsyncGenerator<T>(),
       this._parallel,
-      this.source,
+      this.signal,
     );
   }
 
@@ -108,16 +108,16 @@ export class ParallelYielded<T>
   awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
       parallelToAwaited(this.generator, this._parallel),
-      this.source,
+      this.signal,
     );
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded(
-      parallelUpdate(this.generator, this._parallel, count, this.source),
+      parallelUpdate(this.generator, this._parallel, count, this.signal),
       count,
-      this.source,
+      this.signal,
     );
   }
 
