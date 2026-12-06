@@ -600,6 +600,25 @@ describe("the pipeline's signal", () => {
       }).toThrow(abortReason);
       expect(seen).toStrictEqual([1, 2]);
     });
+
+    // #383: next() returned { done: true } after the abort.
+    test("next() throws the reason when the signal has already aborted", () => {
+      const { state, generator } = trackedSource(3);
+      const pipeline = Yielded.from(generator(), { signal: abortedSignal() });
+      expect(() => pipeline.next()).toThrow(abortReason);
+      expect(state.read).toStrictEqual([]);
+    });
+
+    test("next() throws the reason once the signal aborts between two calls, and closes the source", () => {
+      const controller = new AbortController();
+      const { state, generator } = trackedSource(3);
+      const pipeline = Yielded.from(generator(), { signal: controller.signal });
+      expect(pipeline.next()).toStrictEqual({ done: false, value: 1 });
+      controller.abort(abortReason);
+      expect(() => pipeline.next()).toThrow(abortReason);
+      expect(state.read).toStrictEqual([1]);
+      expect(state.closed).toBe(true);
+    });
   });
 
   // #271: parallel(n) asks an async generator for up to n items at once, and
