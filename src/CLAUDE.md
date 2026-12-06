@@ -26,8 +26,15 @@ Rules:
 - An operator or resolver behaves the same in every flow it exists in, apart from what the flow itself changes (sync vs. `Promise`, order and concurrency in `parallel`). Where `parallel` gives a different order or buffers, its docs say so ("Docs" below).
 - A sync resolver never returns a `Promise`. Wire each class to its own flow's implementation: `<name>Sync` or the native helper for `Yielded`, `<name>Async` for `AsyncYielded`, `<name>Parallel` for `ParallelYielded`.
 - Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer, such as `dropLast`, says so in its docs ("Docs" below).
-- Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run.
+- Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run. Every flow stops through the pipeline's `PipelineSignal`, as [`STOPPING.md`](STOPPING.md) describes: read it before changing how anything stops, and extend that model rather than adding a check, a flag or a listener of another kind.
 - Errors thrown by a callback or a source reach the caller, from the resolver, in every flow. Invalid arguments throw a `RangeError` or `TypeError` when the method is called, not when the pipeline runs, with a message that names the method and the value.
+
+## Code style
+
+- **Functional by default.** Prefer small composable functions and closures to classes, imperative state machines or a check added for one bug. Keep a class only where the platform needs one (for example to extend `Iterator` and inherit its helpers) or a measured speed cost does, and say why.
+- **Each thing is done in one place.** Before adding logic, check that no other layer already does it, such as a check of the signal that a source or a wrapper already makes. Don't nest class extensions further than the flows need.
+- **The same thing has the same name.** `signal` is the `PipelineSignal`, `abortSignal` the user's `AbortSignal`, `parallelCount` the number of items in flight, `source` only the pipeline's source. A function that takes the `PipelineSignal` takes it right after its input, or first when it has none.
+- **No inline empty functions.** Catch a rejection that has nowhere to go with `ignoreError` (`general/utils/ignoreError.ts`), not `() => {}`.
 
 ## Native Iterator helpers and runtimes
 
