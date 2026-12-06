@@ -87,6 +87,17 @@ describe("sources", () => {
         await expect(rejection).rejects.toThrow(/^Yielded\.from\b.* 5$/);
       });
 
+      test("of an iterator that isn't iterable rejects with a TypeError (#162)", async () => {
+        const iterator = { next: () => ({ value: 1, done: false }) };
+        const rejection = toArray(
+          Promise.resolve(iterator) as unknown as Promise<number[]>,
+        );
+        await expect(rejection).rejects.toThrow(TypeError);
+        await expect(rejection).rejects.toThrow(
+          /^Yielded\.from\b.* \[object Object\]$/,
+        );
+      });
+
       test("rejected", async () => {
         const error = new Error("rejected");
         await expect(toArray(Promise.reject(error))).rejects.toBe(error);
@@ -94,45 +105,15 @@ describe("sources", () => {
     });
   });
 
-  describe("a plain iterator (#162)", () => {
-    function plainIterator(values: number[]) {
-      const log = { closed: false };
-      let index = 0;
-      const iterator = {
-        next: (): IteratorResult<number> =>
-          index < values.length
-            ? { value: values[index++]!, done: false }
-            : { value: undefined, done: true },
-        return: (): IteratorResult<number> => {
-          log.closed = true;
-          return { value: undefined, done: true };
-        },
-      };
-      return { iterator, log };
-    }
-
-    test("is iterated, as Iterator.from does", () => {
-      const { iterator } = plainIterator(numbers);
-      expect(
-        Yielded.from(iterator as unknown as Iterable<number>).toArray(),
-      ).toStrictEqual(numbers);
-    });
-
-    test("is closed when the pipeline stops early", () => {
-      const { iterator, log } = plainIterator(numbers);
-      expect(
-        Yielded.from(iterator as unknown as Iterable<number>)
-          .take(1)
-          .toArray(),
-      ).toStrictEqual([1]);
-      expect(log.closed).toBe(true);
-    });
-  });
-
   describe("a value that isn't a source throws a TypeError when from is called (#162)", () => {
     test.each([
       ["a number", 5, /^Yielded\.from\b.* 5$/],
       ["a plain object", { a: 1 }, /^Yielded\.from\b.* \[object Object\]$/],
+      [
+        "an iterator that isn't iterable",
+        { next: () => ({ value: 1, done: false }) },
+        /^Yielded\.from\b.* \[object Object\]$/,
+      ],
       ["null", null, /^Yielded\.from\b.* null$/],
       ["undefined", undefined, /^Yielded\.from\b.* undefined$/],
       ["a boolean", true, /^Yielded\.from\b.* true$/],
