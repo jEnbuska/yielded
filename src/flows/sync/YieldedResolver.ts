@@ -15,6 +15,7 @@ import { toSetSync } from "../../resolvers/toSet/index.ts";
 import { toSortedSync } from "../../resolvers/toSorted/index.ts";
 import { SyncPipelineRunner } from "./SyncPipelineRunner.ts";
 import type { INoValue } from "../types.ts";
+import { doneResult } from "../../utils/doneResult.ts";
 
 export class YieldedResolver<T>
   extends SyncPipelineRunner<T>
@@ -36,7 +37,7 @@ export class YieldedResolver<T>
   }
 
   return(): IteratorResult<T, INoValue> {
-    return this.generator.return?.() ?? { done: true, value: undefined };
+    return this.generator.return?.() ?? doneResult();
   }
 
   throw(e: any): IteratorResult<T, INoValue> {

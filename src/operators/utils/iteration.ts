@@ -1,4 +1,5 @@
 import type { IYieldedIterableSource } from "../../flows/types.ts";
+import { doneResult } from "../../utils/doneResult.ts";
 
 export function isAsyncIterableProvider<T>(
   value: unknown,
@@ -40,7 +41,7 @@ export function asyncIterableProviderToAsyncIterable<T>(
         // native Iterator.prototype.flatMap does.
         async return(): Promise<IteratorResult<T>> {
           await iterator.return?.();
-          return { done: true, value: undefined };
+          return doneResult();
         },
       };
     },

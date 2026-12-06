@@ -4,6 +4,7 @@ import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import type { IYieldedParallelGenerator } from "./types.ts";
 import type { ISharedYieldedOperations } from "../../operators/types.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
+import { doneResult } from "../../utils/doneResult.ts";
 
 export type IOnNextGenerator<TOut> = AsyncGenerator<TOut, INoValue, INoValue>;
 
@@ -32,11 +33,6 @@ export type IParallelGeneratorName =
   | "parallel"
   | "awaited"
   | "_test";
-
-const returnResult: IteratorReturnResult<INoValue> = {
-  done: true,
-  value: undefined,
-};
 
 export class ParallelGenerator<
   T,
@@ -131,7 +127,7 @@ export class ParallelGenerator<
 
   async return(): Promise<IteratorReturnResult<INoValue>> {
     this.#setState("aborted");
-    return returnResult;
+    return doneResult();
   }
 
   async throw(err: unknown): Promise<IteratorReturnResult<INoValue>> {
@@ -158,7 +154,7 @@ export class ParallelGenerator<
           if (this.#error) {
             next.reject(this.#error);
           } else {
-            next.resolve(returnResult);
+            next.resolve(doneResult());
           }
         }
         for (const buffered of this.#buffer.splice(0)) {
@@ -194,7 +190,7 @@ export class ParallelGenerator<
       this.#signal.promise.catch(() => this.#setState("aborted"));
     }
     if (this.#error) throw this.#error;
-    if (this.#getState() === "aborted") return returnResult;
+    if (this.#getState() === "aborted") return doneResult();
     const resolvable = Promise.withResolvers<IteratorResult<TOut, void>>();
     this.#queue.push(resolvable);
     if (this.#state === "done") {
@@ -232,12 +228,12 @@ export class ParallelGenerator<
         const next = await this.#generator.next();
 
         if (next.done) return this.#handleDone(resolve);
-        if (this.#getState() === "aborted") return returnResult;
+        if (this.#getState() === "aborted") return doneResult();
         const generator = this.#onNext(next.value);
         const nextProvided = await generator.next();
         if (this.#getState() === "aborted") {
           ParallelGenerator.#close(generator);
-          return returnResult;
+          return doneResult();
         }
         if (!nextProvided.done) {
           this.#buffer.push(generator);
@@ -264,7 +260,7 @@ export class ParallelGenerator<
   }
 
   async #handleDone(resolve: () => void) {
-    if (this.#getState() === "aborted") return returnResult;
+    if (this.#getState() === "aborted") return doneResult();
     resolve();
     if (this.#getState() === "running") {
       this.#setState("done");
@@ -291,12 +287,12 @@ export class ParallelGenerator<
       this.#buffer.push(iterable);
       return next;
     }
-    return returnResult;
+    return doneResult();
   }
 
   async #drainBuffered(): Promise<IteratorResult<TOut, void>> {
     while (true) {
-      if (this.#getState() === "aborted") return returnResult;
+      if (this.#getState() === "aborted") return doneResult();
       if (!this.#buffer.length) {
         const promisesToRace: Array<Promise<any>> = [];
         if (!this.#doneResolvable.resolved) {
@@ -304,18 +300,18 @@ export class ParallelGenerator<
         }
         promisesToRace.push(...this.#pendingWork);
         promisesToRace.push(...this.#pendingDraining);
-        if (!promisesToRace.length) return returnResult;
+        if (!promisesToRace.length) return doneResult();
         await Promise.race(promisesToRace);
       } else {
         const resolve = this.#registerDrainBuffer();
-        let next: IteratorResult<TOut, void> = returnResult;
+        let next: IteratorResult<TOut, void> = doneResult();
         while (this.#buffer.length && this.#getState() !== "aborted") {
           const iterable = this.#buffer.shift()!;
           next = await iterable.next();
           if (next.done) continue;
           if (this.#getState() === "aborted") {
             ParallelGenerator.#close(iterable);
-            next = returnResult;
+            next = doneResult();
             break;
           }
           // To the back, as in #getNextFromBuffer: once the source is done, the
