@@ -1,5 +1,4 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
@@ -62,15 +61,11 @@ export async function firstAsync<T, TDefault = undefined>(
 }
 
 export function firstParallel<T, TDefault = undefined>(
-  signal: PipeSignal,
   defaultValue?: TDefault,
 ): IParallelResolverSubConfig<T, T | TDefault | undefined> {
   return {
     name: "first",
-    async onNext(value, resolve) {
-      // Only the first item stops the pipeline: one after the abort is dropped.
-      if (signal.aborted) return;
-      await signal.abort();
+    onNext(value, resolve) {
       resolve(value);
     },
     onDone(resolve) {

@@ -123,6 +123,7 @@ export function runResolver<TArgs extends unknown[]>(
         return ParallelGeneratorResolver.run({
           generator: input.async(),
           parallel,
+          signal: pipeline,
           ...spec.parallel!(pipeline, ...args),
         });
     }

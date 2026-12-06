@@ -1,5 +1,4 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
@@ -50,7 +49,6 @@ export async function everyAsync<T>(
 }
 
 export function everyParallel<T>(
-  signal: PipeSignal,
   predicate: (value: T, index: number) => unknown,
 ): IParallelResolverSubConfig<T, boolean> {
   let index = 0;
@@ -58,10 +56,7 @@ export function everyParallel<T>(
     name: "every",
     async onNext(value, resolve) {
       const match = await predicate(value, index++);
-      // Only the first miss stops the pipeline: one after the abort is dropped.
-      if (match || signal.aborted) return;
-      await signal.abort();
-      resolve(false);
+      if (!match) resolve(false);
     },
     onDone(resolve) {
       resolve(true);
