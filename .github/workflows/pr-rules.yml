@@ -25,8 +25,12 @@ jobs:
     name: PR rules
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # A job's permissions replace the workflow's, so contents: read is repeated:
+    # the bug check reads the linked commit. actions: read reads its run.
     permissions:
+      contents: read
       issues: read
+      actions: read
 
     steps:
       # PR data is untrusted input, so it reaches the script through env, never
@@ -99,9 +103,8 @@ jobs:
 
           # A bug fix proves the bug in the same PR: its first push holds only
           # the failing tests, and the body's Reproduction section links that
-          # commit and its failing CI run. The check can't tell whether the run
-          # failed, only that both links are there. The section runs from a
-          # "Reproduction" heading to the next heading.
+          # commit and its failing CI run, which the check looks up. The section
+          # runs from a "Reproduction" heading to the next heading.
           section=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | awk '
             /^#+[ \t]/ { on = (tolower($0) ~ /^#+[ \t]+reproduction[ \t]*$/); next }
             on')
@@ -109,13 +112,38 @@ jobs:
           missing=
           printf '%s\n' "$section" | grep -qiE "$repo_url/commit/[0-9a-f]{7,40}" || missing="$missing a commit link,"
           printf '%s\n' "$section" | grep -qiE "$repo_url/actions/runs/[0-9]+" || missing="$missing an Actions run link,"
-          if [ -z "$missing" ]; then
-            echo "Bug fix for$bugs links its reproduction"
-            exit 0
+          if [ -n "$missing" ]; then
+            message="A PR that closes a bug issue (${bugs# }) needs a Reproduction section that links the commit of its failing tests (https://github.com/$GITHUB_REPOSITORY/commit/<sha>) and their failing CI run (https://github.com/$GITHUB_REPOSITORY/actions/runs/<id>). Missing:${missing%,}."
+          else
+            # The regexes above limit the IDs to hex and digits before they go
+            # into API URLs. It can't check that the fix came after the run.
+            sha=$(printf '%s\n' "$section" | grep -oiE "$repo_url/commit/[0-9a-f]{7,40}" | head -1 | sed 's|.*/||')
+            run=$(printf '%s\n' "$section" | grep -oiE "$repo_url/actions/runs/[0-9]+" | head -1 | sed 's|.*/||')
+            # Print "<full sha> <src/ files but tests>" and
+            # "<head sha> <workflow> <conclusion>", or nothing if not found.
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '"\(.sha) \([.files[].filename | select(startswith("src/") and (endswith(".test.ts") | not))] | if length > 3 then .[0:3] + ["..."] else . end | join(","))"') || commit=
+            run_info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.head_sha) \(.path) \(.conclusion)"') || run_info=
+            read -r full_sha src_files <<< "$commit"
+            read -r head_sha workflow conclusion <<< "$run_info"
+            problems=
+            if [ -z "$full_sha" ]; then problems="$problems commit $sha isn't in this repository;"
+            elif [ -n "$src_files" ]; then problems="$problems commit $sha changes code under src/ ($src_files), so it isn't the tests-only commit;"; fi
+            if [ -z "$head_sha" ]; then problems="$problems run $run isn't in this repository;"
+            elif [ "$workflow" != .github/workflows/ci.yml ]; then problems="$problems run $run is $workflow's, not CI's (ci.yml);"
+            elif [ -n "$full_sha" ] && [ "$head_sha" != "$full_sha" ]; then problems="$problems run $run ran on commit ${head_sha:0:7}, not on $sha;"
+            elif [ "$conclusion" != failure ]; then problems="$problems run $run's conclusion is $conclusion, not failure: it must have finished and failed;"
+            else
+              others=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '[.jobs[] | select(.conclusion == "failure" and (.name | startswith("Test (") | not)) | .name] | join(", ")') || others=
+              [ -z "$others" ] || problems="$problems run $run failed in $others too, not only in the test jobs: fix that in a new tests-only commit and link its run;"
+            fi
+            if [ -z "$problems" ]; then
+              echo "Bug fix for$bugs links its tests-only commit and its failed CI run"
+              exit 0
+            fi
+            message="The Reproduction section of a PR that closes a bug issue (${bugs# }) must link the tests-only commit and CI's failed run on that commit (gh run list --commit <sha> --workflow ci.yml):${problems%;}."
           fi
-          message="A PR that closes a bug issue (${bugs# }) needs a Reproduction section that links the commit of its failing tests (https://github.com/$GITHUB_REPOSITORY/commit/<sha>) and their failing CI run (https://github.com/$GITHUB_REPOSITORY/actions/runs/<id>). Missing:${missing%,}."
           if [ "$DRAFT" = true ]; then
-            echo "::notice::$message A draft passes without it; the check reruns when the PR is marked ready."
+            echo "::notice::$message A draft passes anyway; the check reruns when the PR is marked ready."
             exit 0
           fi
           echo "::error::$message"

@@ -78,7 +78,7 @@ A bug fix comes in one PR into `dev`, with `Closes #N`, which proves the bug by 
 2. Wait until CI's run on that push has finished, with the test jobs failed and nothing else, before you commit or push any change to `src/`. Then add a "Reproduction" section to the PR description, linking that commit (`https://github.com/jEnbuska/yielded/commit/<sha>`) and the failed run (`https://github.com/jEnbuska/yielded/actions/runs/<id>`).
 3. Only then commit and push the fix, with its `changes/<N>.md` entry. CI goes green and the PR is marked ready.
 
-A test for the bug that's added or changed later goes into a tests-only commit too, before the fix, and its run has to finish failing before a fix commit follows it; link that run too. "Rebase and merge" keeps the tests-only commit in `dev`'s history, so its link keeps working, and a rebase that changes its SHA doesn't break it either: GitHub keeps the original for the PR. The `PR rules` check fails a ready PR that closes a `bug` issue without both links, but it can't tell whether the run failed.
+A test for the bug that's added or changed later goes into a tests-only commit too, before the fix, and its run has to finish failing before a fix commit follows it; link that run too. "Rebase and merge" keeps the tests-only commit in `dev`'s history, so its link keeps working, and a rebase that changes its SHA doesn't break it either: GitHub keeps the original for the PR. The `PR rules` check fails a ready PR that closes a `bug` issue unless the first commit link and the first run link are CI's failed run on a commit that changes nothing in `src/` but tests. It can't tell whether the fix came after the run.
 
 The details are in [`CLAUDE.md`](CLAUDE.md)'s "Branches, commits and PRs".
 

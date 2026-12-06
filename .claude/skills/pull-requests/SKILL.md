@@ -149,7 +149,7 @@ Then add the section to the PR body with `gh pr edit <PR> --body-file <file>`:
 - Failing run: https://github.com/jEnbuska/yielded/actions/runs/<id>
 ```
 
-`PR rules` checks that both links are there once the PR is ready. It can't tell whether the run failed, so link only a run that did.
+Once the PR is ready, `PR rules` looks up the first commit link and the first run link, so list the first tests-only commit and its run first. It fails unless the run is CI's run on that commit, finished and failed in the test jobs only, and the commit changes nothing under `src/` but `*.test.ts` files; its message says which of these is wrong. It can't tell whether the fix came after the run, so don't commit any `src/` change before then.
 
 ### The fix
 
