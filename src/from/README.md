@@ -168,7 +168,7 @@ When the pipeline stops before the source runs out, with `take`, `first`, an err
 - An endless source is fine, as long as something stops the pipeline: `take`, [`takeWhile`](../operators/takeWhile/README.md), `find` and the like.
 - A source is read once. To read the same array again, call `Yielded.from` again; a generator object can only be read once anyway.
 - `{ signal: undefined }`, or an empty options object, gives no signal, with any source.
-- A string is iterated by its characters, as `for...of` does.
+- A string is iterated by its characters, as `for...of` does, so an empty string gives an empty pipeline: `Yielded.from("").toArray()` is `[]`.
 
 ## See also
 
