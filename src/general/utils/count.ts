@@ -1,3 +1,5 @@
+import { describe } from "./describe.ts";
+
 const MAX_PARALLEL = 50;
 
 /**
@@ -61,34 +63,4 @@ export function toParallelCount(count: number): number {
     );
   }
   return count;
-}
-
-/**
- * Describes a count for an error message without converting it again, and
- * adds the number it converted to when that isn't obvious from the value.
- */
-function describe(value: unknown, converted?: number): string {
-  let shown: string;
-  switch (typeof value) {
-    case "number":
-      return Object.is(value, -0) ? "-0" : String(value);
-    case "string":
-      shown = JSON.stringify(value);
-      break;
-    case "bigint":
-      return `${value}n`;
-    case "symbol":
-      return value.toString();
-    case "function":
-      shown = "a function";
-      break;
-    case "object":
-      shown = value === null ? "null" : Object.prototype.toString.call(value);
-      break;
-    default:
-      shown = String(value);
-  }
-  return converted === undefined
-    ? shown
-    : `${shown} (converts to ${String(converted)})`;
 }
