@@ -24,16 +24,16 @@ import { toSetParallel } from "../apply/toSet.ts";
 import { toSortedParallel } from "../apply/toSorted.ts";
 import { toSortedIncrementallyParallel } from "../apply/toSortedIncrementally.ts";
 import type { IAsyncYieldedResolver } from "../async/types.ts";
-import { AsyncResolversDisposableParent } from "../async/AsyncResolversDisposableParent.ts";
 import type { IYieldedResolver } from "../sync/types.ts";
 import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
 } from "./ParallelGeneratorResolver.ts";
+import { ParallelResolversDisposableParent } from "./ParallelResolversDisposableParent.ts";
 import type { IParallelYieldedResolver } from "./types.ts";
 
 export class ParallelYieldedResolver<T>
-  extends AsyncResolversDisposableParent<T>
+  extends ParallelResolversDisposableParent<T>
   implements IParallelYieldedResolver<T>
 {
   protected _parallel: number;

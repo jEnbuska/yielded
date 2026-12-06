@@ -37,11 +37,11 @@ export class AsyncYieldedResolver<T>
   }
 
   [Symbol.asyncIterator]() {
-    return this.iterate(this.generator);
+    return this.iterate();
   }
 
   next() {
-    return this.pull(this.generator);
+    return this.pull();
   }
 
   return() {
