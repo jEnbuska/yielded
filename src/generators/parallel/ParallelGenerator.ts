@@ -220,10 +220,6 @@ export class ParallelGenerator<
           this.#buffer.push(generator);
           return nextProvided;
         }
-        if (nextProvided.value === "STOP") {
-          void this.#generator.return?.();
-          return this.#handleDone(resolve);
-        }
         if (this.#getState() === "done") {
           return this.#handleDone(resolve);
         }
@@ -275,18 +271,6 @@ export class ParallelGenerator<
     return returnResult;
   }
 
-  static #asNotStopIteratorReturnResult<T>(
-    result: IteratorResult<T, void | "STOP">,
-  ): IteratorResult<T, void> {
-    if (result.done) {
-      if (result.value === undefined) return result as IteratorResult<T, void>;
-      throw new Error(
-        "Value can only be returned from generator's when nothing is yielded",
-      );
-    }
-    return result;
-  }
-
   async #drainBuffered(): Promise<IteratorResult<TOut, void>> {
     while (true) {
       if (this.#getState() === "aborted") return returnResult;
@@ -304,9 +288,7 @@ export class ParallelGenerator<
         let next: IteratorResult<TOut, void> = returnResult;
         while (this.#buffer.length && this.#getState() !== "aborted") {
           const iterable = this.#buffer.shift()!;
-          next = ParallelGenerator.#asNotStopIteratorReturnResult(
-            await iterable.next(),
-          );
+          next = await iterable.next();
           if (next.done) continue;
           if (this.#getState() === "aborted") {
             ParallelGenerator.#close(iterable);
