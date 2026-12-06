@@ -35,7 +35,7 @@ const returnOf: Record<string, () => unknown> = {
       async *onNext(value: number) {
         yield value;
       },
-    }).return(),
+    }).return?.(),
   "an operator's sync input": () =>
     untilAborted([1, 2], pipelineSignal())[Symbol.iterator]().return?.(),
   "an operator's async input": () => {

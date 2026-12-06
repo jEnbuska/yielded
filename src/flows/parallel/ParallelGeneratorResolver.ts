@@ -2,7 +2,7 @@ import { assertIsValidParallel } from "../../utils/parallel.ts";
 import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import type { IYieldedParallelGenerator } from "./types.ts";
 import type { ISharedYieldedResolver } from "../../resolvers/types.ts";
-import { ignoreError } from "../../utils/ignoreError.ts";
+import { close } from "../../pipeline/PipelineRunner.ts";
 
 type IResolveCallback<TReturn> = (value: TReturn) => void;
 
@@ -82,7 +82,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
     this.#state = "rejected";
     this.#resolvable.reject(error);
     // The run has rejected: an error from closing has no caller left to reach.
-    this.#generator.return().catch(ignoreError);
+    close(this.#generator);
     this.#onNextResolvable.resolve();
   };
 

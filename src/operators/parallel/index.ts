@@ -8,6 +8,7 @@ import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ParallelGenerator } from "../../flows/parallel/ParallelGenerator.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { parallelToAwaited } from "../awaited/index.ts";
+import { doneResult } from "../../utils/doneResult.ts";
 
 export type IYieldedParallel<T> = {
   /**
@@ -70,8 +71,7 @@ function oneReadAtATime<T>(
 ): IYieldedAsyncGenerator<T> {
   return {
     next: throttle(1, () => generator.next()),
-    return: (value) => generator.return(value),
-    throw: (error) => generator.throw(error),
+    return: async (value) => (await generator.return?.(value)) ?? doneResult(),
     [Symbol.asyncIterator]() {
       return this;
     },

@@ -115,7 +115,7 @@ export class ParallelGenerator<
     this.next = throttle(this.#parallelCount, this.next.bind(this));
   }
 
-  // ---------------- AsyncGenerator ----------------
+  // ---------------- AsyncIteratorObject ----------------
 
   [Symbol.asyncIterator]() {
     return this;
@@ -128,11 +128,6 @@ export class ParallelGenerator<
   async return(): Promise<IteratorReturnResult<INoValue>> {
     this.#setState("aborted");
     return doneResult();
-  }
-
-  async throw(err: unknown): Promise<IteratorReturnResult<INoValue>> {
-    this.#setState("aborted");
-    throw err;
   }
 
   #setState(state: IParallelGeneratorState) {

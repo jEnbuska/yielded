@@ -31,6 +31,14 @@ const sync = () => Yielded.from([1, 2, 3]);
 const awaited = () => Yielded.from([1, 2, 3]).awaited();
 const parallel = () => Yielded.from([1, 2, 3]).parallel(2);
 
+// Like the native Iterator helpers, which have `next()` and `return()` only
+// (#386).
+test("no pipeline has throw()", () => {
+  expectTypeOf<IYielded<number>>().not.toHaveProperty("throw");
+  expectTypeOf<IAsyncYielded<number>>().not.toHaveProperty("throw");
+  expectTypeOf<IParallelYielded<number>>().not.toHaveProperty("throw");
+});
+
 describe("sources", () => {
   function* generator() {
     yield 1;
@@ -343,15 +351,9 @@ describe("sync", () => {
         IteratorResult<number, void | undefined>
       >();
     },
-    throw: () => {
-      // Not called: it would throw.
-      expectTypeOf<IYielded<number>["throw"]>().returns.toEqualTypeOf<
-        IteratorResult<number, void | undefined>
-      >();
-    },
     [Symbol.iterator]: () => {
       expectTypeOf(sync()[Symbol.iterator]()).toEqualTypeOf<
-        Generator<number, void | undefined, void | undefined>
+        IteratorObject<number, void | undefined, void | undefined>
       >();
     },
     [Symbol.dispose]: () => {
@@ -582,15 +584,9 @@ describe("async", () => {
         Promise<IteratorResult<number, void | undefined>>
       >();
     },
-    throw: () => {
-      // Not called: it would reject.
-      expectTypeOf<IAsyncYielded<number>["throw"]>().returns.toEqualTypeOf<
-        Promise<IteratorResult<number, void | undefined>>
-      >();
-    },
     [Symbol.asyncIterator]: () => {
       expectTypeOf(awaited()[Symbol.asyncIterator]()).toEqualTypeOf<
-        AsyncGenerator<number, void | undefined, void | undefined>
+        AsyncIteratorObject<number, void | undefined, void | undefined>
       >();
     },
     [Symbol.asyncDispose]: () => {
@@ -793,7 +789,7 @@ describe("parallel", () => {
     // Iterator protocol
     [Symbol.asyncIterator]: () => {
       expectTypeOf(parallel()[Symbol.asyncIterator]()).toEqualTypeOf<
-        AsyncGenerator<number, void | undefined, void>
+        AsyncIteratorObject<number, void | undefined, void>
       >();
     },
     [Symbol.asyncDispose]: () => {
