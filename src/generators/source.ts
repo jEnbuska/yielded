@@ -19,11 +19,13 @@ interface PipeSignal {
 }
 
 /**
- * A pipeline's `PipeSignal`, for the user's `signal`. `aborted` and
- * `throwIfAborted()` read `signal` directly, so they need no listener: it
- * listens to `signal` only once `promise` is read, until `abort()`.
+ * A pipeline's `PipeSignal`, for the user's `signal`. `Yielded.from` makes
+ * one per pipeline, and only the operators and resolvers that stop what's
+ * before them make another. `aborted` and `throwIfAborted()` read `signal`
+ * directly, so they need no listener: it listens to `signal` only once
+ * `promise` is read, until `abort()`.
  */
-class PipeController implements PipeSignal {
+export class PipeController implements PipeSignal {
   readonly #resolvable = Promise.withResolvers<never>();
 
   readonly #signal: AbortSignal | undefined;
@@ -92,15 +94,20 @@ export class SyncSource<T>
   /** The pipeline's signal, from `Yielded.from`. */
   readonly signal: AbortSignal | undefined;
 
-  readonly controller: PipeController;
+  /** The pipeline's `PipeSignal`, from `Yielded.from`. */
+  readonly controller: PipeSignal;
 
   #closed = false;
 
-  constructor(iterable: Iterable<T>, signal: AbortSignal | undefined) {
+  constructor(
+    iterable: Iterable<T>,
+    signal: AbortSignal | undefined,
+    controller: PipeSignal,
+  ) {
     super();
     this.#iterator = iterable[Symbol.iterator]();
     this.signal = signal;
-    this.controller = new PipeController(signal);
+    this.controller = controller;
   }
 
   next(): IteratorResult<T, void> {
