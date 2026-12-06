@@ -24,6 +24,8 @@ function testEach(cases: object) {
 }
 
 const isOne = (next: number): next is 1 => next === 1;
+const isOneAfterFirst = (next: number, index: number): next is 1 =>
+  index > 0 && next === 1;
 
 const sync = () => Yielded.from([1, 2, 3]);
 const awaited = () => Yielded.from([1, 2, 3]).awaited();
@@ -181,15 +183,18 @@ describe("sync", () => {
       sync().reduce((acc, next) => acc + next, initial);
     },
     find: () => {
-      // #152: find's predicate gets no index.
       expectTypeOf(sync().find((next) => next > 1)).toEqualTypeOf<
         number | undefined
       >();
+      expectTypeOf(sync().find((_, index) => index > 0)).toEqualTypeOf<
+        number | undefined
+      >();
       expectTypeOf(sync().find(isOne)).toEqualTypeOf<1 | undefined>();
+      expectTypeOf(sync().find(isOneAfterFirst)).toEqualTypeOf<1 | undefined>();
     },
     maxBy: () => {
-      // #152: maxBy's selector gets no index.
       expectTypeOf(sync().maxBy((next) => next)).toEqualTypeOf<number>();
+      expectTypeOf(sync().maxBy((_, index) => index)).toEqualTypeOf<number>();
       expectTypeOf(sync().maxBy((next) => next, null)).toEqualTypeOf<
         number | null
       >();
@@ -375,17 +380,24 @@ describe("async", () => {
       void awaited().reduce((acc, next) => acc + next, initial);
     },
     find: () => {
-      // #152: find's predicate gets no index.
       expectTypeOf(awaited().find(async (next) => next > 1)).toEqualTypeOf<
+        Promise<number | undefined>
+      >();
+      expectTypeOf(awaited().find(async (_, index) => index > 0)).toEqualTypeOf<
         Promise<number | undefined>
       >();
       expectTypeOf(awaited().find(isOne)).toEqualTypeOf<
         Promise<1 | undefined>
       >();
+      expectTypeOf(awaited().find(isOneAfterFirst)).toEqualTypeOf<
+        Promise<1 | undefined>
+      >();
     },
     maxBy: () => {
-      // #152: maxBy's selector gets no index.
       expectTypeOf(awaited().maxBy(async (next) => next)).toEqualTypeOf<
+        Promise<number>
+      >();
+      expectTypeOf(awaited().maxBy(async (_, index) => index)).toEqualTypeOf<
         Promise<number>
       >();
       expectTypeOf(awaited().maxBy((next) => next, null)).toEqualTypeOf<
@@ -429,8 +441,10 @@ describe("async", () => {
       expectTypeOf(awaited().count()).toEqualTypeOf<Promise<number>>();
     },
     sumBy: () => {
-      // #152: sumBy doesn't take an async mapper.
       expectTypeOf(awaited().sumBy((next) => next)).toEqualTypeOf<
+        Promise<number>
+      >();
+      expectTypeOf(awaited().sumBy(async (next) => next)).toEqualTypeOf<
         Promise<number>
       >();
     },
@@ -601,17 +615,24 @@ describe("parallel", () => {
       void parallel().reduce((acc, next) => acc + next, initial);
     },
     find: () => {
-      // #152: find's predicate gets no index.
       expectTypeOf(parallel().find(async (next) => next > 1)).toEqualTypeOf<
         Promise<number | undefined>
       >();
+      expectTypeOf(
+        parallel().find(async (_, index) => index > 0),
+      ).toEqualTypeOf<Promise<number | undefined>>();
       expectTypeOf(parallel().find(isOne)).toEqualTypeOf<
+        Promise<1 | undefined>
+      >();
+      expectTypeOf(parallel().find(isOneAfterFirst)).toEqualTypeOf<
         Promise<1 | undefined>
       >();
     },
     maxBy: () => {
-      // #152: maxBy's selector gets no index.
       expectTypeOf(parallel().maxBy(async (next) => next)).toEqualTypeOf<
+        Promise<number>
+      >();
+      expectTypeOf(parallel().maxBy(async (_, index) => index)).toEqualTypeOf<
         Promise<number>
       >();
       expectTypeOf(parallel().maxBy((next) => next, null)).toEqualTypeOf<
@@ -655,8 +676,10 @@ describe("parallel", () => {
       expectTypeOf(parallel().count()).toEqualTypeOf<Promise<number>>();
     },
     sumBy: () => {
-      // #152: sumBy doesn't take an async mapper.
       expectTypeOf(parallel().sumBy((next) => next)).toEqualTypeOf<
+        Promise<number>
+      >();
+      expectTypeOf(parallel().sumBy(async (next) => next)).toEqualTypeOf<
         Promise<number>
       >();
     },
