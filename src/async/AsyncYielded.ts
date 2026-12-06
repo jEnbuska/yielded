@@ -12,7 +12,10 @@ import { parallelAsync } from "../generators/apply/parallel.ts";
 import { takeAsync } from "../generators/apply/take.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
+import {
+  closeAtAbort,
+  untilAbortedAsync,
+} from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type { PipeSignal } from "../generators/source.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
@@ -55,7 +58,13 @@ export class AsyncYielded<T>
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(untilAbortedAsync(this.generator, this.signal), ...args),
+      next(
+        untilAbortedAsync(
+          closeAtAbort(this.generator, this.signal),
+          this.signal,
+        ),
+        ...args,
+      ),
       this.signal,
     );
   }
