@@ -83,7 +83,7 @@ The brief is the only context the session has. Point to the rules rather than re
 - **The ticket**: its number and repository, and `gh issue view <N>` to read it. Say that the session handles only this ticket.
 - **The maintainer's decisions** that matter for it, in their words, if the ticket doesn't already quote them.
 - **The worktree and branch**: the folder you made and its branch. Say that the session runs `pnpm install --frozen-lockfile` there first, works and pushes from there, and doesn't create another worktree or switch branches.
-- **For a bug**: the failing tests are pushed first and their run linked in the PR's "Reproduction" section, then the fix, as the root's "Branches, commits and PRs" and the `pull-requests` skill's section 9 say.
+- **For a bug**: the failing tests are the PR's first commit, pushed alone; the session waits for that push's CI run to finish with the test jobs failed, links it in the PR's "Reproduction" section, and only then commits the fix, as the root's "Branches, commits and PRs" and the `pull-requests` skill's section 9 say.
 - **The rules to follow**: the root `CLAUDE.md`, and the `pull-requests` skill for the PR. Name an area's `CLAUDE.md` if the ticket is in it. Say whether a `changes/<ticket>.md` entry is needed.
 - **Done when**: the ticket's own, plus the PR's: the checks from the root's "Commands" pass, the PR is marked ready as soon as the session stops working on it, its comments are answered, and after the merge the ticket is closed.
 - **Where to leave notes**, if the sessions share a notes folder.
@@ -97,7 +97,7 @@ The maintainer decided: "<their words>".
 
 - Follow the root CLAUDE.md and src/CLAUDE.md, and the `pull-requests` skill for the PR. Users notice this change, so add `changes/38.md`.
 - You're in `.claude/worktrees/38-sync-reduce`, a worktree on branch `38-sync-reduce`, cut from `origin/dev`. Run `pnpm install --frozen-lockfile` first. Don't switch branches here.
-- It's a bug: push only the failing tests first and open the draft PR with `Closes #38`, link that commit and its failing CI run in the PR's "Reproduction" section, then push the fix, as the `pull-requests` skill's section 9 says.
+- It's a bug: make the failing tests the PR's first commit, push it alone and open the draft PR with `Closes #38`. Wait until that push's CI run has finished with the test jobs failed, and commit nothing to `src/` before then. Link that commit and run in the PR's "Reproduction" section, then commit and push the fix, as the `pull-requests` skill's section 9 says.
 - Done when: the ticket's "Done when" holds, the checks from CLAUDE.md's "Commands" pass, the PR is marked ready and CI is green, every review comment is answered, and after the merge #38 is closed.
 ```
 

@@ -6,7 +6,7 @@ Closes #
 
 ## Reproduction
 
-<!-- For a bug fix only; delete this section otherwise. Link the commit with only the failing tests and its failing CI run (CONTRIBUTING.md's "Fixing a bug"). -->
+<!-- For a bug fix only; delete this section otherwise. The PR's first commit has only the failing tests. Link it and its CI run once that run has finished failing, before any commit to src/ (CONTRIBUTING.md's "Fixing a bug"). -->
 
 - Failing tests: https://github.com/jEnbuska/yielded/commit/<sha>
 - Failing run: https://github.com/jEnbuska/yielded/actions/runs/<id>

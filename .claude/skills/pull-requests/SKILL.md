@@ -12,7 +12,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is. It keeps that title: the PR's number never goes in it (the root's "Tickets and sessions"). In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
 2. Check the ticket against `origin/dev` as it is now, and handle what's out of date, as the root's "Tickets and sessions" says.
 3. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
-4. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, it starts with the commit of failing tests instead (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
+4. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, the first commit is the failing tests instead (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
 
    ```bash
    git commit --allow-empty -m "<N> Start"
@@ -51,7 +51,7 @@ The root's rule says which comments to answer, when, and what to link. The comma
 
 What to do about each kind of failure is in the root's "Branches, commits and PRs": one the PR caused, one it didn't, the dependency audit and CodeQL. `.github/CLAUDE.md` says what CI runs, and what the audit and CodeQL check. The commands:
 
-- A bug's PR has red test jobs on purpose after its tests-only commit: link the run, then fix the bug (section 9).
+- A bug's PR has red test jobs on purpose after its tests-only commit: wait for the run to finish, link it, then fix the bug (section 9).
 - See why a run failed: `gh pr checks <PR>`, then `gh run view <run-id> --log-failed`. The dependency audit is a `pnpm audit --audit-level=high` step, run only on PRs into `main`; its log names the package, the advisory and the patched version.
 - List the PR's open CodeQL alerts: `gh api "repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/<PR>/merge&state=open"`.
 - Dismiss an alert, only with the user's OK: `gh api -X PATCH repos/{owner}/{repo}/code-scanning/alerts/<number> -f state=dismissed -f dismissed_reason='false positive' -f dismissed_comment='...'` (or `won't fix`), and put the reason in the PR.
@@ -107,11 +107,11 @@ Don't run `rebase-prs` or rebase other PRs: one that's only behind `dev` can sti
 
 ## 9. A bug's PR
 
-A bug's PR proves the bug before it fixes it, as the root's "Branches, commits and PRs" says: one PR on `<N>-<name>`, cut from `origin/dev`, whose first push holds only the failing tests.
+A bug's PR proves the bug before it fixes it, as the root's "Branches, commits and PRs" says: one PR on `<N>-<name>`, cut from `origin/dev`, whose first commit, pushed alone, holds only the failing tests. No commit to `src/` comes before that push's CI run has finished with the test jobs failed.
 
 ### The tests-only commit
 
-It replaces section 1's empty "Start" commit:
+It's the PR's first commit, in place of section 1's empty "Start" commit:
 
 ```bash
 # add only the new tests, which fail without the fix, then
@@ -125,7 +125,7 @@ gh pr create --draft --base dev --title "<N>-<name>" --body-file <file>
 
 ### Linking the failing run
 
-Wait for CI on that push: Auto-fix wakes the session when it fails. It must fail in the test jobs and only there. A failure anywhere else, such as lint, typecheck or build, is a real one: fix it in a new tests-only commit and push again. Find the run of the tests-only commit:
+Wait until CI's run on that push has finished: Auto-fix wakes the session when it fails. Don't commit or push any change to `src/` before then, not even locally. The run must have failed in the test jobs and only there. A failure anywhere else, such as lint, typecheck or build, is a real one: fix it in a new tests-only commit and push again. Find the run of the tests-only commit:
 
 ```bash
 gh pr checks <PR>
@@ -145,13 +145,13 @@ Then add the section to the PR body with `gh pr edit <PR> --body-file <file>`:
 
 ### The fix
 
-Commit the fix and `changes/<N>.md`, push, and mark the PR ready as section 7 says. CI has to go green like on any PR.
+Only once the run is finished and linked, commit the fix and `changes/<N>.md`, push, and mark the PR ready as section 7 says. CI has to go green like on any PR.
 
 ### A test added or changed later
 
-Before the fix is pushed, commit it as another tests-only commit, push, and once its run has failed, add the commit and run links to the "Reproduction" section, beside the first.
+Before any fix commit exists, commit it as another tests-only commit and push it. Once its run has finished with the test jobs failed, add the commit and run links to the "Reproduction" section, beside the first, and only then commit the fix.
 
-After the fix is pushed, put the new tests-only commit before the fix commits, so its run fails. With nothing uncommitted:
+Once fix commits exist, put the new tests-only commit before them, so its run fails, and bring them back only after that run has finished. With nothing uncommitted:
 
 ```bash
 fix=$(git rev-parse HEAD)
@@ -159,7 +159,7 @@ git reset --hard <last tests-only commit>
 # change the tests, then
 git commit -m "<N> Add failing tests for <case>"
 git push --force-with-lease
-# once its CI has failed in the test jobs, link the run as above, then
+# wait until its run has finished with the test jobs failed, link it as above, then
 git cherry-pick <last tests-only commit>..$fix
 git push
 ```
