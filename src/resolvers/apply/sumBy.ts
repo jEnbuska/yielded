@@ -1,6 +1,7 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
+import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 
@@ -10,7 +11,8 @@ export interface IYieldedSumBy<T, TFlow extends IYieldedFlow> {
    * and returns the sum of the resulting numeric values.
    *
    * Iterates through all items and accumulates the total by adding the
-   * number returned by `fn` for each item. If the generator produces no
+   * number returned by `fn` for each item. In the async and parallel flows
+   * `fn` may return a `Promise` of the number, which is awaited. If the generator produces no
    * items, `0` is returned.
    * @example
    * Yielded.from([1,2,3,4,5])
@@ -20,7 +22,9 @@ export interface IYieldedSumBy<T, TFlow extends IYieldedFlow> {
    * Yielded.from<number>([])
    * .sumBy(n => n) satisfies number | undefined // 0
    */
-  sumBy(fn: (next: T) => number): IResolverReturn<number, TFlow>;
+  sumBy(
+    fn: (next: T) => ICallbackReturn<number, TFlow>,
+  ): IResolverReturn<number, TFlow>;
 }
 
 export function sumBySync<T>(

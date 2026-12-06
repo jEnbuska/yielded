@@ -15,8 +15,8 @@ export interface IYieldedMaxBy<T, TFlow extends IYieldedFlow> {
    * Returns the item produced by the generator for which the selector
    * returns the **highest numeric value**.
    *
-   * Iterates through all items, applying the `selector` to each one and
-   * keeping the item with the maximum returned number. The generator is
+   * Iterates through all items, applying the `selector` to each one and its
+   * index, and keeping the item with the maximum returned number. The generator is
    * fully consumed. Of items with the same value, the first one is kept. In
    * the parallel flow the selectors run concurrently, so that is the one
    * whose selector finished first.
@@ -43,10 +43,10 @@ export interface IYieldedMaxBy<T, TFlow extends IYieldedFlow> {
    * ```
    */
   maxBy(
-    selector: (next: T) => ICallbackReturn<number, TFlow>,
+    selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,
   ): IResolverReturn<T, TFlow>;
   maxBy<TDefault>(
-    selector: (next: T) => ICallbackReturn<number, TFlow>,
+    selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,
     defaultValue: TDefault,
   ): IResolverReturn<T | TDefault, TFlow>;
 }
