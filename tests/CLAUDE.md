@@ -1,6 +1,6 @@
 # The tests
 
-Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`generators/map.test.ts`](../src/operators/map/tests/map.test.ts) and [`resolvers/reduce.test.ts`](../src/resolvers/reduce/tests/reduce.test.ts) are the examples to follow.
+Rules for `tests/` and for each operator's and resolver's own tests, in `src/operators/<name>/tests/` and `src/resolvers/<name>/tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`src/operators/map/tests/map.test.ts`](../src/operators/map/tests/map.test.ts) and [`src/resolvers/reduce/tests/reduce.test.ts`](../src/resolvers/reduce/tests/reduce.test.ts) are the examples to follow.
 
 ## Layout
 
@@ -13,7 +13,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and 
     - for a method with a callback, it isn't called on an empty input, and a callback that throws or rejects is the error the caller gets. The input is closed and nothing more is read (in the parallel flow, nothing past what was in flight), no callback starts after it, even when calls were waiting behind a slow one that failed (#270), and a later error from the input is never left unhandled;
     - in the parallel flow, up to `parallel` callbacks run at once.
   - `wiring.test.ts` goes through `Yielded.from(...)`. In each flow, the method exists exactly where its entry has that flow, and its example's result reaches the caller.
-- `generators/<name>.test.ts` and `resolvers/<name>.test.ts`: one file per method, for its own behaviour (below).
+- `src/operators/<name>/tests/<name>.test.ts` and `src/resolvers/<name>/tests/<name>.test.ts`: one file per method, beside its code, for its own behaviour (below).
 - What spans a whole pipeline has its own files: abort in `signal.test.ts` and `operator-signal.test.ts`, disposing in `resolvers/dispose.test.ts`, and an error reaching the caller in `generators/errors.test.ts`. #257 adds a failing callback stopping the pipeline to `contracts/`, for every table entry. Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet, so their tests stay in the method's own file until one exists.
 - Each method's types are in [`types.test.ts`](types.test.ts) (#88), not in these files.
 
