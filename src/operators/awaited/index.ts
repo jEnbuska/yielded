@@ -1,8 +1,10 @@
-import type { IAsyncYielded } from "../../flows/async/types.ts";
+import type {
+  IAsyncYielded,
+  IYieldedAsyncGenerator,
+} from "../../flows/async/types.ts";
 import { ParallelGeneratorResolver } from "../../flows/parallel/ParallelGeneratorResolver.ts";
 import { close } from "../../pipeline/PipelineRunner.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
-import type { IYieldedParallelGenerator } from "../../flows/parallel/generatorTypes.ts";
+import type { IYieldedParallelGenerator } from "../../flows/parallel/types.ts";
 
 export interface IYieldedAwaited<T> {
   /**

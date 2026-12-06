@@ -19,10 +19,10 @@ import { ParallelGenerator } from "./ParallelGenerator.ts";
 import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
-} from "./generatorTypes.ts";
+  IParallelYielded,
+} from "./types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ParallelYieldedResolver } from "./ParallelYieldedResolver.ts";
-import type { IParallelYielded } from "./types.ts";
 
 export class ParallelYielded<T>
   extends ParallelYieldedResolver<T>

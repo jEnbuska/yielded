@@ -1,10 +1,12 @@
 import { throttle } from "../../utils/parallel.ts";
-import type { IParallelYielded } from "../../flows/parallel/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type {
+  IParallelYielded,
+  IYieldedParallelGenerator,
+} from "../../flows/parallel/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ParallelGenerator } from "../../flows/parallel/ParallelGenerator.ts";
-import type { IYieldedParallelGenerator } from "../../flows/parallel/generatorTypes.ts";
-import type { IYieldedSyncGenerator } from "../../flows/sync/generatorTypes.ts";
+import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { parallelToAwaited } from "../awaited/index.ts";
 
 export type IYieldedParallel<T> = {

@@ -16,7 +16,7 @@ import {
   isIterable,
   isIterator,
 } from "../../operators/utils/iteration.ts";
-import type { IYieldedSyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedSyncGenerator, IYielded } from "./types.ts";
 import { AsyncSource } from "../async/AsyncSource.ts";
 import { SyncSource } from "./SyncSource.ts";
 import {
@@ -28,7 +28,6 @@ import { describe } from "../../utils/describe.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "./YieldedResolver.ts";
-import type { IYielded } from "./types.ts";
 
 // A source with `[Symbol.iterator]` gives a sync pipeline even when it's
 // async iterable too, as the first `from` overload types it (#163).

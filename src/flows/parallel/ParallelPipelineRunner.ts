@@ -1,4 +1,4 @@
-import type { IYieldedParallelGenerator } from "./generatorTypes.ts";
+import type { IYieldedParallelGenerator } from "./types.ts";
 import { abortable, iterateAbortable } from "../../pipeline/abortable.ts";
 import { PipelineRunner } from "../../pipeline/PipelineRunner.ts";
 

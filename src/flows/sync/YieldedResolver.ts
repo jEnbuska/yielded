@@ -1,5 +1,5 @@
 import { toCount } from "../../utils/count.ts";
-import type { IYieldedSyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedSyncGenerator, IYieldedResolver } from "./types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeSync } from "../../resolvers/consume/index.ts";
 import { countSync } from "../../resolvers/count/index.ts";
@@ -14,7 +14,6 @@ import { toReversedSync } from "../../resolvers/toReversed/index.ts";
 import { toSetSync } from "../../resolvers/toSet/index.ts";
 import { toSortedSync } from "../../resolvers/toSorted/index.ts";
 import { SyncPipelineRunner } from "./SyncPipelineRunner.ts";
-import type { IYieldedResolver } from "./resolverTypes.ts";
 
 export class YieldedResolver<T>
   extends SyncPipelineRunner<T>

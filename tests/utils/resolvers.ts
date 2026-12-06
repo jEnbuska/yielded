@@ -1,9 +1,9 @@
-import type { IYieldedAsyncGenerator } from "../../src/flows/async/generatorTypes.ts";
+import type { IYieldedAsyncGenerator } from "../../src/flows/async/types.ts";
 import {
   PipelineController,
   type PipelineSignal,
 } from "../../src/pipeline/PipelineSignal.ts";
-import type { IYieldedSyncGenerator } from "../../src/flows/sync/generatorTypes.ts";
+import type { IYieldedSyncGenerator } from "../../src/flows/sync/types.ts";
 import { reduceAsync } from "../../src/resolvers/reduce/index.ts";
 import {
   toLastAsync,

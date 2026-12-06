@@ -13,13 +13,12 @@ import { takeAsync } from "../../operators/take/index.ts";
 import { takeWhileAsync } from "../../operators/takeWhile/index.ts";
 import { tapAsync } from "../../operators/tap/index.ts";
 import { untilAbortedAsync } from "../../operators/utils/untilAbortedAsync.ts";
-import type { IYieldedAsyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedAsyncGenerator, IAsyncYielded } from "./types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { toCount, toParallelCount } from "../../utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { AsyncYieldedResolver } from "./AsyncYieldedResolver.ts";
-import type { IAsyncYielded } from "./types.ts";
 
 export class AsyncYielded<T>
   extends AsyncYieldedResolver<T>
