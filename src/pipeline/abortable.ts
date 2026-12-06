@@ -41,7 +41,7 @@ export async function abortable<TReturn>(
  * Aborts `signal` and waits for the source to close, then calls `dispose`.
  * It rejects with an error from closing the source.
  */
-async function stop(signal: IPipelineSignal, dispose: () => void) {
+async function closeSourceThen(signal: IPipelineSignal, dispose: () => void) {
   try {
     await signal.abort();
   } finally {
@@ -81,6 +81,6 @@ export async function* iterateAbortable<T>(
   } finally {
     // The source closes first: closing the steps first would close it too,
     // and drop its error.
-    if (!failed) await stop(signal, closeAll);
+    if (!failed) await closeSourceThen(signal, closeAll);
   }
 }
