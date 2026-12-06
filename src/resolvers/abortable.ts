@@ -1,4 +1,4 @@
-import type { PipeSignal } from "../general/PipeSignal.ts";
+import { type PipeSignal, whenAborted } from "../general/PipeSignal.ts";
 import { close } from "./ResolversDisposableParent.ts";
 
 /**
@@ -21,24 +21,30 @@ export async function abortable<TReturn>(
     }
   };
   throwIfAborted();
+  const { promise: aborted, reject } = Promise.withResolvers<never>();
+  // It's only ever raced: don't report it as unhandled when nothing waits.
+  aborted.catch(() => {});
+  // The user's abort rejects with its reason. At the pipeline's own abort,
+  // such as a parallel resolver's early stop, the run goes on.
+  const stop = whenAborted(signal, () => {
+    try {
+      signal.throwIfAborted();
+    } catch (reason) {
+      reject(reason);
+    }
+  });
   try {
     const running = run();
     // Once the abort wins, the run's own outcome has nowhere to go.
     running.catch(() => {});
-    const result = await Promise.race([
-      running,
-      // The user's abort rejects with its reason. At the pipeline's own
-      // abort, such as a parallel resolver's early stop, the run goes on.
-      signal.promise.catch(() => {
-        signal.throwIfAborted();
-        return running;
-      }),
-    ]);
+    const result = await Promise.race([running, aborted]);
     throwIfAborted();
     return result;
   } catch (error) {
     if (signal.aborted) dispose();
     throw error;
+  } finally {
+    stop();
   }
 }
 
