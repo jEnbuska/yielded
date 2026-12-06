@@ -6,7 +6,7 @@ import type {
   IYieldedIterableSource,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { PipeSignal } from "../source.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import { closeAtAbort, untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";

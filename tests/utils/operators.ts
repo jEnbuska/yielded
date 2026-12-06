@@ -6,7 +6,7 @@ import type { IParallelGeneratorSubConfig } from "../../src/generators/parallel/
 import {
   PipeController,
   type PipeSignal,
-} from "../../src/generators/source.ts";
+} from "../../src/general/PipeSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   after,

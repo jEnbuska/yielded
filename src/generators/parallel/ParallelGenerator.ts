@@ -3,7 +3,7 @@ import {
   assertIsValidParallel,
   throttle,
 } from "../../general/utils/parallel.ts";
-import type { PipeSignal } from "../source.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import { ParallelAbortError } from "./ParallelAbortError.ts";
 import type {

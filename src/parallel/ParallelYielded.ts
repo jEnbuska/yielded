@@ -20,7 +20,7 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { PipeSignal } from "../generators/source.ts";
+import type { PipeSignal } from "../general/PipeSignal.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 

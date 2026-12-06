@@ -16,12 +16,8 @@ import {
   isIterable,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
-import {
-  AsyncSource,
-  type PipeSignal,
-  PipeController,
-  SyncSource,
-} from "../generators/source.ts";
+import { AsyncSource, SyncSource } from "../generators/source.ts";
+import { PipeController, type PipeSignal } from "../general/PipeSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";

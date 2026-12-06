@@ -2,7 +2,7 @@ import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts
 import {
   PipeController,
   type PipeSignal,
-} from "../../src/generators/source.ts";
+} from "../../src/general/PipeSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   reduceAsync,

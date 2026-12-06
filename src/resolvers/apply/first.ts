@@ -1,5 +1,5 @@
 import type { IYieldedFlow } from "../../general/types.ts";
-import type { PipeSignal } from "../../generators/source.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";

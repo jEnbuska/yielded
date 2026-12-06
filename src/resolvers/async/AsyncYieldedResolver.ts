@@ -1,7 +1,7 @@
 import type { IMaybeAsync } from "../../general/types.ts";
 import { toCount } from "../../general/utils/count.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { PipeSignal } from "../../generators/source.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import { consumeAsync } from "../apply/consume.ts";
 import { countAsync } from "../apply/count.ts";
 import { everyAsync } from "../apply/every.ts";
