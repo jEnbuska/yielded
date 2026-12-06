@@ -32,24 +32,84 @@ const awaited = () => Yielded.from([1, 2, 3]).awaited();
 const parallel = () => Yielded.from([1, 2, 3]).parallel(2);
 
 describe("sources", () => {
+  function* generator() {
+    yield 1;
+  }
+  async function* asyncGenerator() {
+    yield 1;
+  }
+
   test("an iterable gives the sync flow", () => {
     expectTypeOf(Yielded.from([1, 2, 3])).toEqualTypeOf<IYielded<number>>();
     expectTypeOf(Yielded.from(new Set(["a"]))).toEqualTypeOf<
       IYielded<string>
     >();
+    expectTypeOf(Yielded.from(new Map([["a", 1]]))).toEqualTypeOf<
+      IYielded<[string, number]>
+    >();
+    expectTypeOf(Yielded.from(generator())).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(Yielded.from("ab")).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(Yielded.from(Iterator.from([1]))).toEqualTypeOf<
+      IYielded<number>
+    >();
+    expectTypeOf(Yielded.from(new Uint8Array(1))).toEqualTypeOf<
+      IYielded<number>
+    >();
+  });
+
+  test("a value both sync and async iterable gives the sync flow (#163)", () => {
+    const both = {
+      *[Symbol.iterator]() {
+        yield "sync";
+      },
+      async *[Symbol.asyncIterator]() {
+        yield "async";
+      },
+    };
+    expectTypeOf(Yielded.from(both)).toEqualTypeOf<IYielded<string>>();
   });
 
   test("a Promise of an iterable gives the async flow", () => {
     expectTypeOf(Yielded.from(Promise.resolve([1, 2, 3]))).toEqualTypeOf<
       IAsyncYielded<number>
     >();
+    expectTypeOf(Yielded.from(Promise.resolve(asyncGenerator()))).toEqualTypeOf<
+      IAsyncYielded<number>
+    >();
   });
 
   test("an async iterable gives the async flow", () => {
-    async function* source() {
-      yield 1;
-    }
-    expectTypeOf(Yielded.from(source())).toEqualTypeOf<IAsyncYielded<number>>();
+    expectTypeOf(Yielded.from(asyncGenerator())).toEqualTypeOf<
+      IAsyncYielded<number>
+    >();
+    expectTypeOf(
+      Yielded.from({ [Symbol.asyncIterator]: asyncGenerator }),
+    ).toEqualTypeOf<IAsyncYielded<number>>();
+  });
+
+  test("anything else is not a source", () => {
+    const iterator = { next: () => ({ done: true as const, value: 1 }) };
+    // Never called: only `pnpm typecheck` checks these.
+    const _notSources = () => [
+      // @ts-expect-error: an iterator without [Symbol.iterator]
+      Yielded.from(iterator),
+      // @ts-expect-error: an async iterator without [Symbol.asyncIterator]
+      Yielded.from({ next: async () => iterator.next() }),
+      // @ts-expect-error: a number
+      Yielded.from(5),
+      // @ts-expect-error: a plain object
+      Yielded.from({ a: 1 }),
+      // @ts-expect-error: a function
+      Yielded.from(() => [1]),
+      // @ts-expect-error: null
+      Yielded.from(null),
+      // @ts-expect-error: undefined
+      Yielded.from(undefined),
+      // @ts-expect-error: a Promise of a number
+      Yielded.from(Promise.resolve(5)),
+      // @ts-expect-error: a Promise of an iterator without [Symbol.iterator]
+      Yielded.from(Promise.resolve(iterator)),
+    ];
   });
 });
 
