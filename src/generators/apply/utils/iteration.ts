@@ -46,23 +46,14 @@ export function asyncIterableProviderToAsyncIterable<T>(
     },
   };
 }
-/**
- * A plain iterator: any object, a function included, with a `next()` method,
- * as the native `Iterator.from` and `flatMap`'s GetIteratorFlattenable accept.
- */
-export function isIterator<T>(value: unknown): value is Iterator<T> {
-  return isObject(value) && typeof (value as Iterator<T>).next === "function";
-}
-
-/** Any object, a function included, but not a string or another primitive. */
-function isObject(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
 function isIterableProvider<T>(
   value: unknown,
 ): value is IYieldedIterableSource<T, "sync"> {
-  return isIterator(value) || (isObject(value) && isIterable(value));
+  // Any object, a function included, as the native flatMap's
+  // GetIteratorFlattenable accepts.
+  if (!value || (typeof value !== "object" && typeof value !== "function")) {
+    return false;
+  }
+  if ("next" in value && typeof (value as any).next === "function") return true;
+  return typeof (value as Iterable<any>)[Symbol.iterator] === "function";
 }
