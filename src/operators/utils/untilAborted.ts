@@ -1,4 +1,4 @@
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 
 const done = { done: true, value: undefined } as const;
 
@@ -14,7 +14,7 @@ const done = { done: true, value: undefined } as const;
  */
 export function untilAborted<T>(
   iterable: Iterable<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
 ): Iterable<T> {
   return new UntilAborted(iterable[Symbol.iterator](), signal);
 }
@@ -22,11 +22,11 @@ export function untilAborted<T>(
 class UntilAborted<T> extends Iterator<T, undefined, undefined> {
   readonly #iterator: Iterator<T>;
 
-  readonly #signal: PipelineSignal;
+  readonly #signal: IPipelineSignal;
 
   #closed = false;
 
-  constructor(iterator: Iterator<T>, signal: PipelineSignal) {
+  constructor(iterator: Iterator<T>, signal: IPipelineSignal) {
     super();
     this.#iterator = iterator;
     this.#signal = signal;

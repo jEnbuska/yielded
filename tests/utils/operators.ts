@@ -2,10 +2,9 @@ import { parallelToAwaited } from "../../src/operators/awaited/index.ts";
 import { mapAsync, mapParallel } from "../../src/operators/map/index.ts";
 import type { IYieldedAsyncGenerator } from "../../src/flows/async/types.ts";
 import { ParallelGenerator } from "../../src/flows/parallel/ParallelGenerator.ts";
-import type { IParallelGeneratorSubConfig } from "../../src/flows/parallel/types.ts";
 import {
   PipelineController,
-  type PipelineSignal,
+  type IPipelineSignal,
 } from "../../src/pipeline/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/flows/sync/types.ts";
 import {
@@ -17,6 +16,7 @@ import {
 } from "./cases.ts";
 import { defaultParallel, flowsOf, type IFlow } from "./flows.ts";
 import { tracked, type IInputLog } from "./inputs.ts";
+import type { IParallelGeneratorSubConfig } from "../../src/flows/parallel/ParallelGenerator.ts";
 
 // The operator table (tests/CLAUDE.md): how each flow calls each operator.
 // It's the only place operator tests meet internal signatures.
@@ -32,16 +32,16 @@ export interface IOperatorSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): Iterable<unknown>;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): AsyncIterable<unknown>;
   parallel?(
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
     ...args: TArgs
   ): IParallelGeneratorSubConfig<any, unknown>;
   /**

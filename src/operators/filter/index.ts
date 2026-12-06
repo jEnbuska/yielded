@@ -1,7 +1,10 @@
-import type { INextYielded, IYieldedFlow } from "../../flows/types.ts";
+import type {
+  IYieldedOf,
+  IYieldedFlow,
+  ICallbackResult,
+} from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../flows/parallel/types.ts";
-import type { ICallbackReturn } from "../types.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
 
 export interface IYieldedFilter<T, TFlow extends IYieldedFlow> {
   /**
@@ -29,10 +32,10 @@ export interface IYieldedFilter<T, TFlow extends IYieldedFlow> {
 
   filter<TOut extends T>(
     predicate: (next: T, index: number) => next is TOut,
-  ): INextYielded<TOut, TFlow>;
+  ): IYieldedOf<TOut, TFlow>;
   filter(
-    predicate: (next: T, index: number) => ICallbackReturn<unknown, TFlow>,
-  ): INextYielded<T, TFlow>;
+    predicate: (next: T, index: number) => ICallbackResult<unknown, TFlow>,
+  ): IYieldedOf<T, TFlow>;
 }
 
 export function filterAsync<T, TOut extends T = T>(

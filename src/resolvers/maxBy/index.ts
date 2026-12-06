@@ -1,12 +1,15 @@
-import type { IMaybeAsync, IYieldedFlow } from "../../flows/types.ts";
+import type {
+  IMaybeAsync,
+  IYieldedFlow,
+  ICallbackResult,
+} from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../../operators/types.ts";
 import {
   type IParallelResolverName,
   type IParallelResolverSubConfig,
 } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn, ISharedYieldedResolver } from "../types.ts";
+import type { IResolverResult, ISharedYieldedResolver } from "../types.ts";
 import { createGeneratorEmptyMsg } from "../utils/createGeneratorEmptyMsg.ts";
 import { getEmptySlot, isEmptySlot } from "../utils/emptySlot.ts";
 
@@ -43,12 +46,12 @@ export interface IYieldedMaxBy<T, TFlow extends IYieldedFlow> {
    * ```
    */
   maxBy(
-    selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,
-  ): IResolverReturn<T, TFlow>;
+    selector: (next: T, index: number) => ICallbackResult<number, TFlow>,
+  ): IResolverResult<T, TFlow>;
   maxBy<TDefault>(
-    selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,
+    selector: (next: T, index: number) => ICallbackResult<number, TFlow>,
     defaultValue: TDefault,
-  ): IResolverReturn<T | TDefault, TFlow>;
+  ): IResolverResult<T | TDefault, TFlow>;
 }
 
 export function maxBySync<T, TDefault>(

@@ -2,10 +2,10 @@ import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedToSet<T, TFlow extends IYieldedFlow> {
-  toSet(): IResolverReturn<Set<T>, TFlow>;
+  toSet(): IResolverResult<Set<T>, TFlow>;
 }
 
 export function toSetSync<T>(generator: IYieldedSyncGenerator<T>): Set<T> {

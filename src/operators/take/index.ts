@@ -1,7 +1,7 @@
-import type { INextYielded, IYieldedFlow } from "../../flows/types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IYieldedOf, IYieldedFlow } from "../../flows/types.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../flows/parallel/types.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
 
 export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
   /**
@@ -35,7 +35,7 @@ export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
    *   .toArray() satisfies number[] // []
    * ```
    */
-  take(count: number): INextYielded<T, TFlow>;
+  take(count: number): IYieldedOf<T, TFlow>;
 }
 
 export async function* takeAsync<T>(
@@ -50,14 +50,14 @@ export async function* takeAsync<T>(
 }
 
 /**
- * The parallel flow's `take`. `signal` is the `PipelineSignal` of the steps
+ * The parallel flow's `take`. `signal` is the `IPipelineSignal` of the steps
  * before it: once `take` has its `count`-th item, it aborts it, which stops
  * them and closes the source, before it passes the item on (#164). An error
  * from closing the source is the error the caller gets (#304). The steps
  * after it have a proxy of `signal`, which that abort leaves alone.
  */
 export function takeParallel<T>(
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
   count: number,
 ): IParallelGeneratorSubConfig<T> {
   return {

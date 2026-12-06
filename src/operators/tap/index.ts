@@ -1,7 +1,7 @@
-import type { INextYielded, IYieldedFlow } from "../../flows/types.ts";
+import type { IYieldedOf, IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../flows/parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
 
 export interface IYieldedTap<T, TFlow extends IYieldedFlow> {
   /**
@@ -33,7 +33,7 @@ export interface IYieldedTap<T, TFlow extends IYieldedFlow> {
    * console.log(storer) // [2, 4, 6]
    * ```
    */
-  tap(callback: (next: T, index: number) => void): INextYielded<T, TFlow>;
+  tap(callback: (next: T, index: number) => void): IYieldedOf<T, TFlow>;
 }
 
 export function* tapSync<T>(

@@ -6,7 +6,7 @@ import type {
   IYieldedParallelGenerator,
   IParallelYieldedResolver,
 } from "./types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeParallel } from "../../resolvers/consume/index.ts";
 import { countParallel } from "../../resolvers/count/index.ts";
 import { everyParallel } from "../../resolvers/every/index.ts";
@@ -42,7 +42,7 @@ export class ParallelYieldedResolver<T>
   protected constructor(
     generator: IYieldedParallelGenerator<T>,
     parallelCount: number,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
   ) {
     super(generator, signal);
     assertIsValidParallel(parallelCount);

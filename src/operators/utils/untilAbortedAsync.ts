@@ -1,5 +1,5 @@
 import {
-  type PipelineSignal,
+  type IPipelineSignal,
   whenAborted,
 } from "../../pipeline/PipelineSignal.ts";
 import { untilAborted } from "./untilAborted.ts";
@@ -14,15 +14,15 @@ const done = { done: true, value: undefined } as const;
  */
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
 ): AsyncIterable<T>;
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
 ): AsyncIterable<T> | Iterable<T>;
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
-  signal: PipelineSignal,
+  signal: IPipelineSignal,
 ): AsyncIterable<T> | Iterable<T> {
   if (!(Symbol.asyncIterator in iterable)) {
     return untilAborted(iterable, signal);
@@ -37,14 +37,14 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
 > {
   readonly #iterator: AsyncIterator<T>;
 
-  readonly #signal: PipelineSignal;
+  readonly #signal: IPipelineSignal;
 
   #closed = false;
 
   /** Stops `whenAborted` from closing it, once it's closed. */
   #stop?: () => void;
 
-  constructor(iterator: AsyncIterator<T>, signal: PipelineSignal) {
+  constructor(iterator: AsyncIterator<T>, signal: IPipelineSignal) {
     this.#iterator = iterator;
     this.#signal = signal;
   }

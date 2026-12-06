@@ -1,11 +1,11 @@
 import type {
   IMaybeAsync,
-  INextYielded,
+  IYieldedOf,
   IYieldedFlow,
+  ICallbackResult,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../types.ts";
 
 export interface IYieldedBatch<
   T,
@@ -51,8 +51,8 @@ export interface IYieldedBatch<
       acc: T[],
       next: T,
       index: number,
-    ) => ICallbackReturn<boolean, TFlow>,
-  ): INextYielded<T[], TFlow>;
+    ) => ICallbackResult<boolean, TFlow>,
+  ): IYieldedOf<T[], TFlow>;
 }
 
 export function* batchSync<T>(

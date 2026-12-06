@@ -1,24 +1,24 @@
 # How a pipeline stops
 
-One mechanism stops a pipeline in every flow: its `PipelineSignal`. Before adding a check, a flag or a listener of your own to make something stop, find where it fits here. If it doesn't fit, change this model and this page, rather than adding a second way to stop.
+One mechanism stops a pipeline in every flow: its `IPipelineSignal`. Before adding a check, a flag or a listener of your own to make something stop, find where it fits here. If it doesn't fit, change this model and this page, rather than adding a second way to stop.
 
-## The `PipelineSignal`
+## The `IPipelineSignal`
 
-`general/PipelineSignal.ts`. `Yielded.from` makes one `PipelineController` per pipeline, over the user's `AbortSignal` if they gave one, and every `Yielded` of the pipeline holds it. Only `Yielded.from` knows the source: every step after it knows a generator and the `PipelineSignal`.
+`general/PipelineSignal.ts`. `Yielded.from` makes one `PipelineController` per pipeline, over the user's `AbortSignal` if they gave one, and every `Yielded` of the pipeline holds it. Only `Yielded.from` knows the source: every step after it knows a generator and the `IPipelineSignal`.
 
-- **Two kinds of abort.** The user's signal aborting is _the user's abort_: the resolver rejects, or throws, with its `reason`. `abort()` on the `PipelineSignal` is _the pipeline's own abort_: the steps stop and the source closes, but nothing throws because of it, and the user's signal is never aborted.
+- **Two kinds of abort.** The user's signal aborting is _the user's abort_: the resolver rejects, or throws, with its `reason`. `abort()` on the `IPipelineSignal` is _the pipeline's own abort_: the steps stop and the source closes, but nothing throws because of it, and the user's signal is never aborted.
 - **`aborted`** is true after either. **`throwIfAborted()`** throws only after the user's abort.
 - **`abort()`** closes the source and returns what its `return()` does, so a caller can await it and get an error from the source's `finally`.
 - **`promise`** rejects at either abort. Reading it starts listening to the user's signal, until `abort()`, so read it only once a run starts, never when a step is built.
 - **`whenAborted(signal, callback)`** calls `callback` at either abort, and returns the function that unsubscribes it. Use it for anything that happens once per item or per read: a promise keeps every reaction until it settles, so racing `promise` for each item grows memory without end.
-- **`proxy()`** gives the steps after a step that stops what's before it a `PipelineSignal` of their own. It aborts with the user's signal, and its `abort()` aborts the signal before it too, but that signal's `abort()` leaves it alone.
+- **`proxy()`** gives the steps after a step that stops what's before it an `IPipelineSignal` of their own. It aborts with the user's signal, and its `abort()` aborts the signal before it too, but that signal's `abort()` leaves it alone.
 
 ## Who aborts it
 
 - **The user**, through their `AbortSignal`.
-- **The resolver, when it's done**, whether it returned, threw or was disposed: `PipelineRunner.dispose()` closes the last step, then aborts the `PipelineSignal`, which closes the source even if nothing read it.
+- **The resolver, when it's done**, whether it returned, threw or was disposed: `PipelineRunner.dispose()` closes the last step, then aborts the `IPipelineSignal`, which closes the source even if nothing read it.
 - **A parallel resolver satisfied early** (`first`, `find`, `some`, `every`): `ParallelGeneratorResolver` aborts it before it resolves, and rejects with an error from closing the source.
-- **A parallel `take`**, at its `count`-th item: it aborts the `PipelineSignal` of the steps before it, and the steps after it get a `proxy()`.
+- **A parallel `take`**, at its `count`-th item: it aborts the `IPipelineSignal` of the steps before it, and the steps after it get a `proxy()`.
 
 ## How each layer stops
 
@@ -34,7 +34,7 @@ An error from a callback or the source reaches the caller from the resolver. An 
 
 ## Adding an operator or a resolver
 
-- Give it the `PipelineSignal` only if it reads it, as its first argument after its input, or as its first argument when it has none.
+- Give it the `IPipelineSignal` only if it reads it, as its first argument after its input, or as its first argument when it has none.
 - An async operator that calls a callback reads its input through `untilAbortedAsync`, as `AsyncYielded`'s `#nextUntilAborted` does. A parallel operator is a `ParallelGenerator` config, and needs nothing more.
 - An operator that stops what's before it, as `take` does, gives the steps after it a `proxy()` and aborts the signal before it.
 - A resolver that stops early in the parallel flow just resolves: `ParallelGeneratorResolver` aborts the signal for it.

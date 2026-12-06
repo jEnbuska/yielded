@@ -2,7 +2,7 @@ import type { IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 
 export interface IYieldedLast<T, TFlow extends IYieldedFlow> {
   /**
@@ -34,8 +34,8 @@ export interface IYieldedLast<T, TFlow extends IYieldedFlow> {
    *   .last(0) satisfies number // 0
    * ```
    */
-  last(): IResolverReturn<T | undefined, TFlow>;
-  last<TDefault>(defaultValue: TDefault): IResolverReturn<T | TDefault, TFlow>;
+  last(): IResolverResult<T | undefined, TFlow>;
+  last<TDefault>(defaultValue: TDefault): IResolverResult<T | TDefault, TFlow>;
 }
 
 export function lastSync<T, TDefault = undefined>(

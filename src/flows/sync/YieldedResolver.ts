@@ -1,6 +1,6 @@
 import { toCount } from "../../utils/count.ts";
 import type { IYieldedSyncGenerator, IYieldedResolver } from "./types.ts";
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeSync } from "../../resolvers/consume/index.ts";
 import { countSync } from "../../resolvers/count/index.ts";
 import { firstSync } from "../../resolvers/first/index.ts";
@@ -14,6 +14,7 @@ import { toReversedSync } from "../../resolvers/toReversed/index.ts";
 import { toSetSync } from "../../resolvers/toSet/index.ts";
 import { toSortedSync } from "../../resolvers/toSorted/index.ts";
 import { SyncPipelineRunner } from "./SyncPipelineRunner.ts";
+import type { INoValue } from "../types.ts";
 
 export class YieldedResolver<T>
   extends SyncPipelineRunner<T>
@@ -21,7 +22,7 @@ export class YieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedSyncGenerator<T>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
   ) {
     super(generator, signal);
   }
@@ -30,15 +31,15 @@ export class YieldedResolver<T>
     return this.iterate();
   }
 
-  next(): IteratorResult<T, void | undefined> {
+  next(): IteratorResult<T, INoValue> {
     return this.generator.next();
   }
 
-  return(): IteratorResult<T, void | undefined> {
+  return(): IteratorResult<T, INoValue> {
     return this.generator.return?.() ?? { done: true, value: undefined };
   }
 
-  throw(e: any): IteratorResult<T, void | undefined> {
+  throw(e: any): IteratorResult<T, INoValue> {
     if (!this.generator.throw) throw e;
     return this.generator.throw(e);
   }

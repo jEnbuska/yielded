@@ -38,7 +38,7 @@ export interface ISharedYieldedResolver<T, TFlow extends IYieldedFlow>
     IYieldedToSet<T, TFlow> {}
 
 /** If 'sync' then T otherwise Promise<T> */
-export type IResolverReturn<
+export type IResolverResult<
   T,
   TFlow extends IYieldedFlow,
 > = TFlow extends "sync" ? T : Promise<T>;

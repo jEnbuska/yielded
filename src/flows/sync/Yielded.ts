@@ -1,6 +1,6 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync, IYieldedSignalOptions } from "../types.ts";
+import type { IMaybeAsync } from "../types.ts";
 import type { IFlatMapSource } from "../../operators/flatMap/index.ts";
 import { syncToAwaited } from "../../operators/awaited/index.ts";
 import { untilAborted } from "../../operators/utils/untilAborted.ts";
@@ -16,7 +16,7 @@ import { AsyncSource } from "../async/AsyncSource.ts";
 import { SyncSource } from "./SyncSource.ts";
 import {
   PipelineController,
-  type PipelineSignal,
+  type IPipelineSignal,
 } from "../../pipeline/PipelineSignal.ts";
 import { toCount, toParallelCount } from "../../utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
@@ -27,11 +27,12 @@ import {
   toAsyncIterable,
   toIterable,
 } from "../../from/index.ts";
+import type { IYieldedSignalOptions } from "../../from/index.ts";
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     generator: IYieldedSyncGenerator<T>,
-    signal: PipelineSignal,
+    signal: IPipelineSignal,
   ) {
     super(generator, signal);
   }

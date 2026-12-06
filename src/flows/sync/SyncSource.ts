@@ -1,14 +1,14 @@
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "./types.ts";
 
 const done = { done: true, value: undefined } as const;
 
 /**
  * A pipeline's source, which only `Yielded.from` makes and knows: the steps
- * after it see a generator, and the pipeline's `PipelineSignal`, whose `abort()`
+ * after it see a generator, and the pipeline's `IPipelineSignal`, whose `abort()`
  * closes it.
  *
- * Once the `PipelineSignal` has aborted, it stops: it closes the source's
+ * Once the `IPipelineSignal` has aborted, it stops: it closes the source's
  * iterator and ends, so nothing is read from the source after the abort. It
  * doesn't throw: the resolver does. The async source also drops an item
  * whose read was in progress when the signal aborted.
@@ -24,12 +24,12 @@ export class SyncSource<T>
 {
   readonly #iterator: Iterator<T>;
 
-  /** The pipeline's `PipelineSignal`, from `Yielded.from`. */
-  readonly #signal: PipelineSignal;
+  /** The pipeline's `IPipelineSignal`, from `Yielded.from`. */
+  readonly #signal: IPipelineSignal;
 
   #closed = false;
 
-  constructor(iterable: Iterable<T>, signal: PipelineSignal) {
+  constructor(iterable: Iterable<T>, signal: IPipelineSignal) {
     super();
     this.#iterator = iterable[Symbol.iterator]();
     this.#signal = signal;

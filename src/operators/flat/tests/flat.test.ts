@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { INextYielded, IYieldedFlow } from "../../../flows/types.ts";
+import type { IYieldedOf, IYieldedFlow } from "../../../flows/types.ts";
 import { Yielded } from "../../../index.ts";
 import {
   createTestSets,
@@ -19,7 +19,7 @@ describe("flat", () => {
       T,
       const D extends number,
     >(
-      yielded: INextYielded<T, TFlow>,
+      yielded: IYieldedOf<T, TFlow>,
       depth: D,
     ): Array<FlatArray<T[], D>> | Promise<Array<FlatArray<T[], D>>> {
       return (

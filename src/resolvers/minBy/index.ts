@@ -1,9 +1,12 @@
-import type { IMaybeAsync, IYieldedFlow } from "../../flows/types.ts";
+import type {
+  IMaybeAsync,
+  IYieldedFlow,
+  ICallbackResult,
+} from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../../operators/types.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
-import type { IResolverReturn } from "../types.ts";
+import type { IResolverResult } from "../types.ts";
 import {
   handleMaxByAsync,
   handleMaxByParallel,
@@ -43,12 +46,12 @@ export interface IYieldedMinBy<T, TFlow extends IYieldedFlow> {
    * ```
    */
   minBy(
-    selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,
-  ): IResolverReturn<T, TFlow>;
+    selector: (next: T, index: number) => ICallbackResult<number, TFlow>,
+  ): IResolverResult<T, TFlow>;
   minBy<TDefault>(
-    selector: (next: T, index: number) => ICallbackReturn<number, TFlow>,
+    selector: (next: T, index: number) => ICallbackResult<number, TFlow>,
     defaultValue: TDefault,
-  ): IResolverReturn<T | TDefault, TFlow>;
+  ): IResolverResult<T | TDefault, TFlow>;
 }
 
 export function minBySync<T>(

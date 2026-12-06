@@ -1,11 +1,11 @@
 import type {
   IMaybeAsync,
-  INextYielded,
+  IYieldedOf,
   IYieldedFlow,
+  ICallbackResult,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
-import type { ICallbackReturn } from "../types.ts";
 
 export interface IYieldedTakeWhile<
   T,
@@ -36,8 +36,8 @@ export interface IYieldedTakeWhile<
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/src/operators/takeWhile/README.md | takeWhile in the docs}
    */
   takeWhile(
-    fn: (next: T) => ICallbackReturn<boolean, TFlow>,
-  ): INextYielded<T, TFlow>;
+    fn: (next: T) => ICallbackResult<boolean, TFlow>,
+  ): IYieldedOf<T, TFlow>;
 }
 
 export function* takeWhileSync<T>(

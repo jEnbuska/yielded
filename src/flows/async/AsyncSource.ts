@@ -1,4 +1,4 @@
-import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
 import type { IYieldedAsyncGenerator } from "./types.ts";
 
@@ -13,8 +13,8 @@ const done = { done: true, value: undefined } as const;
 export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   readonly #iterator: AsyncIterator<T>;
 
-  /** The pipeline's `PipelineSignal`, from `Yielded.from`. */
-  readonly #signal: PipelineSignal;
+  /** The pipeline's `IPipelineSignal`, from `Yielded.from`. */
+  readonly #signal: IPipelineSignal;
 
   /** Settles once the source's iterator is closed, or once it ended. */
   #closed?: Promise<unknown>;
@@ -22,7 +22,7 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
   /** How many reads of the source's iterator haven't settled. */
   #reading = 0;
 
-  constructor(iterable: AsyncIterable<T>, signal: PipelineSignal) {
+  constructor(iterable: AsyncIterable<T>, signal: IPipelineSignal) {
     this.#iterator = iterable[Symbol.asyncIterator]();
     this.#signal = signal;
   }
