@@ -7,7 +7,7 @@ import type {
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { PipeSignal } from "../source.ts";
-import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
+import { closeAtAbort, untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
 import {
@@ -99,7 +99,10 @@ export async function* flatMapAsync<T, TOut>(
   signal: PipeSignal,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
-  for await (const next of untilAbortedAsync(generator, signal)) {
+  for await (const next of untilAbortedAsync(
+    closeAtAbort(generator, signal),
+    signal,
+  )) {
     const out = await callback(next, index++);
     assertFlattenable<TOut>(out);
     const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
