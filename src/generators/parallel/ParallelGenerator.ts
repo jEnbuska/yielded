@@ -5,7 +5,6 @@ import {
 } from "../../general/utils/parallel.ts";
 import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import type { IYieldedGenerator } from "../types.ts";
-import { ParallelAbortError } from "./ParallelAbortError.ts";
 import type {
   IParallelGeneratorName,
   IParallelGeneratorOnDone,
@@ -202,12 +201,8 @@ export class ParallelGenerator<
 
   #handleError = async (error: any) => {
     if (this.#getState() === "aborted") return;
-    if (error instanceof ParallelAbortError) {
-      this.#setState("aborted");
-    } else {
-      this.#error = error;
-      this.#setState("aborted");
-    }
+    this.#error = error;
+    this.#setState("aborted");
   };
 
   async #handleNext(): Promise<IteratorResult<TOut, void>> {
