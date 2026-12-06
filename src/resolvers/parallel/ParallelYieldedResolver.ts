@@ -14,7 +14,6 @@ import { groupByParallel } from "../apply/groupBy.ts";
 import { lastParallel } from "../apply/last.ts";
 import { maxByParallel } from "../apply/maxBy.ts";
 import { minByParallel } from "../apply/minBy.ts";
-import { reduceParallel } from "../apply/reduce.ts";
 import { someParallel } from "../apply/some.ts";
 import { sumByParallel } from "../apply/sumBy.ts";
 import { toArrayParallel } from "../apply/toArray.ts";
@@ -68,18 +67,6 @@ export class ParallelYieldedResolver<T>
 
   forEach(...args: Parameters<IAsyncYieldedResolver<T>["forEach"]>) {
     return this.#apply(forEachParallel, ...args);
-  }
-
-  reduce<TOut>(
-    reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
-    initialValue: TOut,
-  ): Promise<TOut>;
-
-  reduce(reducer: (acc: T, next: T, index: number) => T): Promise<T>;
-
-  reduce(...args: unknown[]) {
-    // @ts-expect-error
-    return this.#apply(reduceParallel, this.signal, ...args);
   }
 
   toArray() {
