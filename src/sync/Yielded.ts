@@ -28,6 +28,15 @@ import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
 import type { IYielded } from "./types.ts";
 
+// A source with `[Symbol.iterator]` gives a sync pipeline even when it's
+// async iterable too, as the first `from` overload types it (#163).
+function isAsyncSource(source: unknown): boolean {
+  return (
+    !isIterable(source) &&
+    (isAsyncIterable(source) || source instanceof Promise)
+  );
+}
+
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     generator: IYieldedSyncGenerator<T>,
@@ -57,7 +66,8 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * Starts a sync pipeline over `iterable`: an array, a string, a `Set`, a
    * `Map`, a generator or any other iterable. It reads nothing until a
    * resolver or a loop consumes the pipeline, and its resolvers return the
-   * value itself.
+   * value itself. A value that is async iterable too is read through its
+   * `[Symbol.iterator]`, and still gives a sync pipeline.
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline. While the
    * pipeline stays sync, the source reads nothing after the abort, and the
@@ -105,7 +115,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   /**
    * Starts an async pipeline over `asyncIterable`, an async generator or any
-   * other async iterable, or a `Promise` of one. It reads nothing until a
+   * other async iterable without a `[Symbol.iterator]`, or a `Promise` of one. It reads nothing until a
    * resolver or a `for await` loop consumes the pipeline, and its resolvers
    * return a `Promise`.
    *
@@ -137,7 +147,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   static from(source: any, options?: IYieldedSignalOptions) {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
-    if (isAsyncIterable(source) || source instanceof Promise) {
+    if (isAsyncSource(source)) {
       const controller = new PipelineController(signal, () =>
         asyncSource.return(),
       );
