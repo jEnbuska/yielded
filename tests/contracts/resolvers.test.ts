@@ -129,7 +129,7 @@ describe.each(Object.entries(resolvers))("%s", (_, spec) => {
         }),
         { parallel },
       ).result();
-      expect(most).toBe(spec.oneAtATime ? 1 : parallel);
+      expect(most).toBe(parallel);
     });
   });
 });

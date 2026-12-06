@@ -279,11 +279,17 @@ describe("the pipeline's signal", () => {
       );
     });
 
+    // reduce isn't in the parallel flow: there it runs after awaited().
+    const withReduce = (y: any) => (y.awaited ? y.awaited() : y);
     const resolverCalls: Array<[string, (yielded: any) => unknown]> = [
-      ["reduce", (y) => y.reduce((acc: number, next: number) => acc + next)],
+      [
+        "reduce",
+        (y) => withReduce(y).reduce((acc: number, next: number) => acc + next),
+      ],
       [
         "reduce with an initial value",
-        (y) => y.reduce((acc: number, next: number) => acc + next, 0),
+        (y) =>
+          withReduce(y).reduce((acc: number, next: number) => acc + next, 0),
       ],
       ["groupBy", (y) => y.groupBy((next: number) => `${next}`)],
       ...(

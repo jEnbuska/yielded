@@ -136,7 +136,7 @@ describe.each(Object.entries(operators))("%s", (_, spec) => {
         { parallel },
       );
       await output.toArray();
-      expect(most).toBe(spec.oneAtATime ? 1 : parallel);
+      expect(most).toBe(parallel);
     });
   });
 });

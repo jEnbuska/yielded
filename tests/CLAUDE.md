@@ -25,7 +25,7 @@ The key is the public method's name. An entry has:
 - Type a callback parameter as `ICallback`. These tests check behaviour, and `types.test.ts` checks the types.
 - `example`: a call over `input` (by default `[1, 2, 3]`) and its result. An operator's example yields at least one item.
 - `callback(hook)`, for a method with a callback: the arguments, with a callback that calls `hook` with the item and then does what the example's does, through `after(hook(n), value)`.
-- `awaits`: the flows that await a `Promise` from the callback, by default `async` and `parallel`. `oneAtATime`: the parallel flow runs the callback one call at a time (`reduce`).
+- `awaits`: the flows that await a `Promise` from the callback, by default `async` and `parallel`.
 
 When a contract fails for a new entry, either the entry is wrong (its `awaits` doesn't match what the flows do, say), or it's a bug: write a `bug` ticket. Don't make a contract skip a method. If a kind of method needs the contracts to know something new (a resolver that reads its whole input before it calls its callback, say), add a field to the table's spec, and its use in the contracts, in the PR that needs it.
 
