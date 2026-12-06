@@ -95,6 +95,9 @@ Yielded.from([1, 2, 3]);
 Yielded.from(new Set([1, 2, 3]));
 Yielded.from("hello"); // chars: 'h', 'e', 'l', 'l', 'o'
 
+// From a plain iterator, an object with next(), as Iterator.from takes it
+Yielded.from({ next: () => ({ value: 1, done: false }) });
+
 // From async iterables
 Yielded.from(asyncGenerator());
 
@@ -149,11 +152,11 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 
 #### Creating a pipeline and switching flows
 
-| Operator                         | What it does                                                                                                                                                                                                            |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Yielded.from(source, options?)` | Starts a pipeline: in the sync flow from an iterable, in the async flow from an async iterable or a `Promise` of one or of an iterable. `options.signal` covers the whole pipeline (see [Cancellation](#cancellation)). |
-| `awaited()`                      | Switches to the async flow: awaits each item before the next step gets it. Not on an async pipeline, which is already awaited.                                                                                          |
-| `parallel(count)`                | Switches to the parallel flow: the steps after it run up to `count` items at a time (1 to 50), which come out in the order they complete.                                                                               |
+| Operator                         | What it does                                                                                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Yielded.from(source, options?)` | Starts a pipeline: in the sync flow from an iterable or an iterator, in the async flow from an async iterable or a `Promise` of any of these. `options.signal` covers the whole pipeline (see [Cancellation](#cancellation)). |
+| `awaited()`                      | Switches to the async flow: awaits each item before the next step gets it. Not on an async pipeline, which is already awaited.                                                                                                |
+| `parallel(count)`                | Switches to the parallel flow: the steps after it run up to `count` items at a time (1 to 50), which come out in the order they complete.                                                                                     |
 
 #### Slicing
 
