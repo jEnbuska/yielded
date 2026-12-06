@@ -14,7 +14,6 @@ import { tapSync } from "../generators/apply/tap.ts";
 import {
   isAsyncIterable,
   isIterable,
-  isIterator,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import { AsyncSource } from "../generators/AsyncSource.ts";
@@ -74,26 +73,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    */
   static from<T>(
     iterable: Iterable<T, unknown, unknown>,
-    options?: IYieldedSignalOptions,
-  ): IYielded<T>;
-
-  /**
-   * Starts a sync pipeline over a plain iterator, an object with a `next()`
-   * method but no `[Symbol.iterator]()`, as `Iterator.from` does. The pipeline
-   * closes it with its `return()`, if it has one, when it stops early.
-   *
-   * @example
-   * ```ts
-   * let n = 0;
-   * const counter = { next: () => ({ value: n++, done: n > 3 }) };
-   *
-   * Yielded.from(counter).toArray(); // => [0, 1, 2]
-   * ```
-   *
-   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
-   */
-  static from<T>(
-    iterator: Iterator<T, unknown, unknown>,
     options?: IYieldedSignalOptions,
   ): IYielded<T>;
 
@@ -257,15 +236,13 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 }
 
 /**
- * A sync source as an iterable: an iterable as it is, and a plain iterator
- * wrapped as `Iterator.from` does, which forwards `return()` to it. Anything
- * else throws a `TypeError`.
+ * A sync source as it is, if it's iterable. Anything else, an object with
+ * only a `next()` method included, throws a `TypeError`.
  */
 function toIterable(source: unknown): Iterable<unknown> {
   if (isIterable(source)) return source;
-  if (isIterator(source)) return Iterator.from(source);
   throw new TypeError(
-    `Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
+    `Yielded.from(source): source must be an iterable, an async iterable or a Promise of one, but got ${describe(source)}`,
   );
 }
 

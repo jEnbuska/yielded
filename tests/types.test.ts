@@ -69,12 +69,6 @@ describe("sources", () => {
     expectTypeOf(Yielded.from(both)).toEqualTypeOf<IYielded<string>>();
   });
 
-  test("a plain iterator gives the sync flow", () => {
-    let n = 0;
-    const counter = { next: () => ({ value: n++, done: n > 3 }) };
-    expectTypeOf(Yielded.from(counter)).toEqualTypeOf<IYielded<number>>();
-  });
-
   test("a Promise of an iterable gives the async flow", () => {
     expectTypeOf(Yielded.from(Promise.resolve([1, 2, 3]))).toEqualTypeOf<
       IAsyncYielded<number>
