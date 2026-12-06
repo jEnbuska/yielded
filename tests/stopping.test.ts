@@ -353,6 +353,55 @@ describe("#347: for await over a pipeline closes it as over its source", () => {
     }
   }
 
+  // As over its source, the loop ends once the source has closed, also when
+  // the user's signal aborted in the loop's body.
+  function* closing(log: string[]) {
+    try {
+      yield* [1, 2, 3];
+    } finally {
+      log.push("closed");
+    }
+  }
+  async function* closingAsync(log: string[]) {
+    try {
+      yield* [1, 2, 3];
+    } finally {
+      await sleep(1);
+      log.push("closed");
+    }
+  }
+  const closingPipelines: Record<
+    string,
+    (log: string[], signal: AbortSignal) => AsyncIterable<number>
+  > = {
+    "sync source › awaited()": (log, signal) =>
+      Yielded.from(closing(log), { signal }).awaited(),
+    "sync source › parallel(2)": (log, signal) =>
+      Yielded.from(closing(log), { signal }).parallel(2),
+    "async source › from()": (log, signal) =>
+      Yielded.from(closingAsync(log), { signal }),
+    "async source › parallel(2)": (log, signal) =>
+      Yielded.from(closingAsync(log), { signal }).parallel(2),
+  };
+  for (const [name, pipeline] of Object.entries(closingPipelines)) {
+    for (const abort of [false, true]) {
+      const when = abort ? "after the user's abort" : "without an abort";
+      test(`${name} › a break ${when} ends once the source has closed`, async () => {
+        const log: string[] = [];
+        const controller = new AbortController();
+        const outcome = await settleOf(async () => {
+          for await (const _ of pipeline(log, controller.signal)) {
+            if (abort) controller.abort();
+            break;
+          }
+          log.push("ended");
+        });
+        expect(outcome).toStrictEqual({ value: undefined, unhandled: 0 });
+        expect(log).toStrictEqual(["closed", "ended"]);
+      });
+    }
+  }
+
   test("for...of over a sync pipeline throws it at a break, as over its source", () => {
     const loop = (iterable: Iterable<number>) => () => {
       for (const _ of iterable) break;
