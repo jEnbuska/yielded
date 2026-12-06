@@ -20,7 +20,7 @@ Yielded.from([1, 2, 3])
   | An async iterable or an async generator                                         | Async |
   | A `Promise` of a sync iterable or of an async iterable                          | Async |
 
-- `options.signal` is an `AbortSignal` for the whole pipeline, with any source ([Abort signals](../topics/abort-signals.md)). A pipeline that stays sync only stops reading its source at the abort, and its resolver returns what was read ([A pipeline that stays sync](../topics/abort-signals.md#a-pipeline-that-stays-sync)).
+- `options.signal` is an `AbortSignal` for the whole pipeline, with any source ([Abort signals](../topics/abort-signals.md)). In a pipeline that stays sync, the source reads nothing after the abort, and the resolver throws the signal's `reason` once it's done ([A pipeline that stays sync](../topics/abort-signals.md#a-pipeline-that-stays-sync)).
 
 ## In each flow
 

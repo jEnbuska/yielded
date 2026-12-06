@@ -60,9 +60,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * value itself.
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline. While the
-   * pipeline stays sync, only the source checks it: it reads nothing after
-   * the abort, and the resolver returns what was read. After `awaited()` or
-   * `parallel()`, the resolver rejects with its `reason`.
+   * pipeline stays sync, the source reads nothing after the abort, and the
+   * resolver throws its `reason` once it's done. After `awaited()` or
+   * `parallel()`, the resolver rejects with it.
    *
    * @example
    * ```ts
