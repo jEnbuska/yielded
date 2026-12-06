@@ -6,8 +6,8 @@ name: PR rules
 
 on:
   pull_request_target:
-    # ready_for_review and converted_to_draft rerun the check, so a
-    # reproduction PR (below) fails it as soon as it stops being a draft.
+    # ready_for_review and converted_to_draft rerun the check: a draft bug fix
+    # passes without its Reproduction section (below), a ready one doesn't.
     types:
       - opened
       - edited
@@ -61,26 +61,6 @@ jobs:
                 echo "Hotfix branch, no linked issue needed"
                 exit 0
                 ;;
-              # A bug's reproduction PR holds only its failing tests and is
-              # never merged, so it says Reproduces #N instead of closing the
-              # issue, and passes only while it's a draft.
-              *-repro)
-                if [ "$DRAFT" != true ]; then
-                  echo "::error::A reproduction PR (a *-repro branch) stays a draft: it's never merged. Convert it back to a draft."
-                  exit 1
-                fi
-                bugs=$(printf '%s\n' "$PR_BODY" | grep -ioP '\breproduces\s+#\K\d+' | sort -u || true)
-                for bug in $bugs; do
-                  # The issues API also returns PRs, which have a pull_request field.
-                  open_bug=$(gh api "repos/$GITHUB_REPOSITORY/issues/$bug" --jq 'select(.pull_request == null and .state == "open") | any(.labels[]; .name == "bug")' || true)
-                  if [ "$open_bug" = true ]; then
-                    echo "Draft reproduction PR for open bug #$bug"
-                    exit 0
-                  fi
-                done
-                echo "::error::A reproduction PR (a *-repro branch) must be a draft whose body says Reproduces #N for an open issue labeled bug."
-                exit 1
-                ;;
             esac
             # Dependabot's version updates (.github/dependabot.yml) can't link
             # an issue: dependabot.yml has no option for the PR body. Only its
@@ -97,13 +77,46 @@ jobs:
           fi
 
           issues=$(printf '%s\n' "$PR_BODY" | grep -ioP '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\K\d+' | sort -u || true)
+          open_issues=
+          bugs=
           for issue in $issues; do
             # The issues API also returns PRs, which have a pull_request field.
-            state=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" --jq 'select(.pull_request == null) | .state' || true)
-            if [ "$state" = open ]; then
-              echo "Linked to open issue #$issue"
-              exit 0
-            fi
+            # Prints the state and whether the issue is labeled bug: "open true".
+            info=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" --jq 'select(.pull_request == null) | "\(.state) \(any(.labels[]; .name == "bug"))"' || true)
+            case "$info" in
+              "open true") open_issues="$open_issues #$issue"; bugs="$bugs #$issue" ;;
+              "open false") open_issues="$open_issues #$issue" ;;
+            esac
           done
-          echo "::error::PRs into dev must link an open issue with Closes #N, Fixes #N or Resolves #N, or come from a hotfix/* branch in this repository or from Dependabot. A bug's reproduction PR is a draft from a *-repro branch in this repository that says Reproduces #N."
+          if [ -z "$open_issues" ]; then
+            echo "::error::PRs into dev must link an open issue with Closes #N, Fixes #N or Resolves #N, or come from a hotfix/* branch in this repository or from Dependabot."
+            exit 1
+          fi
+          echo "Linked to open issue(s):$open_issues"
+          if [ -z "$bugs" ]; then
+            exit 0
+          fi
+
+          # A bug fix proves the bug in the same PR: its first push holds only
+          # the failing tests, and the body's Reproduction section links that
+          # commit and its failing CI run. The check can't tell whether the run
+          # failed, only that both links are there. The section runs from a
+          # "Reproduction" heading to the next heading.
+          section=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | awk '
+            /^#+[ \t]/ { on = (tolower($0) ~ /^#+[ \t]+reproduction[ \t]*$/); next }
+            on')
+          repo_url="https://github\.com/$GITHUB_REPOSITORY"
+          missing=
+          printf '%s\n' "$section" | grep -qiE "$repo_url/commit/[0-9a-f]{7,40}" || missing="$missing a commit link,"
+          printf '%s\n' "$section" | grep -qiE "$repo_url/actions/runs/[0-9]+" || missing="$missing an Actions run link,"
+          if [ -z "$missing" ]; then
+            echo "Bug fix for$bugs links its reproduction"
+            exit 0
+          fi
+          message="A PR that closes a bug issue (${bugs# }) needs a Reproduction section that links the commit of its failing tests (https://github.com/$GITHUB_REPOSITORY/commit/<sha>) and their failing CI run (https://github.com/$GITHUB_REPOSITORY/actions/runs/<id>). Missing:${missing%,}."
+          if [ "$DRAFT" = true ]; then
+            echo "::notice::$message A draft passes without it; the check reruns when the PR is marked ready."
+            exit 0
+          fi
+          echo "::error::$message"
           exit 1

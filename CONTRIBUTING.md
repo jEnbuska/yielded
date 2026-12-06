@@ -46,15 +46,15 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm chang
 
 ## The rules
 
-|                                | Into `dev`                                                                                                                                                   | Into `main`                                                                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Allowed source                 | A PR that links an open issue, a bug's draft [reproduction PR](#fixing-a-bug), a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update | `dev` of this repository                                                                                                      |
-| Direct pushes                  | Refused, for everyone                                                                                                                                        | Refused, for everyone                                                                                                         |
-| Force-pushes and deletion      | Refused, for everyone                                                                                                                                        | Refused, for everyone                                                                                                         |
-| Must be up to date with target | No: a PR that's only behind `dev` can merge                                                                                                                  | Yes                                                                                                                           |
-| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's `Analyze` jobs and `CodeQL` check         | The same, with CodeQL's code scanning rule in place of its checks; on these PRs the checks job also runs the dependency audit |
-| How it lands                   | Rebase and merge                                                                                                                                             | Fast-forward, by hand until the Release workflow (#34)                                                                        |
-| Who merges                     | The maintainer                                                                                                                                               | The maintainer                                                                                                                |
+|                                | Into `dev`                                                                                                                                                              | Into `main`                                                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Allowed source                 | A PR that links an open issue (for a bug, with its [reproduction](#fixing-a-bug) linked), a `hotfix/*` branch in this repository, or a [Dependabot](#dependabot) update | `dev` of this repository                                                                                                      |
+| Direct pushes                  | Refused, for everyone                                                                                                                                                   | Refused, for everyone                                                                                                         |
+| Force-pushes and deletion      | Refused, for everyone                                                                                                                                                   | Refused, for everyone                                                                                                         |
+| Must be up to date with target | No: a PR that's only behind `dev` can merge                                                                                                                             | Yes                                                                                                                           |
+| Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's `Analyze` jobs and `CodeQL` check                    | The same, with CodeQL's code scanning rule in place of its checks; on these PRs the checks job also runs the dependency audit |
+| How it lands                   | Rebase and merge                                                                                                                                                        | Fast-forward, by hand until the Release workflow (#34)                                                                        |
+| Who merges                     | The maintainer                                                                                                                                                          | The maintainer                                                                                                                |
 
 Every CI job runs on every PR, whatever it changes, so a required check never waits for a job that was skipped. The jobs are in [`ci.yml`](.github/workflows/ci.yml).
 
@@ -66,16 +66,19 @@ Every CI job runs on every PR, whatever it changes, so a required check never wa
 4. Open the PR against `dev`, with `Closes #N`, `Fixes #N` or `Resolves #N` in its description. The issue has to be open; it closes when the PR merges. Title the PR with its branch name, and add a colon and a few words when the name doesn't explain it: `38-sync-reduce: return the value, not a Promise`.
 5. Rebase the branch onto `dev` when it conflicts with it (see [When a PR can merge](#when-a-pr-can-merge)). A PR that's only behind `dev` doesn't need it.
 
-A bug fix comes with a test that fails without it, shown failing first in a reproduction PR (see [Fixing a bug](#fixing-a-bug)). A new operator or resolver works in all three flows, is tested in each, and has JSDoc with an example whose shown output is the real output.
+A bug fix comes with a test that fails without it, shown failing in the same PR before the fix (see [Fixing a bug](#fixing-a-bug)). A new operator or resolver works in all three flows, is tested in each, and has JSDoc with an example whose shown output is the real output.
 
 When an issue is too big for one PR, split it. Pieces that can't be built on their own become [sub-issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-sub-issues) of the original issue (`gh issue create --parent <N>`). Work that can be built on its own becomes a separate issue. The same goes for whatever a PR leaves undone: move it to a sub-issue or a separate issue before the PR merges.
 
 ### Fixing a bug
 
-A bug fix comes in two PRs into `dev`, so the bug is proven by red CI before it's fixed:
+A bug fix comes in one PR into `dev`, with `Closes #N`, which proves the bug by red CI before it fixes it:
 
-1. **The reproduction PR**: a draft from `<N>-repro`, with only the new failing tests and `Reproduces #N` instead of `Closes #N`. Its red test jobs are the proof. It's never merged.
-2. **The fix PR**: `<N>-<name>`, on top of `<N>-repro`, with the fix, `Closes #N` and green CI.
+1. The first commit holds only the new tests, which fail without the fix: `<N> Add failing tests for <bug>`. Push it and open the PR as a draft.
+2. Once CI on that push has failed in the test jobs, and only there, add a "Reproduction" section to the PR description, linking that commit (`https://github.com/jEnbuska/yielded/commit/<sha>`) and the failing run (`https://github.com/jEnbuska/yielded/actions/runs/<id>`).
+3. Push the fix, with its `changes/<N>.md` entry. CI goes green and the PR is marked ready.
+
+A test for the bug that's added or changed later goes into a tests-only commit too, before the fix, with its own failing run linked. "Rebase and merge" keeps the tests-only commit in `dev`'s history, so its link keeps working, and a rebase that changes its SHA doesn't break it either: GitHub keeps the original for the PR. The `PR rules` check fails a ready PR that closes a `bug` issue without both links, but it can't tell whether the run failed.
 
 The details are in [`CLAUDE.md`](CLAUDE.md)'s "Branches, commits and PRs".
 
