@@ -42,13 +42,13 @@ export class ParallelYielded<T>
   ): IParallelYielded<TNext> {
     const nextGenerator = ParallelGenerator.create({
       generator: this.generator,
-      parallel: this._parallel,
+      parallel: this.parallelCount,
       signal: this.signal,
       ...next(...args),
     });
     return new ParallelYielded<TNext>(
       nextGenerator,
-      this._parallel,
+      this.parallelCount,
       this.signal,
     );
   }
@@ -72,7 +72,7 @@ export class ParallelYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
   ) {
-    return this.#next(flatMapParallel, callback, this.signal);
+    return this.#next(flatMapParallel, this.signal, callback);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
@@ -97,15 +97,15 @@ export class ParallelYielded<T>
       const proxy = this.signal.proxy();
       const nextGenerator = ParallelGenerator.create({
         generator: this.generator,
-        parallel: this._parallel,
+        parallel: this.parallelCount,
         signal: proxy,
         ...takeParallel<T>(this.signal, count),
       });
-      return new ParallelYielded<T>(nextGenerator, this._parallel, proxy);
+      return new ParallelYielded<T>(nextGenerator, this.parallelCount, proxy);
     }
     return new ParallelYielded(
       getEmptyAsyncGenerator<T>(),
-      this._parallel,
+      this.parallelCount,
       this.signal,
     );
   }
@@ -116,7 +116,7 @@ export class ParallelYielded<T>
 
   awaited(): IAsyncYielded<Awaited<T>> {
     return new AsyncYielded<Awaited<T>>(
-      parallelToAwaited(this.generator, this._parallel),
+      parallelToAwaited(this.generator, this.parallelCount),
       this.signal,
     );
   }
@@ -124,7 +124,7 @@ export class ParallelYielded<T>
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded(
-      parallelUpdate(this.generator, this._parallel, count, this.signal),
+      parallelUpdate(this.generator, this.signal, this.parallelCount, count),
       count,
       this.signal,
     );

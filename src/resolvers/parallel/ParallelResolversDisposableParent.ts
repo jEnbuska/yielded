@@ -29,10 +29,10 @@ export class ParallelResolversDisposableParent<
     }
   }
 
-  /** Iterates `source`, the pipeline in order, with `iterateAbortable`. */
+  /** Iterates `iterator`, the pipeline in order, with `iterateAbortable`. */
   protected iterate(
-    source: AsyncIterator<T>,
+    iterator: AsyncIterator<T>,
   ): AsyncGenerator<T, void, undefined> {
-    return iterateAbortable(this.signal, () => this.dispose(), source);
+    return iterateAbortable(this.signal, () => this.dispose(), iterator);
   }
 }

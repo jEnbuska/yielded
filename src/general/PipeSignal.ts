@@ -1,3 +1,4 @@
+import { ignoreError } from "./utils/ignoreError.ts";
 /**
  * What every `Yielded` holds of its pipeline, instead of its source, and the
  * operators and resolvers that need it get, instead of the user's
@@ -20,16 +21,16 @@ export interface PipeSignal {
 }
 
 /**
- * A pipeline's `PipeSignal`, for the user's `signal`. `Yielded.from` makes
- * one per pipeline, and only the operators and resolvers that stop what's
- * before them make another. `close` closes the source. `aborted` and
- * `throwIfAborted()` read `signal` directly, so they need no listener: it
- * listens to `signal` only once `promise` is read, until `abort()`.
+ * A pipeline's `PipeSignal`, for the user's `abortSignal`. `Yielded.from`
+ * makes one per pipeline, and only the operators and resolvers that stop
+ * what's before them make another. `close` closes the source. `aborted` and
+ * `throwIfAborted()` read `abortSignal` directly, so they need no listener:
+ * it listens to `abortSignal` only once `promise` is read, until `abort()`.
  */
 export class PipeController implements PipeSignal {
   readonly #resolvable = Promise.withResolvers<never>();
 
-  readonly #signal: AbortSignal | undefined;
+  readonly #abortSignal: AbortSignal | undefined;
 
   readonly #close: () => unknown;
 
@@ -37,44 +38,46 @@ export class PipeController implements PipeSignal {
 
   #listening = false;
 
-  readonly #onAbort = () => this.#resolvable.reject(this.#signal?.reason);
+  readonly #onAbort = () => this.#resolvable.reject(this.#abortSignal?.reason);
 
-  constructor(signal: AbortSignal | undefined, close: () => unknown) {
-    this.#signal = signal;
+  constructor(abortSignal: AbortSignal | undefined, close: () => unknown) {
+    this.#abortSignal = abortSignal;
     this.#close = close;
     // It's only ever raced: don't report it as unhandled when nothing waits.
-    this.#resolvable.promise.catch(() => {});
+    this.#resolvable.promise.catch(ignoreError);
   }
 
   abort(): unknown {
     this.#aborted = true;
     this.#resolvable.reject();
     if (this.#listening) {
-      this.#signal?.removeEventListener("abort", this.#onAbort);
+      this.#abortSignal?.removeEventListener("abort", this.#onAbort);
     }
     return this.#close();
   }
 
   get aborted(): boolean {
-    return this.#aborted || this.#signal?.aborted === true;
+    return this.#aborted || this.#abortSignal?.aborted === true;
   }
 
   get promise(): Promise<never> {
-    if (!this.#listening && !this.#aborted && this.#signal) {
+    if (!this.#listening && !this.#aborted && this.#abortSignal) {
       this.#listening = true;
-      if (this.#signal.aborted) this.#onAbort();
+      if (this.#abortSignal.aborted) this.#onAbort();
       else
-        this.#signal.addEventListener("abort", this.#onAbort, { once: true });
+        this.#abortSignal.addEventListener("abort", this.#onAbort, {
+          once: true,
+        });
     }
     return this.#resolvable.promise;
   }
 
   throwIfAborted(): void {
-    this.#signal?.throwIfAborted();
+    this.#abortSignal?.throwIfAborted();
   }
 
   proxy(): PipeSignal {
-    return new PipeController(this.#signal, () => this.abort());
+    return new PipeController(this.#abortSignal, () => this.abort());
   }
 }
 

@@ -36,8 +36,8 @@ export type IYieldedParallel<T> = {
 
 export function parallel<T>(
   generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
-  count: number,
   signal: PipeSignal,
+  count: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
@@ -56,10 +56,10 @@ export function parallel<T>(
  */
 export function parallelAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
-  count: number,
   signal: PipeSignal,
+  count: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
-  return parallel(oneReadAtATime(generator), count, signal);
+  return parallel(oneReadAtATime(generator), signal, count);
 }
 
 /** `generator`, with its reads made one at a time. */
@@ -79,9 +79,9 @@ function oneReadAtATime<T>(
 
 export function parallelUpdate<T>(
   generator: IYieldedParallelGenerator<T>,
+  signal: PipeSignal,
   currentParallel: number,
   nextParallel: number,
-  signal: PipeSignal,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",

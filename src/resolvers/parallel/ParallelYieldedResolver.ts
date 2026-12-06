@@ -36,7 +36,7 @@ export class ParallelYieldedResolver<T>
   extends ParallelResolversDisposableParent<T>
   implements IParallelYieldedResolver<T>
 {
-  protected _parallel: number;
+  protected readonly parallelCount: number;
 
   protected constructor(
     generator: IYieldedParallelGenerator<T>,
@@ -45,11 +45,11 @@ export class ParallelYieldedResolver<T>
   ) {
     super(generator, signal);
     assertIsValidParallel(parallel);
-    this._parallel = parallel;
+    this.parallelCount = parallel;
   }
 
   [Symbol.asyncIterator]() {
-    return this.iterate(parallelToAwaited(this.generator, this._parallel));
+    return this.iterate(parallelToAwaited(this.generator, this.parallelCount));
   }
 
   #apply<TReturn, TArgs extends any[]>(
@@ -59,7 +59,7 @@ export class ParallelYieldedResolver<T>
     return this.resolve((generator) =>
       ParallelGeneratorResolver.run({
         generator,
-        parallel: this._parallel,
+        parallel: this.parallelCount,
         signal: this.signal,
         ...cb(...args),
       }),
@@ -116,7 +116,7 @@ export class ParallelYieldedResolver<T>
   toSortedIncrementally(
     compare?: (previous: T, next: T) => IMaybeAsync<number>,
   ): Promise<T[]> {
-    return this.#apply(toSortedIncrementallyParallel, compare, this.signal);
+    return this.#apply(toSortedIncrementallyParallel, this.signal, compare);
   }
 
   toReversed() {
