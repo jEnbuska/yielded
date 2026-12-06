@@ -1,4 +1,4 @@
-import type { PipelineSignal } from "../../general/PipelineSignal.ts";
+import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 
 const done = { done: true, value: undefined } as const;
 

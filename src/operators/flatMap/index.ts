@@ -4,12 +4,12 @@ import type {
   INextYielded,
   IYieldedFlow,
   IYieldedIterableSource,
-} from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { PipelineSignal } from "../../general/PipelineSignal.ts";
+} from "../../flows/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { untilAbortedAsync } from "../utils/untilAbortedAsync.ts";
-import type { IParallelGeneratorSubConfig } from "../../generators/parallel/types.ts";
-import type { ICallbackReturn } from "../../generators/types.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/generatorTypes.ts";
+import type { ICallbackReturn } from "../types.ts";
 import {
   asyncIterableProviderToAsyncIterable,
   isAsyncIterableProvider,

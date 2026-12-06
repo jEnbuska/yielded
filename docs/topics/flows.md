@@ -145,4 +145,4 @@ TypeScript reports a method that isn't in the pipeline's flow.
 ## See also
 
 - Topics: [Order and concurrency in the parallel flow](parallel-order.md), [Abort signals](abort-signals.md), [Errors](errors.md), [Stopping early](stopping-early.md).
-- Operators: [`Yielded.from`](../from.md), [`awaited`](../../src/operators/awaited/README.md), [`parallel`](../../src/operators/parallel/README.md).
+- Operators: [`Yielded.from`](../../src/from/README.md), [`awaited`](../../src/operators/awaited/README.md), [`parallel`](../../src/operators/parallel/README.md).

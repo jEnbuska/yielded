@@ -20,7 +20,7 @@ Steps that yield to the next one. Methods without a link have no page yet; their
 
 Creating a pipeline and switching flows:
 
-- [`Yielded.from`](from.md)
+- [`Yielded.from`](../src/from/README.md)
 - [`awaited`](../src/operators/awaited/README.md)
 - [`parallel`](../src/operators/parallel/README.md)
 

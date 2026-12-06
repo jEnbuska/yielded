@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { ParallelGeneratorResolver } from "../../src/resolvers/parallel/ParallelGeneratorResolver.ts";
+import { ParallelGeneratorResolver } from "../../src/flows/parallel/ParallelGeneratorResolver.ts";
 import {
   MockDelayedValuesGenerator,
   MockIYieldedParallelGenerator,

@@ -1,7 +1,7 @@
-import type { IMaybeAsync } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { PipelineSignal } from "../../general/PipelineSignal.ts";
-import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
+import type { IMaybeAsync } from "../../flows/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
 
 export interface IYieldedToSortedIncrementally<T> {
   /**

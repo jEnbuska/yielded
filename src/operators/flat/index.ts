@@ -2,10 +2,10 @@ import type {
   IMaybeAwaited,
   INextYielded,
   IYieldedFlow,
-} from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../generators/parallel/types.ts";
-import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
+} from "../../flows/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/generatorTypes.ts";
+import type { IYieldedSyncGenerator } from "../../flows/sync/generatorTypes.ts";
 import { toFlatDepth } from "../utils/flat.ts";
 
 export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {

@@ -134,4 +134,4 @@ await Yielded.from(numbers(), { signal: controller.signal })
 ## See also
 
 - Topics: [The three flows](../../../docs/topics/flows.md), [Abort signals](../../../docs/topics/abort-signals.md), [Order and concurrency in the parallel flow](../../../docs/topics/parallel-order.md), [Errors](../../../docs/topics/errors.md), [Stopping early](../../../docs/topics/stopping-early.md).
-- Operators: [`parallel`](../parallel/README.md), to run items at once instead; [`takeWhile`](../takeWhile/README.md), which is used after `parallel(count)` through `awaited()`; [`Yielded.from`](../../../docs/from.md), which gives an async pipeline straight from an async source.
+- Operators: [`parallel`](../parallel/README.md), to run items at once instead; [`takeWhile`](../takeWhile/README.md), which is used after `parallel(count)` through `awaited()`; [`Yielded.from`](../../from/README.md), which gives an async pipeline straight from an async source.

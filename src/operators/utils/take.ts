@@ -1,4 +1,4 @@
-import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
+import type { IYieldedParallelGenerator } from "../../flows/parallel/generatorTypes.ts";
 
 const emptyAsyncGenerator: AsyncGenerator<any> = (async function* () {})();
 export function getEmptyAsyncGenerator<T>(): IYieldedParallelGenerator<T> {

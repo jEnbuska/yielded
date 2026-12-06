@@ -1,6 +1,6 @@
-import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { ICallbackReturn } from "../../generators/types.ts";
+import type { IMaybeAsync, IYieldedFlow } from "../../flows/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { ICallbackReturn } from "../../operators/types.ts";
 import type { IResolverReturn } from "../types.ts";
 
 export interface IYieldedReduce<

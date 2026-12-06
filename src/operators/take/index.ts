@@ -1,7 +1,7 @@
-import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
-import type { PipelineSignal } from "../../general/PipelineSignal.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IParallelGeneratorSubConfig } from "../../generators/parallel/types.ts";
+import type { INextYielded, IYieldedFlow } from "../../flows/types.ts";
+import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { IParallelGeneratorSubConfig } from "../../flows/parallel/generatorTypes.ts";
 
 export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
   /**

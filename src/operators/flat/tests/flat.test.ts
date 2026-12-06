@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { INextYielded, IYieldedFlow } from "../../../general/types.ts";
+import type { INextYielded, IYieldedFlow } from "../../../flows/types.ts";
 import { Yielded } from "../../../index.ts";
 import {
   createTestSets,

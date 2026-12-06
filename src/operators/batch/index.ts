@@ -2,10 +2,10 @@ import type {
   IMaybeAsync,
   INextYielded,
   IYieldedFlow,
-} from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import type { ICallbackReturn } from "../../generators/types.ts";
+} from "../../flows/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { IYieldedSyncGenerator } from "../../flows/sync/generatorTypes.ts";
+import type { ICallbackReturn } from "../types.ts";
 
 export interface IYieldedBatch<
   T,

@@ -141,4 +141,4 @@ When the pipeline stops early, with `take`, `first`, an error or an abort, the s
 ## See also
 
 - Topics: [Order and concurrency in the parallel flow](../../../docs/topics/parallel-order.md), [The three flows](../../../docs/topics/flows.md), [Abort signals](../../../docs/topics/abort-signals.md), [Errors](../../../docs/topics/errors.md), [Stopping early](../../../docs/topics/stopping-early.md).
-- Operators: [`awaited`](../awaited/README.md), to go back to one item at a time; [`Yielded.from`](../../../docs/from.md).
+- Operators: [`awaited`](../awaited/README.md), to go back to one item at a time; [`Yielded.from`](../../from/README.md).

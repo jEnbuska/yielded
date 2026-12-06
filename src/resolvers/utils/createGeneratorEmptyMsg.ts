@@ -1,4 +1,4 @@
-import type { IParallelResolverName } from "../parallel/ParallelGeneratorResolver.ts";
+import type { IParallelResolverName } from "../../flows/parallel/ParallelGeneratorResolver.ts";
 
 export function createGeneratorEmptyMsg(
   yielded: "Yielded" | "AsyncYielded" | "ParallelYielded",
