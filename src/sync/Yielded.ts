@@ -19,6 +19,7 @@ import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import {
   AsyncSource,
   type IYieldedSource,
+  PipeController,
   SyncSource,
 } from "../generators/source.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
@@ -140,7 +141,8 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
       const asyncSource = new AsyncSource(iterable, signal);
       return new AsyncYielded(asyncSource, asyncSource) as any;
     }
-    const syncSource = new SyncSource(iterable, signal);
+    const controller = new PipeController(signal);
+    const syncSource = new SyncSource(iterable, signal, controller);
     return new Yielded(syncSource, syncSource) as any;
   }
 
