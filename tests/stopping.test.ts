@@ -268,9 +268,10 @@ describe("#304: an error from the source's finally after an early stop", () => {
   }
 });
 
-// #347: a break out of a loop throws the error the source's finally throws
-// as the loop closes the pipeline, in every flow, as the resolvers do (#304).
-describe("#347: a break out of a loop throws the source's closing error", () => {
+// #347: a for await loop over a pipeline ends as it does over its source
+// alone: a break, or an error in its body, closes the source, and an error the
+// source's finally throws reaches the loop the same way.
+describe("#347: for await over a pipeline closes it as over its source", () => {
   function* breaking() {
     try {
       yield* [1, 2, 3];
@@ -283,43 +284,82 @@ describe("#347: a break out of a loop throws the source's closing error", () => 
     try {
       yield* [1, 2, 3];
     } finally {
+      await sleep(1);
       // eslint-disable-next-line no-unsafe-finally
       throw new Error("finally broke");
     }
   }
-  async function breakOut(iterable: AsyncIterable<number>) {
-    for await (const _ of iterable) break;
-  }
-  test("for...of over a sync pipeline", () => {
-    expect(() => {
-      for (const _ of Yielded.from(breaking())) break;
-    }).toThrow(new Error("finally broke"));
-  });
-  const pipelines: Record<string, () => AsyncIterable<number>> = {
-    "sync source, awaited()": () => Yielded.from(breaking()).awaited(),
-    "sync source, awaited().map()": () =>
-      Yielded.from(breaking())
-        .awaited()
-        .map((n) => n),
-    "async source": () => Yielded.from(breakingAsync()),
-    "async source, map()": () => Yielded.from(breakingAsync()).map((n) => n),
-    "sync source, parallel(2)": () => Yielded.from(breaking()).parallel(2),
-    "sync source, parallel(2).map()": () =>
-      Yielded.from(breaking())
-        .parallel(2)
-        .map((n) => n),
-    "async source, parallel(2)": () =>
-      Yielded.from(breakingAsync()).parallel(2),
+  const loops: Record<
+    string,
+    (iterable: AsyncIterable<number>) => Promise<void>
+  > = {
+    break: async (iterable) => {
+      for await (const _ of iterable) break;
+    },
+    "an error in the body": async (iterable) => {
+      for await (const _ of iterable) throw new Error("body");
+    },
+    "to the end": async (iterable) => {
+      for await (const _ of iterable);
+    },
   };
-  for (const [name, pipeline] of Object.entries(pipelines)) {
-    test(`for await over ${name} rejects with it, and leaves nothing unhandled`, async () => {
-      const outcome = await settleOf(() => breakOut(pipeline()));
-      expect(outcome).toStrictEqual({
-        error: new Error("finally broke"),
-        unhandled: 0,
-      });
-    });
+  const sources: Record<
+    string,
+    [
+      source: () => Iterable<number> | AsyncIterable<number>,
+      pipelines: Record<string, () => AsyncIterable<number>>,
+    ]
+  > = {
+    "sync source": [
+      breaking,
+      {
+        "awaited()": () => Yielded.from(breaking()).awaited(),
+        "awaited().map()": () =>
+          Yielded.from(breaking())
+            .awaited()
+            .map((n) => n),
+        "parallel(2)": () => Yielded.from(breaking()).parallel(2),
+        "parallel(2).map()": () =>
+          Yielded.from(breaking())
+            .parallel(2)
+            .map((n) => n),
+      },
+    ],
+    "async source": [
+      breakingAsync,
+      {
+        "from()": () => Yielded.from(breakingAsync()),
+        "map()": () => Yielded.from(breakingAsync()).map((n) => n),
+        "parallel(2)": () => Yielded.from(breakingAsync()).parallel(2),
+        "parallel(2).map()": () =>
+          Yielded.from(breakingAsync())
+            .parallel(2)
+            .map((n) => n),
+      },
+    ],
+  };
+  for (const [sourceName, [source, pipelines]] of Object.entries(sources)) {
+    for (const [loopName, loop] of Object.entries(loops)) {
+      for (const [name, pipeline] of Object.entries(pipelines)) {
+        test(`${sourceName} › ${name} › ${loopName}`, async () => {
+          const expected = await settleOf(() =>
+            loop(source() as AsyncIterable<number>),
+          );
+          expect(await settleOf(() => loop(pipeline()))).toStrictEqual(
+            expected,
+          );
+        });
+      }
+    }
   }
+
+  test("for...of over a sync pipeline throws it at a break, as over its source", () => {
+    const loop = (iterable: Iterable<number>) => () => {
+      for (const _ of iterable) break;
+    };
+    expect(loop(breaking())).toThrow(new Error("finally broke"));
+    expect(loop(Yielded.from(breaking()))).toThrow(new Error("finally broke"));
+  });
 });
 
 // #164: the parallel take stops right after its count-th item.
