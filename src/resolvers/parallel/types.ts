@@ -1,5 +1,5 @@
 import type { IYieldedGenerator } from "../../generators/types.ts";
-import type { IYieldedToSortedIncrementally } from "../apply/toSortedIncrementally.ts";
+import type { IYieldedToSortedIncrementally } from "../toSortedIncrementally/index.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 
 export interface IParallelYieldedResolver<T>

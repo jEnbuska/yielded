@@ -1,6 +1,6 @@
-import type { IYieldedBatch } from "../generators/apply/batch.ts";
-import type { IYieldedParallel } from "../generators/apply/parallel.ts";
-import type { IYieldedTakeWhile } from "../generators/apply/takeWhile.ts";
+import type { IYieldedBatch } from "../operators/batch/index.ts";
+import type { IYieldedParallel } from "../operators/parallel/index.ts";
+import type { IYieldedTakeWhile } from "../operators/takeWhile/index.ts";
 import type { ISharedYieldedOperations } from "../generators/types.ts";
 import type { IAsyncYieldedResolver } from "../resolvers/async/types.ts";
 

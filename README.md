@@ -160,12 +160,12 @@ Operators are the steps that yield to the next one. They are lazy: nothing runs 
 
 #### Slicing
 
-| Operator               | What it does                                                                                                                                                                                          |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `take(count)`          | Yields the first `count` items, then stops the pipeline.                                                                                                                                              |
-| `drop(count)`          | Skips the first `count` items and yields the rest.                                                                                                                                                    |
-| `dropLast(count)`      | Yields all but the last `count` items, holding `count` items back as it goes.                                                                                                                         |
-| `takeWhile(predicate)` | Yields items while `predicate` is `true`, then stops the pipeline. Not after `parallel(n)`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/takeWhile.md). |
+| Operator               | What it does                                                                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `take(count)`          | Yields the first `count` items, then stops the pipeline.                                                                                                                                                    |
+| `drop(count)`          | Skips the first `count` items and yields the rest.                                                                                                                                                          |
+| `dropLast(count)`      | Yields all but the last `count` items, holding `count` items back as it goes.                                                                                                                               |
+| `takeWhile(predicate)` | Yields items while `predicate` is `true`, then stops the pipeline. Not after `parallel(n)`. See [`takeWhile` in the docs](https://github.com/jEnbuska/yielded/blob/main/src/operators/takeWhile/README.md). |
 
 #### Transforming
 
@@ -282,7 +282,7 @@ Yielded.from([1, 2, 3]).toReversed();
 
 #### `toLast(count)`
 
-Return the last `count` values as an array, oldest first, or all of them if there are fewer. It reads the whole source, holding up to `count` values, and `toLast(0)` returns `[]` without reading it. In the parallel flow, they're the last `count` to finish. It replaces the `takeLast(count)` operator: to carry on after it, start a new pipeline with `Yielded.from(await pipeline.toLast(count))`. See [`toLast` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/resolvers/toLast.md).
+Return the last `count` values as an array, oldest first, or all of them if there are fewer. It reads the whole source, holding up to `count` values, and `toLast(0)` returns `[]` without reading it. In the parallel flow, they're the last `count` to finish. It replaces the `takeLast(count)` operator: to carry on after it, start a new pipeline with `Yielded.from(await pipeline.toLast(count))`. See [`toLast` in the docs](https://github.com/jEnbuska/yielded/blob/main/src/resolvers/toLast/README.md).
 
 ```typescript
 Yielded.from([1, 2, 3, 4, 5]).toLast(2);

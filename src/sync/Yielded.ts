@@ -1,21 +1,21 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
 import type { IMaybeAsync, IYieldedSignalOptions } from "../general/types.ts";
-import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
-import { syncToAwaited } from "../generators/apply/awaited.ts";
-import { untilAborted } from "../generators/apply/utils/untilAborted.ts";
-import { batchSync } from "../generators/apply/batch.ts";
-import { dropLastSync } from "../generators/apply/dropLast.ts";
-import { flatSync } from "../generators/apply/flat.ts";
-import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
-import { parallel } from "../generators/apply/parallel.ts";
-import { takeWhileSync } from "../generators/apply/takeWhile.ts";
-import { tapSync } from "../generators/apply/tap.ts";
+import type { IFlatMapSource } from "../operators/flatMap/index.ts";
+import { syncToAwaited } from "../operators/awaited/index.ts";
+import { untilAborted } from "../operators/utils/untilAborted.ts";
+import { batchSync } from "../operators/batch/index.ts";
+import { dropLastSync } from "../operators/dropLast/index.ts";
+import { flatSync } from "../operators/flat/index.ts";
+import { mapPairwiseSync } from "../operators/mapPairwise/index.ts";
+import { parallel } from "../operators/parallel/index.ts";
+import { takeWhileSync } from "../operators/takeWhile/index.ts";
+import { tapSync } from "../operators/tap/index.ts";
 import {
   isAsyncIterable,
   isIterable,
   isIterator,
-} from "../generators/apply/utils/iteration.ts";
+} from "../operators/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import { AsyncSource } from "../generators/AsyncSource.ts";
 import { SyncSource } from "../generators/SyncSource.ts";
@@ -70,7 +70,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * Yielded.from("abc").toArray(); // => ["a", "b", "c"]
    * ```
    *
-   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/from.md | Yielded.from in the docs}
    */
   static from<T>(
     iterable: Iterable<T, unknown, unknown>,
@@ -92,7 +92,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * Yielded.from(counter).toArray(); // => [0, 1, 2]
    * ```
    *
-   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/from.md | Yielded.from in the docs}
    */
   static from<T>(
     iterator: Iterator<T, unknown, unknown>,
@@ -117,7 +117,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *   .toArray(); // => [2, 4, 6]
    * ```
    *
-   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/from.md | Yielded.from in the docs}
    */
   static from<T>(
     promise: Promise<Iterable<T> | Iterator<T>>,
@@ -146,7 +146,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *   .toArray(); // => ["PAGE 1", "PAGE 2"]
    * ```
    *
-   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/from.md | Yielded.from in the docs}
+   * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/from.md | Yielded.from in the docs}
    */
   static from<T>(
     asyncIterable: IMaybeAsync<

@@ -4,12 +4,12 @@ import {
   type PipelineSignal,
 } from "../../src/general/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
-import { reduceAsync } from "../../src/resolvers/apply/reduce.ts";
+import { reduceAsync } from "../../src/resolvers/reduce/index.ts";
 import {
   toLastAsync,
   toLastParallel,
   toLastSync,
-} from "../../src/resolvers/apply/toLast.ts";
+} from "../../src/resolvers/toLast/index.ts";
 import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
