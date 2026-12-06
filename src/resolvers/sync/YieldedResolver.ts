@@ -1,6 +1,6 @@
 import { toCount } from "../../general/utils/count.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import type { PipeSignal } from "../../generators/source.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import { consumeSync } from "../apply/consume.ts";
 import { countSync } from "../apply/count.ts";
 import { firstSync } from "../apply/first.ts";

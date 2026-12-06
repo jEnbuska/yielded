@@ -1,7 +1,7 @@
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { PipeSignal } from "../source.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";

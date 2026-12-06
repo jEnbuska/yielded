@@ -1,4 +1,4 @@
-import type { PipeSignal } from "../../source.ts";
+import type { PipeSignal } from "../../../general/PipeSignal.ts";
 import { untilAborted } from "./untilAborted.ts";
 
 const done = { done: true, value: undefined } as const;

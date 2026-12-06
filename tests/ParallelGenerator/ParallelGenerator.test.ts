@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ParallelGenerator } from "../../src/generators/parallel/ParallelGenerator.ts";
-import { PipeController } from "../../src/generators/source.ts";
+import { PipeController } from "../../src/general/PipeSignal.ts";
 import { ParallelYielded } from "../../src/parallel/ParallelYielded.ts";
 import { delay } from "../utils/delay.ts";
 import { MockIYieldedParallelGenerator } from "../utils/MockGenerators.ts";

@@ -1,4 +1,4 @@
-import type { PipeSignal } from "../generators/source.ts";
+import type { PipeSignal } from "../general/PipeSignal.ts";
 
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
 export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {

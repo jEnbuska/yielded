@@ -17,7 +17,7 @@ import {
   untilAbortedAsync,
 } from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type { PipeSignal } from "../generators/source.ts";
+import type { PipeSignal } from "../general/PipeSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";

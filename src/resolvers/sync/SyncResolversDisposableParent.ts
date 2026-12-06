@@ -4,8 +4,7 @@ import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 /**
  * The sync flow's resolvers. They throw the signal's reason if it has
  * aborted before they run or by the time they're done. Between the two,
- * only the source checks it (`SyncSource`): it reads nothing after the
- * abort.
+ * only the source checks it: it reads nothing after the abort.
  */
 export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
   IYieldedSyncGenerator<T>
