@@ -1,6 +1,6 @@
 # The tests
 
-Rules for `tests/` and for each operator's and resolver's own tests, in `src/operators/<name>/tests/` and `src/resolvers/<name>/tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`src/operators/map/tests/map.test.ts`](../src/operators/map/tests/map.test.ts) and [`src/resolvers/reduce/tests/reduce.test.ts`](../src/resolvers/reduce/tests/reduce.test.ts) are the examples to follow.
+Rules for `tests/` and for each operator's and resolver's own tests, in `src/operators/<name>/tests/` and `src/resolvers/<name>/tests/`, and for the tests of sources, in `src/from/tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`src/operators/map/tests/map.test.ts`](../src/operators/map/tests/map.test.ts) and [`src/resolvers/reduce/tests/reduce.test.ts`](../src/resolvers/reduce/tests/reduce.test.ts) are the examples to follow.
 
 ## Layout
 

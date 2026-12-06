@@ -4,7 +4,7 @@ One mechanism stops a pipeline in every flow: its `IPipelineSignal`. Before addi
 
 ## The `IPipelineSignal`
 
-`general/PipelineSignal.ts`. `Yielded.from` makes one `PipelineController` per pipeline, over the user's `AbortSignal` if they gave one, and every `Yielded` of the pipeline holds it. Only `Yielded.from` knows the source: every step after it knows a generator and the `IPipelineSignal`.
+`pipeline/PipelineSignal.ts`. `Yielded.from` makes one `PipelineController` per pipeline, over the user's `AbortSignal` if they gave one, and every `Yielded` of the pipeline holds it. Only `Yielded.from` knows the source: every step after it knows a generator and the `IPipelineSignal`.
 
 - **Two kinds of abort.** The user's signal aborting is _the user's abort_: the resolver rejects, or throws, with its `reason`. `abort()` on the `IPipelineSignal` is _the pipeline's own abort_: the steps stop and the source closes, but nothing throws because of it, and the user's signal is never aborted.
 - **`aborted`** is true after either. **`throwIfAborted()`** throws only after the user's abort.
@@ -26,11 +26,11 @@ One mechanism stops a pipeline in every flow: its `IPipelineSignal`. Before addi
 - **The sync steps** are the native Iterator helpers and need nothing: the source stops them. `awaited()` reads them through `untilAborted`, because the consumer after it asks for its next item before the steps close, and a sync `flatMap` would otherwise pass on what it buffered.
 - **The async steps that call callbacks** read their input through `untilAbortedAsync`. It checks the signal before and after each read, and from its first read it closes its input at the abort, so the steps before a callback that never settles close at once (#269). It unsubscribes once it closes, so `flatMap`'s inner iterables, which use it too, keep nothing per item.
 - **The parallel steps:** each `ParallelGenerator` checks the signal when it's asked for an item, and reacts to the abort from its first `next()`. Aborting closes what it reads and the `onNext` generators it buffers.
-- **The resolvers** run through `PipelineRunner` and its `Sync`, `Async` and `Parallel` subclasses. Each throws, or rejects with, the user's `reason` if the signal has aborted before it runs or by the time it's done. The async and parallel ones race the run against the user's abort with `abortable` (`resolvers/abortable.ts`), so they reject at once, without waiting for the items in progress.
+- **The resolvers** run through `PipelineRunner` and its `Sync`, `Async` and `Parallel` subclasses. Each throws, or rejects with, the user's `reason` if the signal has aborted before it runs or by the time it's done. The async and parallel ones race the run against the user's abort with `abortable` (`pipeline/abortable.ts`), so they reject at once, without waiting for the items in progress.
 
 ## Errors
 
-An error from a callback or the source reaches the caller from the resolver. An error from closing the pipeline after the result is out has no caller left: catch it with `ignoreError` (`general/utils/ignoreError.ts`) so it isn't reported as unhandled. The exception is a parallel early stop, which awaits the close and rejects with its error (#304), unless a read of the source is still in flight.
+An error from a callback or the source reaches the caller from the resolver. An error from closing the pipeline after the result is out has no caller left: catch it with `ignoreError` (`utils/ignoreError.ts`) so it isn't reported as unhandled. The exception is a parallel early stop, which awaits the close and rejects with its error (#304), unless a read of the source is still in flight.
 
 ## Adding an operator or a resolver
 

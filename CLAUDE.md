@@ -7,7 +7,7 @@
 This file holds the rules that apply whatever the task. Each area's own rules are in a `CLAUDE.md` in its folder, which Claude Code loads once it reads, writes or edits a file there:
 
 - [`src/CLAUDE.md`](src/CLAUDE.md): the library's code, its public API and its docs.
-- [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests, the operator and resolver tables, and the shared tests they drive. Its rules also cover each operator's and resolver's own tests in `src/`, and `src/CLAUDE.md` points to it.
+- [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests, the operator and resolver tables, and the shared tests they drive. Its rules also cover the tests in `src/`, beside the code they test, and `src/CLAUDE.md` points to it.
 - [`.github/CLAUDE.md`](.github/CLAUDE.md): CI, workflows and repository settings.
 
 Before opening, updating, rebasing or marking ready a PR, or answering its comments or CI failures, use the `pull-requests` skill (`.claude/skills/pull-requests`). It has the steps and commands; the rules it follows are all in this file.
