@@ -7,7 +7,6 @@ const done = { done: true, value: undefined } as const;
  * next `next()` closes `iterable` and ends instead of reading on, and an item
  * whose read finished after the abort is dropped.
  *
- *
  * The pipeline wraps an operator's input in it, so a step that was waiting
  * when the signal aborted, or that a `parallel(n)` after it pulls again,
  * calls no callback and reads nothing more. `untilAbortedAsync` is its async
@@ -17,12 +16,7 @@ export function untilAborted<T>(
   iterable: Iterable<T>,
   signal: PipeSignal,
 ): Iterable<T> {
-  return {
-    [Symbol.iterator]() {
-      const iterator = iterable[Symbol.iterator]();
-      return new UntilAborted(iterator, signal);
-    },
-  };
+  return new UntilAborted(iterable[Symbol.iterator](), signal);
 }
 
 class UntilAborted<T> extends Iterator<T, undefined, undefined> {
