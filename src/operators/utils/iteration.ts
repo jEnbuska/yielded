@@ -6,16 +6,18 @@ export function isAsyncIterableProvider<T>(
   return isIterableProvider(value) || isAsyncIterable(value);
 }
 
+// `value != null` rather than truthiness: an empty string is iterable too
+// (#346).
 export function isAsyncIterable<T>(value: unknown): value is AsyncIterable<T> {
   return (
-    Boolean(value) &&
+    value != null &&
     typeof (value as AsyncIterable<any>)[Symbol.asyncIterator] === "function"
   );
 }
 
 export function isIterable<T>(value: unknown): value is Iterable<T> {
   return (
-    Boolean(value) &&
+    value != null &&
     typeof (value as Iterable<any>)[Symbol.iterator] === "function"
   );
 }
