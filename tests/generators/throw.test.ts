@@ -27,17 +27,18 @@ describe("a pipeline has no throw()", () => {
 describe("throw() on a sync pipeline's iterator", () => {
   const error = new Error("thrown in");
 
-  function* native<T>(iterator: Iterator<T>) {
+  function* native<T>(iterator: Iterable<T>) {
     yield* iterator;
   }
 
+  const iteratorOf = (pipeline: Iterable<number>) =>
+    pipeline[Symbol.iterator]() as Generator<number>;
+
   const lastSteps = {
     "the source": (source: Iterable<number>) =>
-      Yielded.from(source)[Symbol.iterator](),
+      iteratorOf(Yielded.from(source)),
     "a native helper": (source: Iterable<number>) =>
-      Yielded.from(source)
-        .map((n) => n * 2)
-        [Symbol.iterator](),
+      iteratorOf(Yielded.from(source).map((n) => n * 2)),
   };
 
   test.each(Object.entries(lastSteps))(
@@ -46,7 +47,7 @@ describe("throw() on a sync pipeline's iterator", () => {
       const input = tracked([1, 2, 3]);
       const iterator = iterate(input.sync());
       iterator.next();
-      expect(() => iterator.throw!(error)).toThrow(TypeError);
+      expect(() => iterator.throw(error)).toThrow(TypeError);
       expect(input.log).toEqual({ reads: 1, closed: true });
     },
   );
