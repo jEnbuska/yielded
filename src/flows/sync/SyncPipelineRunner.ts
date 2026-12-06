@@ -1,4 +1,4 @@
-import type { IYieldedSyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedSyncGenerator } from "./types.ts";
 import { PipelineRunner } from "../../pipeline/PipelineRunner.ts";
 
 /**

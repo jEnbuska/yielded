@@ -10,7 +10,7 @@ import type {
   IYieldedParallelGenerator,
   OnNextGenerator,
   OnNextIterable,
-} from "./generatorTypes.ts";
+} from "./types.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
 
 const returnResult: IteratorReturnResult<void | undefined> = {

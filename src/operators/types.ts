@@ -9,9 +9,9 @@ import type { IYieldedMap } from "./map/index.ts";
 import type { IYieldedMapPairwise } from "./mapPairwise/index.ts";
 import type { IYieldedTake } from "./take/index.ts";
 import type { IYieldedTap } from "./tap/index.ts";
-import type { IYieldedAsyncGenerator } from "../flows/async/generatorTypes.ts";
-import type { IYieldedParallelGenerator } from "../flows/parallel/generatorTypes.ts";
-import type { IYieldedSyncGenerator } from "../flows/sync/generatorTypes.ts";
+import type { IYieldedAsyncGenerator } from "../flows/async/types.ts";
+import type { IYieldedParallelGenerator } from "../flows/parallel/types.ts";
+import type { IYieldedSyncGenerator } from "../flows/sync/types.ts";
 
 export type IYieldedGenerator<
   T,

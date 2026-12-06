@@ -1,6 +1,6 @@
 import { assertIsValidParallel } from "../../utils/parallel.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
-import type { IYieldedParallelGenerator } from "./generatorTypes.ts";
+import type { IYieldedParallelGenerator } from "./types.ts";
 import type { ISharedYieldedResolver } from "../../resolvers/types.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
 

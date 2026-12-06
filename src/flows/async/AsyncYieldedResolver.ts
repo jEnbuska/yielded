@@ -1,6 +1,6 @@
 import type { IMaybeAsync } from "../types.ts";
 import { toCount } from "../../utils/count.ts";
-import type { IYieldedAsyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedAsyncGenerator, IAsyncYieldedResolver } from "./types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeAsync } from "../../resolvers/consume/index.ts";
 import { countAsync } from "../../resolvers/count/index.ts";
@@ -21,9 +21,8 @@ import { toReversedAsync } from "../../resolvers/toReversed/index.ts";
 import { toSetAsync } from "../../resolvers/toSet/index.ts";
 import { toSortedAsync } from "../../resolvers/toSorted/index.ts";
 import { toSortedIncrementallyAsync } from "../../resolvers/toSortedIncrementally/index.ts";
-import type { IYieldedResolver } from "../sync/resolverTypes.ts";
+import type { IYieldedResolver } from "../sync/types.ts";
 import { AsyncPipelineRunner } from "./AsyncPipelineRunner.ts";
-import type { IAsyncYieldedResolver } from "./resolverTypes.ts";
 
 export class AsyncYieldedResolver<T>
   extends AsyncPipelineRunner<T>

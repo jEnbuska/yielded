@@ -1,5 +1,5 @@
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
-import type { IYieldedSyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedSyncGenerator } from "./types.ts";
 
 const done = { done: true, value: undefined } as const;
 

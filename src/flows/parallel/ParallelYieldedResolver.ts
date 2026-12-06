@@ -2,7 +2,10 @@ import type { IMaybeAsync } from "../types.ts";
 import { toCount } from "../../utils/count.ts";
 import { assertIsValidParallel } from "../../utils/parallel.ts";
 import { parallelToAwaited } from "../../operators/awaited/index.ts";
-import type { IYieldedParallelGenerator } from "./generatorTypes.ts";
+import type {
+  IYieldedParallelGenerator,
+  IParallelYieldedResolver,
+} from "./types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeParallel } from "../../resolvers/consume/index.ts";
 import { countParallel } from "../../resolvers/count/index.ts";
@@ -22,14 +25,13 @@ import { toReversedParallel } from "../../resolvers/toReversed/index.ts";
 import { toSetParallel } from "../../resolvers/toSet/index.ts";
 import { toSortedParallel } from "../../resolvers/toSorted/index.ts";
 import { toSortedIncrementallyParallel } from "../../resolvers/toSortedIncrementally/index.ts";
-import type { IAsyncYieldedResolver } from "../async/resolverTypes.ts";
-import type { IYieldedResolver } from "../sync/resolverTypes.ts";
+import type { IAsyncYieldedResolver } from "../async/types.ts";
+import type { IYieldedResolver } from "../sync/types.ts";
 import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
 } from "./ParallelGeneratorResolver.ts";
 import { ParallelPipelineRunner } from "./ParallelPipelineRunner.ts";
-import type { IParallelYieldedResolver } from "./resolverTypes.ts";
 
 export class ParallelYieldedResolver<T>
   extends ParallelPipelineRunner<T>

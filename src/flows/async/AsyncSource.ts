@@ -1,6 +1,6 @@
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
-import type { IYieldedAsyncGenerator } from "./generatorTypes.ts";
+import type { IYieldedAsyncGenerator } from "./types.ts";
 
 const done = { done: true, value: undefined } as const;
 

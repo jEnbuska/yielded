@@ -1,5 +1,5 @@
 import type { IMaybeAsync } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { PipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
 
