@@ -25,6 +25,7 @@ import { YieldedResolver } from "./YieldedResolver.ts";
 import {
   isAsyncSource,
   toAsyncIterable,
+  toAbortSignal,
   toIterable,
 } from "../../from/index.ts";
 import type { IYieldedSignalOptions } from "../../from/index.ts";
@@ -49,7 +50,8 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * `options.signal` is an `AbortSignal` for the whole pipeline. While the
    * pipeline stays sync, the source reads nothing after the abort, and the
    * resolver throws its `reason` once it's done. After `awaited()` or
-   * `parallel()`, the resolver rejects with it.
+   * `parallel()`, the resolver rejects with it. A `signal` that isn't an
+   * `AbortSignal` or `undefined` throws a `TypeError`.
    *
    * @example
    * ```ts
@@ -146,19 +148,19 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   ): IAsyncYielded<T>;
 
   static from(source: any, options?: IYieldedSignalOptions) {
-    const signal = options?.signal;
+    const abortSignal = toAbortSignal(options?.signal);
     if (isAsyncSource(source)) {
       const iterable = toAsyncIterable(source);
-      const controller = new PipelineController(signal, () =>
+      const controller = new PipelineController(abortSignal, () =>
         asyncSource.return(),
       );
       const asyncSource = new AsyncSource(iterable, controller);
       return new AsyncYielded(asyncSource, controller) as any;
     }
-    // Before the controller, which listens to `signal`: a source that isn't
+    // Before the controller, which listens to `abortSignal`: a source that isn't
     // one throws without leaving a listener behind.
     const iterable = toIterable(source);
-    const controller = new PipelineController(signal, () =>
+    const controller = new PipelineController(abortSignal, () =>
       syncSource.return(),
     );
     const syncSource = new SyncSource(iterable, controller);

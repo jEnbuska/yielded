@@ -121,7 +121,7 @@ If the pipeline's signal aborts before an error is thrown, the resolver rejects 
 
 ## Errors from the methods themselves
 
-A method can also throw when it's called, before the pipeline runs, for an argument it rejects. For example, `parallel(count)` throws a `RangeError` for a `count` that isn't an integer from 1 to 50. Each method's page lists what it throws.
+A method can also throw when it's called, before the pipeline runs, for an argument it rejects. For example, `parallel(count)` throws a `RangeError` for a `count` that isn't an integer from 1 to 50, and `Yielded.from(source, { signal })` throws a `TypeError` for a `source` it can't read or a `signal` that isn't an `AbortSignal`. Each method's page lists what it throws.
 
 ## See also
 
