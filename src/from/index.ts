@@ -15,7 +15,8 @@ export type IYieldedSignalOptions = {
    * `reason`. In a pipeline that stays sync, the source reads nothing after
    * the abort, and the resolver throws the `reason` once it's done. It isn't
    * passed to the callbacks.
-   * `undefined` gives no signal.
+   * `undefined` gives no signal. Anything else that isn't an `AbortSignal`
+   * throws a `TypeError` when `Yielded.from` is called.
    */
   signal?: AbortSignal;
 };
@@ -39,6 +40,20 @@ export function toIterable(source: unknown): Iterable<unknown> {
   if (isIterator(source)) return Iterator.from(source);
   throw new TypeError(
     `Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
+  );
+}
+
+/**
+ * The `signal` option as the pipeline's `abortSignal`: an `AbortSignal` as it
+ * is, and `undefined` as no signal. Anything else throws a `TypeError`, when
+ * `Yielded.from` is called rather than once the pipeline runs.
+ */
+export function toAbortSignal(abortSignal: unknown): AbortSignal | undefined {
+  if (abortSignal === undefined || abortSignal instanceof AbortSignal) {
+    return abortSignal;
+  }
+  throw new TypeError(
+    `Yielded.from(source, { signal }): signal must be an AbortSignal or undefined, but got ${describe(abortSignal)}`,
   );
 }
 
