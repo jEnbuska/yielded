@@ -8,15 +8,13 @@ export type IYieldedParallelGenerator<TOut = unknown> = AsyncGenerator<
 
 export type OnNextGenerator<TOut> = AsyncGenerator<
   TOut,
-  // If STOP is returned, the parallel generator will stop processing further items and complete immediately.
-  // Note! STOP must be returd otherwise it will
-  undefined | void | "STOP",
+  undefined | void,
   void | undefined
 >;
 
 export type OnNextIterable<TOut> = AsyncIteratorObject<
   TOut,
-  undefined | void | "STOP",
+  undefined | void,
   undefined | void
 >;
 
