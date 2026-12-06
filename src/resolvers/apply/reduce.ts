@@ -1,16 +1,21 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
-import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
-import { getEmptySlot, isEmptySlot } from "./utils/emptySlot.ts";
 
-export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
+export interface IYieldedReduce<
+  T,
+  TFlow extends Exclude<IYieldedFlow, "parallel">,
+> {
   /**
    * See {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/reduce}
    *
    * Reduces the items produced by the generator into a single value.
+   *
+   * It's in the sync and async flows. After `parallel(count)`, switch to the
+   * async flow with `awaited()` first. Items then reach `reduce` in the order
+   * the parallel steps finish in, not the source's order; `parallel(1)` keeps
+   * the source's order.
    *
    * Iterates through all items in the generator, passing each item and
    * the accumulated result to the provided `reducer` function. The value
@@ -23,8 +28,8 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
    *    overload always returns a resolved value of type `TOut`.
    *    `initialValue` is a plain value in every flow, as in the native
    *    `reduce`: it is not awaited, so `await` a Promise before passing it.
-   *    In the async and parallel flows, the reducer may return a Promise,
-   *    which is awaited before the next call.
+   *    In the async flow, the reducer may return a Promise, which is
+   *    awaited before the next call.
    *
    * 2. **Without `initialValue`**
    *    The first item of the generator is used as the initial accumulator.
@@ -50,6 +55,14 @@ export interface IYieldedReduce<T, TFlow extends IYieldedFlow> {
    * // With `initialValue`
    * Yielded.from<number>([])
    *   .reduce((sum, n) => sum + n, 0) satisfies number // 0
+   * ```
+   * ```ts
+   * // After parallel steps
+   * await Yielded.from(ids)
+   *   .parallel(3)
+   *   .map(fetchPrice)
+   *   .awaited()
+   *   .reduce((sum, price) => sum + price, 0)
    * ```
    */
   reduce<TOut>(
@@ -97,49 +110,4 @@ export async function reduceAsync(
     acc = await reducer(acc, next, index++);
   }
   return acc;
-}
-
-export function reduceParallel<T>(
-  signal: PipelineSignal,
-  reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
-): IParallelResolverSubConfig<T, T>;
-export function reduceParallel<T, TOut>(
-  signal: PipelineSignal,
-  reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
-  initialValue: TOut,
-): IParallelResolverSubConfig<T, TOut>;
-export function reduceParallel(
-  signal: PipelineSignal,
-  reducer: (acc: unknown, next: unknown, index: number) => unknown,
-  ...rest: [unknown] | []
-): IParallelResolverSubConfig<unknown, unknown> {
-  let acc: unknown | symbol = rest.length ? rest[0]! : getEmptySlot();
-  let index = 0;
-  // One reducer call at a time, in the order the items resolve. Once one
-  // rejects, or the signal aborts, the chain skips the rest, so the reducer
-  // isn't called again.
-  let reduced: Promise<void> = Promise.resolve();
-  return {
-    name: "reduce",
-    onNext(value) {
-      reduced = reduced.then(async () => {
-        signal.throwIfAborted();
-        if (isEmptySlot(acc)) {
-          acc = value;
-          index++;
-          return;
-        }
-        acc = await reducer(acc, value, index++);
-      });
-      return reduced;
-    },
-    async onDone(resolve) {
-      if (!isEmptySlot(acc)) {
-        return resolve(acc);
-      }
-      throw new TypeError(
-        `ParallelYielded.reduce requires an initial value or an iterator that is not done.`,
-      );
-    },
-  };
 }

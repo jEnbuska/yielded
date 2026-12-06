@@ -9,7 +9,6 @@ import type { IYieldedGroupBy } from "./apply/groupBy.ts";
 import type { IYieldedLast } from "./apply/last.ts";
 import type { IYieldedMaxBy } from "./apply/maxBy.ts";
 import type { IYieldedMinBy } from "./apply/minBy.ts";
-import type { IYieldedReduce } from "./apply/reduce.ts";
 import type { IYieldedSome } from "./apply/some.ts";
 import type { IYieldedSumBy } from "./apply/sumBy.ts";
 import type { IYieldedToArray } from "./apply/toArray.ts";
@@ -20,7 +19,6 @@ import type { IYieldedToSorted } from "./apply/toSorted.ts";
 
 export interface ISharedYieldedResolver<T, TFlow extends IYieldedFlow>
   extends
-    IYieldedReduce<T, TFlow>, //
     IYieldedFind<T, TFlow>,
     IYieldedMaxBy<T, TFlow>,
     IYieldedSome<T, TFlow>,
