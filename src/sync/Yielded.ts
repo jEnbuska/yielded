@@ -18,7 +18,10 @@ import {
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
 import { AsyncSource } from "../generators/AsyncSource.ts";
 import { SyncSource } from "../generators/SyncSource.ts";
-import { PipeController, type PipeSignal } from "../general/PipeSignal.ts";
+import {
+  PipelineController,
+  type PipelineSignal,
+} from "../general/PipelineSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -26,7 +29,10 @@ import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
 import type { IYielded } from "./types.ts";
 
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
-  private constructor(generator: IYieldedSyncGenerator<T>, signal: PipeSignal) {
+  private constructor(
+    generator: IYieldedSyncGenerator<T>,
+    signal: PipelineSignal,
+  ) {
     super(generator, signal);
   }
 
@@ -132,11 +138,15 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     const signal = options?.signal;
     const iterable: any = Yielded.#extractIterable(source);
     if (isAsyncIterable(source) || source instanceof Promise) {
-      const controller = new PipeController(signal, () => asyncSource.return());
+      const controller = new PipelineController(signal, () =>
+        asyncSource.return(),
+      );
       const asyncSource = new AsyncSource(iterable, controller);
       return new AsyncYielded(asyncSource, controller) as any;
     }
-    const controller = new PipeController(signal, () => syncSource.return());
+    const controller = new PipelineController(signal, () =>
+      syncSource.return(),
+    );
     const syncSource = new SyncSource(iterable, controller);
     return new Yielded(syncSource, controller) as any;
   }
@@ -207,11 +217,11 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     );
   }
 
-  parallel(count: number): IParallelYielded<Awaited<T>> {
-    count = toParallelCount(count);
+  parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
+    parallelCount = toParallelCount(parallelCount);
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, this.signal, count),
-      count,
+      parallel(this.generator, this.signal, parallelCount),
+      parallelCount,
       this.signal,
     );
   }

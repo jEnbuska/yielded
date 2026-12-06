@@ -1,8 +1,8 @@
 import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
 import {
-  PipeController,
-  type PipeSignal,
-} from "../../src/general/PipeSignal.ts";
+  PipelineController,
+  type PipelineSignal,
+} from "../../src/general/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   reduceAsync,
@@ -41,16 +41,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    signal: PipeSignal,
+    signal: PipelineSignal,
     ...args: TArgs
   ): unknown;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    signal: PipeSignal,
+    signal: PipelineSignal,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    signal: PipeSignal,
+    signal: PipelineSignal,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**
@@ -112,7 +112,7 @@ export function runResolver<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
   const input = tracked(values, { throwOnRead });
-  const signal = new PipeController(undefined, () => {});
+  const signal = new PipelineController(undefined, () => {});
   const call = () => {
     switch (flow) {
       case "sync":
@@ -122,7 +122,7 @@ export function runResolver<TArgs extends unknown[]>(
       case "parallel":
         return ParallelGeneratorResolver.run({
           generator: input.async(),
-          parallel,
+          parallelCount: parallel,
           signal,
           ...spec.parallel!(signal, ...args),
         });

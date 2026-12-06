@@ -8,26 +8,26 @@ import { ignoreError } from "./utils/ignoreError.ts";
  * does. `throwIfAborted()` throws the user's signal's reason once it has
  * aborted. `promise` rejects at either abort, with that reason at the user's,
  * to race a read or a callback against. `proxy()` gives the steps after a
- * step that stops what's before it, such as `take`, a `PipeSignal` of their
+ * step that stops what's before it, such as `take`, a `PipelineSignal` of their
  * own: it aborts with the user's signal, and its `abort()` aborts this one
  * too, but this one's `abort()` leaves it alone.
  */
-export interface PipeSignal {
+export interface PipelineSignal {
   abort(): unknown;
   readonly aborted: boolean;
   throwIfAborted(): void;
   readonly promise: Promise<never>;
-  proxy(): PipeSignal;
+  proxy(): PipelineSignal;
 }
 
 /**
- * A pipeline's `PipeSignal`, for the user's `abortSignal`. `Yielded.from`
+ * A pipeline's `PipelineSignal`, for the user's `abortSignal`. `Yielded.from`
  * makes one per pipeline, and only the operators and resolvers that stop
  * what's before them make another. `close` closes the source. `aborted` and
  * `throwIfAborted()` read `abortSignal` directly, so they need no listener:
  * it listens to `abortSignal` only once `promise` is read, until `abort()`.
  */
-export class PipeController implements PipeSignal {
+export class PipelineController implements PipelineSignal {
   readonly #resolvable = Promise.withResolvers<never>();
 
   readonly #abortSignal: AbortSignal | undefined;
@@ -76,13 +76,13 @@ export class PipeController implements PipeSignal {
     this.#abortSignal?.throwIfAborted();
   }
 
-  proxy(): PipeSignal {
-    return new PipeController(this.#abortSignal, () => this.abort());
+  proxy(): PipelineSignal {
+    return new PipelineController(this.#abortSignal, () => this.abort());
   }
 }
 
-/** What `whenAborted` calls once each `PipeSignal` aborts. */
-const callbacks = new WeakMap<PipeSignal, Set<() => void>>();
+/** What `whenAborted` calls once each `PipelineSignal` aborts. */
+const callbacks = new WeakMap<PipelineSignal, Set<() => void>>();
 
 /**
  * Calls `callback` once `signal` aborts, at either abort, until the function
@@ -91,7 +91,7 @@ const callbacks = new WeakMap<PipeSignal, Set<() => void>>();
  * a read of each item would grow without end.
  */
 export function whenAborted(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   callback: () => void,
 ): () => void {
   let waiting = callbacks.get(signal);

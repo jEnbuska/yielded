@@ -1,4 +1,4 @@
-import type { PipeSignal } from "../general/PipeSignal.ts";
+import type { PipelineSignal } from "../general/PipelineSignal.ts";
 import { ignoreError } from "../general/utils/ignoreError.ts";
 
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
@@ -11,7 +11,7 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 
 /**
  * The base of every resolver: it holds the pipeline's last step and its
- * `PipeSignal`, which every step of the pipeline shares. A resolver closes
+ * `PipelineSignal`, which every step of the pipeline shares. A resolver closes
  * the pipeline once it settles: `SyncResolversDisposableParent` and
  * `AsyncResolversDisposableParent` do that for their flows.
  */
@@ -20,9 +20,9 @@ export class ResolversDisposableParent<
 > {
   protected readonly generator: T;
 
-  protected readonly signal: PipeSignal;
+  protected readonly signal: PipelineSignal;
 
-  constructor(generator: T, signal: PipeSignal) {
+  constructor(generator: T, signal: PipelineSignal) {
     this.generator = generator;
     this.signal = signal;
   }

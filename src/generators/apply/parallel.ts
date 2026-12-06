@@ -1,7 +1,7 @@
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
+import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
@@ -31,17 +31,17 @@ export type IYieldedParallel<T> = {
    *
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/parallel.md | parallel in the docs}
    */
-  parallel(count: number): IParallelYielded<Awaited<T>>;
+  parallel(parallelCount: number): IParallelYielded<Awaited<T>>;
 };
 
 export function parallel<T>(
   generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
-  signal: PipeSignal,
-  count: number,
+  signal: PipelineSignal,
+  parallelCount: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
-    parallel: count,
+    parallelCount,
     generator,
     signal,
   });
@@ -49,17 +49,17 @@ export function parallel<T>(
 
 /**
  * `parallel`, for the async flow, which reads one item at a time. The
- * parallel step asks for up to `count` items at once, so each read waits here
+ * parallel step asks for up to `parallelCount` items at once, so each read waits here
  * until the one before it settled. The source checks the signal when its read
  * starts, so no read starts after the abort: an async generator source would
  * otherwise queue the reads itself, where the signal can't stop them.
  */
 export function parallelAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
-  signal: PipeSignal,
-  count: number,
+  signal: PipelineSignal,
+  parallelCount: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
-  return parallel(oneReadAtATime(generator), signal, count);
+  return parallel(oneReadAtATime(generator), signal, parallelCount);
 }
 
 /** `generator`, with its reads made one at a time. */
@@ -79,14 +79,14 @@ function oneReadAtATime<T>(
 
 export function parallelUpdate<T>(
   generator: IYieldedParallelGenerator<T>,
-  signal: PipeSignal,
-  currentParallel: number,
-  nextParallel: number,
+  signal: PipelineSignal,
+  parallelCount: number,
+  nextParallelCount: number,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
-    parallel: nextParallel,
-    generator: parallelToAwaited(generator, currentParallel),
+    parallelCount: nextParallelCount,
+    generator: parallelToAwaited(generator, parallelCount),
     signal,
   });
 }

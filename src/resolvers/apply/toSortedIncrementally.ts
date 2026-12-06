@@ -1,6 +1,6 @@
 import type { IMaybeAsync } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
+import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 
 export interface IYieldedToSortedIncrementally<T> {
@@ -53,7 +53,7 @@ const MAX_CHUNK_SIZE = 256;
  * Once `signal` aborts, an insertion throws its reason instead of starting
  * another comparison (#253).
  */
-function createSortedList<T>(compareFn: ICompare<T>, signal: PipeSignal) {
+function createSortedList<T>(compareFn: ICompare<T>, signal: PipelineSignal) {
   const compare: ICompare<T> = (a, b) => {
     signal.throwIfAborted();
     return compareFn(a, b);
@@ -120,7 +120,7 @@ function defaultCompare(a: unknown, b: unknown): number {
 
 export async function toSortedIncrementallyAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
-  signal: PipeSignal,
+  signal: PipelineSignal,
   compareFn: ICompare<T> = defaultCompare,
 ): Promise<T[]> {
   const sorted = createSortedList(compareFn, signal);
@@ -131,7 +131,7 @@ export async function toSortedIncrementallyAsync<T>(
 }
 
 export function toSortedIncrementallyParallel<T>(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   compareFn: ICompare<T> = defaultCompare,
 ): IParallelResolverSubConfig<T, T[]> {
   const sorted = createSortedList(compareFn, signal);

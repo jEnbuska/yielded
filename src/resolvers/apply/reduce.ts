@@ -1,6 +1,6 @@
 import type { IMaybeAsync, IYieldedFlow } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
+import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import type { ICallbackReturn } from "../../generators/types.ts";
 import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
@@ -100,16 +100,16 @@ export async function reduceAsync(
 }
 
 export function reduceParallel<T>(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   reducer: (acc: T, next: T, index: number) => IMaybeAsync<T>,
 ): IParallelResolverSubConfig<T, T>;
 export function reduceParallel<T, TOut>(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   reducer: (acc: TOut, next: T, index: number) => IMaybeAsync<TOut>,
   initialValue: TOut,
 ): IParallelResolverSubConfig<T, TOut>;
 export function reduceParallel(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   reducer: (acc: unknown, next: unknown, index: number) => unknown,
   ...rest: [unknown] | []
 ): IParallelResolverSubConfig<unknown, unknown> {

@@ -102,18 +102,20 @@ export function throttle<TArgs extends any[], TReturn>(
     },
   );
 }
-export function assertIsValidParallel(parallel: number) {
-  if (!Number.isInteger(parallel)) {
-    throw new RangeError(`parallel must be an integer but got ${parallel}`);
-  }
-  if (parallel <= 0) {
+export function assertIsValidParallel(parallelCount: number) {
+  if (!Number.isInteger(parallelCount)) {
     throw new RangeError(
-      `parallel must be greater than 0, but got ${parallel}`,
+      `parallelCount must be an integer but got ${parallelCount}`,
     );
   }
-  if (parallel > 50) {
+  if (parallelCount <= 0) {
     throw new RangeError(
-      `parallel must must be 50 or less, but got ${parallel}`,
+      `parallelCount must be greater than 0, but got ${parallelCount}`,
+    );
+  }
+  if (parallelCount > 50) {
+    throw new RangeError(
+      `parallelCount must be 50 or less, but got ${parallelCount}`,
     );
   }
 }

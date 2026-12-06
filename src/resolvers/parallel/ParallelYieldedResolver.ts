@@ -3,7 +3,7 @@ import { toCount } from "../../general/utils/count.ts";
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
 import { parallelToAwaited } from "../../generators/apply/awaited.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
+import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import { consumeParallel } from "../apply/consume.ts";
 import { countParallel } from "../apply/count.ts";
 import { everyParallel } from "../apply/every.ts";
@@ -40,12 +40,12 @@ export class ParallelYieldedResolver<T>
 
   protected constructor(
     generator: IYieldedParallelGenerator<T>,
-    parallel: number,
-    signal: PipeSignal,
+    parallelCount: number,
+    signal: PipelineSignal,
   ) {
     super(generator, signal);
-    assertIsValidParallel(parallel);
-    this.parallelCount = parallel;
+    assertIsValidParallel(parallelCount);
+    this.parallelCount = parallelCount;
   }
 
   [Symbol.asyncIterator]() {
@@ -59,7 +59,7 @@ export class ParallelYieldedResolver<T>
     return this.resolve((generator) =>
       ParallelGeneratorResolver.run({
         generator,
-        parallel: this.parallelCount,
+        parallelCount: this.parallelCount,
         signal: this.signal,
         ...cb(...args),
       }),

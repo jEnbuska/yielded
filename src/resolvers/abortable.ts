@@ -1,4 +1,4 @@
-import { type PipeSignal, whenAborted } from "../general/PipeSignal.ts";
+import { type PipelineSignal, whenAborted } from "../general/PipelineSignal.ts";
 import { close } from "./ResolversDisposableParent.ts";
 import { ignoreError } from "../general/utils/ignoreError.ts";
 
@@ -9,7 +9,7 @@ import { ignoreError } from "../general/utils/ignoreError.ts";
  * the pipeline.
  */
 export async function abortable<TReturn>(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   run: () => Promise<TReturn>,
 ): Promise<TReturn> {
   signal.throwIfAborted();
@@ -42,7 +42,7 @@ export async function abortable<TReturn>(
  * `abortable`, and closes it and calls `dispose` once the iteration ends.
  */
 export async function* iterateAbortable<T>(
-  signal: PipeSignal,
+  signal: PipelineSignal,
   dispose: () => void,
   iterator: AsyncIterator<T>,
 ): AsyncGenerator<T, void, undefined> {

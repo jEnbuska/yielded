@@ -14,7 +14,7 @@ import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
 import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type { PipeSignal } from "../general/PipeSignal.ts";
+import type { PipelineSignal } from "../general/PipelineSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -25,7 +25,10 @@ export class AsyncYielded<T>
   extends AsyncYieldedResolver<T>
   implements IAsyncYielded<T>
 {
-  public constructor(generator: IYieldedAsyncGenerator<T>, signal: PipeSignal) {
+  public constructor(
+    generator: IYieldedAsyncGenerator<T>,
+    signal: PipelineSignal,
+  ) {
     super(generator, signal);
   }
 
@@ -67,7 +70,7 @@ export class AsyncYielded<T>
   #nextWithSignal<TNext, TArgs extends any[]>(
     next: (
       generator: IYieldedAsyncGenerator<T>,
-      signal: PipeSignal,
+      signal: PipelineSignal,
       ...args: TArgs
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
