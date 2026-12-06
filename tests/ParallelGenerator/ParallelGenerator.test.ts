@@ -1,13 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { ParallelGenerator } from "../../src/generators/parallel/ParallelGenerator.ts";
+import { PipeController } from "../../src/generators/source.ts";
 import { ParallelYielded } from "../../src/parallel/ParallelYielded.ts";
 import { delay } from "../utils/delay.ts";
 import { MockIYieldedParallelGenerator } from "../utils/MockGenerators.ts";
+
+/** A pipeline signal with no `AbortSignal` and no source to close. */
+const pipeSignal = () => new PipeController(undefined, () => {});
 
 describe("ParallelGenerator", () => {
   describe("handleNext", () => {
     test("empty generator, parallel 1", async () => {
       const generator = ParallelGenerator.create({
+        signal: pipeSignal(),
         name: "_test",
         generator: MockIYieldedParallelGenerator([]),
         parallel: 1,
@@ -20,6 +25,7 @@ describe("ParallelGenerator", () => {
     });
     test("empty generator, parallel 3", async () => {
       const generator = ParallelGenerator.create({
+        signal: pipeSignal(),
         name: "_test",
         generator: MockIYieldedParallelGenerator([]),
         parallel: 1,
@@ -33,6 +39,7 @@ describe("ParallelGenerator", () => {
 
     test("generator with one sync, parallel 1", async () => {
       const generator = ParallelGenerator.create<number, number>({
+        signal: pipeSignal(),
         name: "_test",
         generator: MockIYieldedParallelGenerator([1]),
         parallel: 1,
@@ -50,6 +57,7 @@ describe("ParallelGenerator", () => {
     test("generator with 5 sync, parallel 1", async () => {
       const values = [1, Promise.resolve(2), 3, 4, 5];
       const generator = ParallelGenerator.create<number, number>({
+        signal: pipeSignal(),
         name: "_test",
         generator: MockIYieldedParallelGenerator(values),
         parallel: 1,
@@ -69,6 +77,7 @@ describe("ParallelGenerator", () => {
     test("generator with 5 sync, parallel 5", async () => {
       const values = [1, Promise.resolve(2), 3, 4, 5];
       const generator = ParallelGenerator.create<number, number>({
+        signal: pipeSignal(),
         name: "_test",
         generator: MockIYieldedParallelGenerator(values),
         parallel: 5,
@@ -98,6 +107,7 @@ describe("ParallelGenerator", () => {
       const mock = MockIYieldedParallelGenerator(input);
       const array = await new ParallelYielded(
         ParallelGenerator.create<number, number>({
+          signal: pipeSignal(),
           generator: mock,
           parallel: 5,
           name: "_test",
@@ -106,7 +116,7 @@ describe("ParallelGenerator", () => {
           },
         }),
         5,
-        undefined,
+        pipeSignal(),
       ).toArray();
 
       const expected = inputTemplate
@@ -127,6 +137,7 @@ describe("ParallelGenerator", () => {
       const mock = MockIYieldedParallelGenerator(input);
       const array = await new ParallelYielded(
         ParallelGenerator.create<number, number>({
+          signal: pipeSignal(),
           generator: mock,
           parallel: 3,
           name: "_test",
@@ -135,7 +146,7 @@ describe("ParallelGenerator", () => {
           },
         }),
         3,
-        undefined,
+        pipeSignal(),
       ).toArray();
       expect(array).toStrictEqual([3, 2, 4, 1, 5]);
     });
@@ -151,6 +162,7 @@ describe("ParallelGenerator", () => {
       const mock = MockIYieldedParallelGenerator(input);
       const array = await new ParallelYielded(
         ParallelGenerator.create<number, number>({
+          signal: pipeSignal(),
           generator: mock,
           parallel: 2,
           name: "_test",
@@ -159,7 +171,7 @@ describe("ParallelGenerator", () => {
           },
         }),
         2,
-        undefined,
+        pipeSignal(),
       ).toArray();
       expect(array).toStrictEqual([2, 3, 4, 1, 5]);
     });

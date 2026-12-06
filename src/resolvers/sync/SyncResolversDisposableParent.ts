@@ -24,9 +24,9 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
     ...args: TArgs
   ): TReturn {
     try {
-      this.signal?.throwIfAborted();
+      this.signal.throwIfAborted();
       const result = resolver(this.iterate(), ...args);
-      this.signal?.throwIfAborted();
+      this.signal.throwIfAborted();
       return result;
     } finally {
       this.dispose();
@@ -40,9 +40,9 @@ export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
    */
   protected *iterate(): Generator<T, void, undefined> {
     try {
-      this.signal?.throwIfAborted();
+      this.signal.throwIfAborted();
       yield* this.generator;
-      this.signal?.throwIfAborted();
+      this.signal.throwIfAborted();
     } finally {
       this.dispose();
     }

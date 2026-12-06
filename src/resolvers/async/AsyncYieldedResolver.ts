@@ -31,7 +31,7 @@ export class AsyncYieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedAsyncGenerator<T>,
-    signal?: PipeSignal,
+    signal: PipeSignal,
   ) {
     super(generator, signal);
   }

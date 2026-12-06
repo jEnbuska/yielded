@@ -25,10 +25,7 @@ export class AsyncYielded<T>
   extends AsyncYieldedResolver<T>
   implements IAsyncYielded<T>
 {
-  public constructor(
-    generator: IYieldedAsyncGenerator<T>,
-    signal?: PipeSignal,
-  ) {
+  public constructor(generator: IYieldedAsyncGenerator<T>, signal: PipeSignal) {
     super(generator, signal);
   }
 
@@ -72,7 +69,7 @@ export class AsyncYielded<T>
   #nextWithSignal<TNext, TArgs extends any[]>(
     next: (
       generator: IYieldedAsyncGenerator<T>,
-      ...args: [...TArgs, PipeSignal | undefined]
+      ...args: [...TArgs, PipeSignal]
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {

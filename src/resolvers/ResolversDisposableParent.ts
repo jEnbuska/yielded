@@ -19,9 +19,9 @@ export class ResolversDisposableParent<
 > {
   protected readonly generator: T;
 
-  protected readonly signal?: PipeSignal;
+  protected readonly signal: PipeSignal;
 
-  constructor(generator: T, signal?: PipeSignal) {
+  constructor(generator: T, signal: PipeSignal) {
     this.generator = generator;
     this.signal = signal;
   }
@@ -34,7 +34,7 @@ export class ResolversDisposableParent<
    */
   protected dispose(): void {
     close(this.generator);
-    const closing = this.signal?.abort();
+    const closing = this.signal.abort();
     // An error from the source's `finally` here has no caller left to reach.
     if (closing instanceof Promise) closing.catch(() => {});
   }
@@ -48,7 +48,7 @@ export class ResolversDisposableParent<
     try {
       await this.generator.return?.(undefined);
     } finally {
-      await this.signal?.abort();
+      await this.signal.abort();
     }
   }
 }

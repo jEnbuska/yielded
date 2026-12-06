@@ -41,7 +41,7 @@ export class ParallelYieldedResolver<T>
   protected constructor(
     generator: IYieldedParallelGenerator<T>,
     parallel: number,
-    signal?: PipeSignal,
+    signal: PipeSignal,
   ) {
     super(generator, signal);
     assertIsValidParallel(parallel);

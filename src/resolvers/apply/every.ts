@@ -50,7 +50,7 @@ export async function everyAsync<T>(
 }
 
 export function everyParallel<T>(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   predicate: (value: T, index: number) => unknown,
 ): IParallelResolverSubConfig<T, boolean> {
   let index = 0;
@@ -59,8 +59,8 @@ export function everyParallel<T>(
     async onNext(value, resolve) {
       const match = await predicate(value, index++);
       // Only the first miss stops the pipeline: one after the abort is dropped.
-      if (match || signal?.aborted) return;
-      await signal?.abort();
+      if (match || signal.aborted) return;
+      await signal.abort();
       resolve(false);
     },
     onDone(resolve) {

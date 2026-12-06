@@ -55,15 +55,15 @@ export async function findAsync(
 }
 
 export function findParallel<T, TOut extends T = T>(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   predicate: (value: T, index: number) => value is TOut,
 ): IParallelResolverSubConfig<T, TOut | undefined>;
 export function findParallel<T>(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   predicate: (value: T, index: number) => unknown,
 ): IParallelResolverSubConfig<T, T | undefined>;
 export function findParallel(
-  signal: PipeSignal | undefined,
+  signal: PipeSignal,
   predicate: (value: unknown, index: number) => unknown,
 ): IParallelResolverSubConfig<unknown, unknown> {
   let index = 0;
@@ -72,8 +72,8 @@ export function findParallel(
     async onNext(value, resolve) {
       const match = await predicate(value, index++);
       // Only the first match stops the pipeline: one after the abort is dropped.
-      if (!match || signal?.aborted) return;
-      await signal?.abort();
+      if (!match || signal.aborted) return;
+      await signal.abort();
       resolve(value);
     },
     onDone(resolve) {
