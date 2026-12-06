@@ -1,6 +1,6 @@
 # `Yielded.from(source, options?)`
 
-Starts a pipeline over `source`: a sync pipeline over a sync iterable, an async one over an async iterable or a `Promise`.
+Starts a pipeline over `source`: a sync pipeline over a sync iterable or an iterator, an async one over an async iterable or a `Promise`.
 
 ```ts
 Yielded.from([1, 2, 3])
@@ -73,6 +73,16 @@ await Yielded.from({
 // => ["async"]
 ```
 
+An iterator is a source only if it's iterable, as generators and the native iterators are: an object with only a `next()` method throws a `TypeError` (see [Errors](#errors)). Wrap it with `Iterator.from` first:
+
+```ts
+let n = 0;
+const counter = { next: () => ({ value: n++, done: n > 3 }) };
+
+Yielded.from(Iterator.from(counter)).toArray();
+// => [0, 1, 2]
+```
+
 The items aren't awaited: an array of `Promise`s gives the `Promise`s. Call `awaited()` or `parallel(count)` to await them:
 
 ```ts
@@ -96,7 +106,7 @@ await Yielded.from(pages()).toArray();
 // => ["page 1", "page 2"]
 ```
 
-**A `Promise` gives an async pipeline too.** The pipeline awaits it when it runs, then reads the iterable it resolves to, sync or async:
+**A `Promise` gives an async pipeline too.** The pipeline awaits it when it runs, then reads the iterable or the iterator it resolves to, sync or async:
 
 ```ts
 await Yielded.from(Promise.resolve([1, 2, 3])).toArray();
@@ -140,7 +150,14 @@ When the pipeline stops before the source runs out, with `take`, `first`, an err
   // => "no data"
   ```
 
-- `null` and `undefined` throw a `TypeError` when `Yielded.from` is called.
+- A `source` that isn't an iterable, an async iterable, an iterator or a `Promise`, such as `5`, `{ a: 1 }`, `null` or `undefined`, throws a `TypeError` when `Yielded.from` is called, naming `Yielded.from` and the value:
+
+  ```ts
+  Yielded.from(5);
+  // => TypeError: Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got 5
+  ```
+
+- A `Promise` that resolves to anything else, such as `Promise.resolve(5)`, rejects the resolver with that `TypeError` once the pipeline awaits it.
 
 ## Edge cases
 

@@ -52,7 +52,9 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * `Map`, a generator or any other iterable. It reads nothing until a
    * resolver or a loop consumes the pipeline, and its resolvers return the
    * value itself. A value that is async iterable too is read through its
-   * `[Symbol.iterator]`, and still gives a sync pipeline.
+   * `[Symbol.iterator]`, and still gives a sync pipeline. A value that isn't
+   * an iterable, an async iterable or a `Promise`, such as an object with only
+   * a `next()` method, throws a `TypeError`.
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline. While the
    * pipeline stays sync, the source reads nothing after the abort, and the
@@ -98,7 +100,8 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   /**
    * Starts an async pipeline over the iterable `promise` resolves to. The
    * pipeline awaits it when it runs, and its resolvers return a `Promise`. A
-   * rejected `promise` rejects the resolver.
+   * rejected `promise` rejects the resolver, and so does one that resolves to
+   * a value `Yielded.from` doesn't take, with a `TypeError`.
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline: when it
    * aborts, the resolver rejects with its `reason`, and every step is closed,
