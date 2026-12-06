@@ -500,6 +500,56 @@ describe("the pipeline's signal", () => {
         1, 2,
       ]);
     });
+
+    test("the resolver throws the reason when the signal has already aborted", () => {
+      const controller = new AbortController();
+      controller.abort(abortReason);
+      const read = vi.fn();
+      const pipeline = Yielded.from([1, 2], { signal: controller.signal }).tap(
+        read,
+      );
+      expect(() => pipeline.toArray()).toThrow(abortReason);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    test("the resolver throws the reason once it's done, and the source reads nothing after the abort", () => {
+      const controller = new AbortController();
+      const seen: number[] = [];
+      const pipeline = Yielded.from([1, 2, 3, 4], {
+        signal: controller.signal,
+      }).map((n) => {
+        seen.push(n);
+        if (n === 2) controller.abort(abortReason);
+        return n;
+      });
+      expect(() => pipeline.toArray()).toThrow(abortReason);
+      expect(seen).toStrictEqual([1, 2]);
+    });
+
+    test("a resolver that stops early throws the reason too", () => {
+      const controller = new AbortController();
+      const pipeline = Yielded.from([1, 2], {
+        signal: controller.signal,
+      }).map((n) => {
+        controller.abort(abortReason);
+        return n;
+      });
+      expect(() => pipeline.first()).toThrow(abortReason);
+    });
+
+    test("for...of throws the reason once the signal aborts", () => {
+      const controller = new AbortController();
+      const seen: number[] = [];
+      expect(() => {
+        for (const n of Yielded.from([1, 2, 3], {
+          signal: controller.signal,
+        })) {
+          seen.push(n);
+          if (n === 2) controller.abort(abortReason);
+        }
+      }).toThrow(abortReason);
+      expect(seen).toStrictEqual([1, 2]);
+    });
   });
 
   // #271: parallel(n) asks an async generator for up to n items at once, and
