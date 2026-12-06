@@ -136,7 +136,7 @@ Most operators and resolvers are in all three flows. These aren't:
 
 - `awaited()` isn't on an async pipeline, which is already awaited.
 - `toSortedIncrementally` takes a comparator that may be async, so it's only in the async and parallel flows. In the sync flow, use `toSorted`.
-- `takeWhile` isn't after `parallel(count)`. Call `awaited()` first: it then stops at the first item to finish with `false`, since the items arrive in the order they finish in ([`takeWhile`](../operators/takeWhile.md#parallel)).
+- `takeWhile` isn't after `parallel(count)`. Call `awaited()` first: it then stops at the first item to finish with `false`, since the items arrive in the order they finish in ([`takeWhile`](../../src/operators/takeWhile/README.md#parallel)).
 - `batch` isn't after `parallel(count)` either. Call `awaited()` first: its batches then hold the items in the order they finish in, or in the source's order after `parallel(1)`.
 - `reduce` isn't after `parallel(count)` either. Call `awaited()` first, as in `.parallel(count).map(f).awaited().reduce(reducer, initialValue)`: it then gets the items in the order they finish in, or in the source's order after `parallel(1)`.
 
@@ -145,4 +145,4 @@ TypeScript reports a method that isn't in the pipeline's flow.
 ## See also
 
 - Topics: [Order and concurrency in the parallel flow](parallel-order.md), [Abort signals](abort-signals.md), [Errors](errors.md), [Stopping early](stopping-early.md).
-- Operators: [`Yielded.from`](../operators/from.md), [`awaited`](../operators/awaited.md), [`parallel`](../operators/parallel.md).
+- Operators: [`Yielded.from`](../from.md), [`awaited`](../../src/operators/awaited/README.md), [`parallel`](../../src/operators/parallel/README.md).

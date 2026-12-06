@@ -1,5 +1,5 @@
-import { parallelToAwaited } from "../../src/generators/apply/awaited.ts";
-import { mapAsync, mapParallel } from "../../src/generators/apply/map.ts";
+import { parallelToAwaited } from "../../src/operators/awaited/index.ts";
+import { mapAsync, mapParallel } from "../../src/operators/map/index.ts";
 import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
 import { ParallelGenerator } from "../../src/generators/parallel/ParallelGenerator.ts";
 import type { IParallelGeneratorSubConfig } from "../../src/generators/parallel/types.ts";

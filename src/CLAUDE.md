@@ -59,7 +59,7 @@ A method without a page yet keeps its full JSDoc as its reference until its page
 
 ### A method's page
 
-[`docs/operators/takeWhile.md`](../docs/operators/takeWhile.md) is the template. Its `##` sections, in this order, leaving out any that has nothing to say:
+[`docs/operators/takeWhile.md`](operators/takeWhile/README.md) is the template. Its `##` sections, in this order, leaving out any that has nothing to say:
 
 1. The title, `` # `<name>(<parameters>)` ``, then a one-line summary and the base example.
 2. **Base behaviour:** what it does, in the sync flow's terms.

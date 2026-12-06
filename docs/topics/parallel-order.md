@@ -50,7 +50,7 @@ await Yielded.from([300, 100, 200])
   ```
 
 - An operator that depends on the order, such as `take` or `mapPairwise`, works on the order the items reach it in. An async callback of its own runs for up to `count` items at once too, and the operator can follow the order those callbacks finish in, which can change from run to run. Each such operator's page says what that means for it.
-- `awaited()` after `parallel(count)` takes the items one at a time, in the order they arrive. It doesn't bring back the source's order, so a `takeWhile` after it stops at the first item to finish with `false` ([`takeWhile`](../operators/takeWhile.md#parallel)).
+- `awaited()` after `parallel(count)` takes the items one at a time, in the order they arrive. It doesn't bring back the source's order, so a `takeWhile` after it stops at the first item to finish with `false` ([`takeWhile`](../../src/operators/takeWhile/README.md#parallel)).
 
 To keep the source's order, use `awaited()` instead of `parallel(count)`, or sort the result.
 

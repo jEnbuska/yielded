@@ -1,6 +1,6 @@
 # The tests
 
-Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`generators/map.test.ts`](generators/map.test.ts) and [`resolvers/reduce.test.ts`](resolvers/reduce.test.ts) are the examples to follow.
+Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Operators and resolvers are tested from two tables, which drive the tests every method shares, while each method's own file tests only what's its own (#87). [`generators/map.test.ts`](../src/operators/map/tests/map.test.ts) and [`resolvers/reduce.test.ts`](../src/resolvers/reduce/tests/reduce.test.ts) are the examples to follow.
 
 ## Layout
 

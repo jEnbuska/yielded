@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { toFlatDepth } from "../../src/generators/apply/utils/flat.ts";
+import { toFlatDepth } from "../../src/operators/utils/flat.ts";
 
 // toFlatDepth coerces flat's depth the way Array.prototype.flat does.
 describe("toFlatDepth", () => {

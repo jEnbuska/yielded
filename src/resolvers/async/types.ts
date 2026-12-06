@@ -1,5 +1,5 @@
-import type { IYieldedReduce } from "../apply/reduce.ts";
-import type { IYieldedToSortedIncrementally } from "../apply/toSortedIncrementally.ts";
+import type { IYieldedReduce } from "../reduce/index.ts";
+import type { IYieldedToSortedIncrementally } from "../toSortedIncrementally/index.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 
 export interface IAsyncYieldedResolver<T>

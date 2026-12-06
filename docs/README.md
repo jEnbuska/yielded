@@ -20,16 +20,16 @@ Steps that yield to the next one. Methods without a link have no page yet; their
 
 Creating a pipeline and switching flows:
 
-- [`Yielded.from`](operators/from.md)
-- [`awaited`](operators/awaited.md)
-- [`parallel`](operators/parallel.md)
+- [`Yielded.from`](from.md)
+- [`awaited`](../src/operators/awaited/README.md)
+- [`parallel`](../src/operators/parallel/README.md)
 
 Slicing:
 
 - `take`
 - `drop`
 - `dropLast`
-- [`takeWhile`](operators/takeWhile.md)
+- [`takeWhile`](../src/operators/takeWhile/README.md)
 
 Transforming:
 
@@ -54,7 +54,7 @@ Collecting:
 - `toSet`
 - `toSorted`
 - `toReversed`
-- [`toLast`](resolvers/toLast.md)
+- [`toLast`](../src/resolvers/toLast/README.md)
 - `groupBy`
 
 Reducing:

@@ -1,20 +1,20 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
 import type { IMaybeAsync } from "../general/types.ts";
-import type { IFlatMapSource } from "../generators/apply/flatMap.ts";
+import type { IFlatMapSource } from "../operators/flatMap/index.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
-import { parallelToAwaited } from "../generators/apply/awaited.ts";
-import { dropParallel } from "../generators/apply/drop.ts";
-import { dropLastParallel } from "../generators/apply/dropLast.ts";
-import { filterParallel } from "../generators/apply/filter.ts";
-import { flatParallel } from "../generators/apply/flat.ts";
-import { flatMapParallel } from "../generators/apply/flatMap.ts";
-import { mapParallel } from "../generators/apply/map.ts";
-import { mapPairwiseParallel } from "../generators/apply/mapPairwise.ts";
-import { parallelUpdate } from "../generators/apply/parallel.ts";
-import { takeParallel } from "../generators/apply/take.ts";
-import { tapParallel } from "../generators/apply/tap.ts";
-import { getEmptyAsyncGenerator } from "../generators/apply/utils/take.ts";
+import { parallelToAwaited } from "../operators/awaited/index.ts";
+import { dropParallel } from "../operators/drop/index.ts";
+import { dropLastParallel } from "../operators/dropLast/index.ts";
+import { filterParallel } from "../operators/filter/index.ts";
+import { flatParallel } from "../operators/flat/index.ts";
+import { flatMapParallel } from "../operators/flatMap/index.ts";
+import { mapParallel } from "../operators/map/index.ts";
+import { mapPairwiseParallel } from "../operators/mapPairwise/index.ts";
+import { parallelUpdate } from "../operators/parallel/index.ts";
+import { takeParallel } from "../operators/take/index.ts";
+import { tapParallel } from "../operators/tap/index.ts";
+import { getEmptyAsyncGenerator } from "../operators/utils/take.ts";
 import { ParallelGenerator } from "../generators/parallel/ParallelGenerator.ts";
 import type {
   IParallelGeneratorSubConfig,
