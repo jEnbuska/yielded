@@ -1,6 +1,10 @@
 import type { IYieldedFlow } from "../../general/types.ts";
+import type { PipeSignal } from "../../generators/source.ts";
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
+import {
+  type IParallelResolverSubConfig,
+  resolveEarly,
+} from "../parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 
 export interface IYieldedSome<T, TFlow extends IYieldedFlow> {
@@ -49,13 +53,14 @@ export async function someAsync<T>(
 
 export function someParallel<T>(
   predicate: (value: T, index: number) => unknown,
+  signal: PipeSignal | undefined,
 ): IParallelResolverSubConfig<T, boolean> {
   let index = 0;
   return {
     name: "some",
     async onNext(value, resolve) {
       const match = await predicate(value, index++);
-      if (match) resolve(true);
+      if (match) await resolveEarly(signal, resolve, true);
     },
     onDone(resolve) {
       resolve(false);

@@ -130,7 +130,10 @@ export class ParallelGenerator<
       case "aborted": {
         if (this.#state === "aborted") return;
         this.#state = state;
-        void this.#generator.return?.();
+        const closing = this.#generator.return?.();
+        // The resolver that stopped the pipeline gets an error from closing
+        // the source from the signal's abort (#304): don't leave it unhandled.
+        if (closing instanceof Promise) closing.catch(() => {});
         for (const next of this.#queue) {
           if (this.#error) {
             next.reject(this.#error);
