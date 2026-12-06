@@ -17,8 +17,10 @@ Every operator and resolver exists in up to three flows, chosen by the pipeline 
 
 Where things are:
 
-- `generators/apply/<name>.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Async` and `<name>Parallel` implementations, and `<name>Sync` unless the sync flow calls a native Iterator helper (see below).
-- `resolvers/apply/<name>.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `resolvers/{sync,async,parallel}/*Resolver.ts`.
+- `operators/<name>/index.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Async` and `<name>Parallel` implementations, and `<name>Sync` unless the sync flow calls a native Iterator helper (see below).
+- `resolvers/<name>/index.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `resolvers/{sync,async,parallel}/*Resolver.ts`.
+- Beside each `index.ts`: the method's page, `README.md` ("Docs" below), and its own tests, in `tests/`. Those tests follow [`tests/CLAUDE.md`](../tests/CLAUDE.md): read it before writing or changing one.
+- `operators/utils/` and `resolvers/utils/`: helpers that several operators or resolvers share.
 - `generators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow` and `INextYielded` (`general/types.ts`) and `IResolverReturn` (`resolvers/types.ts`).
 
 Rules:
@@ -47,8 +49,8 @@ Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`,
 
 The docs are in three places, and only one of them is the reference:
 
-- **The `docs/` page is the reference.** Each operator has `docs/operators/<name>.md`, each resolver `docs/resolvers/<name>.md`: every flow, what it buffers and reads ahead, how it stops, what it throws, edge cases and examples. Rules many methods share are in `docs/topics/`, and pages link to them rather than repeat them. `docs/README.md` is the index and links every page.
-- **The JSDoc summarises and links.** On the method's interface in `apply/`, about 20 lines at most: what it does and its base behaviour, one sentence for each flow difference that can surprise, one or two examples, and the `@see` link to its page.
+- **The method's page is the reference.** Each operator has `operators/<name>/README.md`, each resolver `resolvers/<name>/README.md`: every flow, what it buffers and reads ahead, how it stops, what it throws, edge cases and examples. Rules many methods share are in `docs/topics/`, and pages link to them rather than repeat them. `docs/README.md` is the index and links every page.
+- **The JSDoc summarises and links.** On the method's interface in its `index.ts`, about 20 lines at most: what it does and its base behaviour, one sentence for each flow difference that can surprise, one or two examples, and the `@see` link to its page.
 - **The README summarises.** One line per method and a link to its page.
 
 A method without a page yet keeps its full JSDoc as its reference until its page is written ([#278](https://github.com/jEnbuska/yielded/issues/278) and its sub-issues). None of the three may contradict another.
@@ -59,7 +61,7 @@ A method without a page yet keeps its full JSDoc as its reference until its page
 
 ### A method's page
 
-[`docs/operators/takeWhile.md`](operators/takeWhile/README.md) is the template. Its `##` sections, in this order, leaving out any that has nothing to say:
+[`operators/takeWhile/README.md`](operators/takeWhile/README.md) is the template. Its `##` sections, in this order, leaving out any that has nothing to say:
 
 1. The title, `` # `<name>(<parameters>)` ``, then a one-line summary and the base example.
 2. **Base behaviour:** what it does, in the sync flow's terms.
@@ -74,15 +76,15 @@ A topic page explains one rule for every method it applies to, with an example o
 
 ### Links
 
-- From the JSDoc, the README and anything else outside `docs/`, link the page on `main` with an absolute URL. In the JSDoc, it's the last tag:
+- From the JSDoc, the README and anything else that isn't a page, link the page on `main` with an absolute URL. In the JSDoc, it's the last tag:
 
   ```ts
-  @see {@link https://github.com/jEnbuska/yielded/blob/main/docs/operators/<name>.md | <name> in the docs}
+  @see {@link https://github.com/jEnbuska/yielded/blob/main/src/operators/<name>/README.md | <name> in the docs}
   ```
 
-  In the README: ``See [`<name>` in the docs](https://github.com/jEnbuska/yielded/blob/main/docs/operators/<name>.md).``
+  In the README: ``See [`<name>` in the docs](https://github.com/jEnbuska/yielded/blob/main/src/operators/<name>/README.md).``
 
   `main` only gets releases, so a published version links to the latest release's docs. A page added on `dev` 404s until the next release; that's expected.
 
-- Inside `docs/`, link other pages with relative paths, such as `../topics/stopping-early.md`, or `../topics/parallel-order.md#reading-ahead` for a section, so they work on every branch.
+- From one page to another (the methods' `README.md` and the pages in `docs/`), link with relative paths, such as `../../../docs/topics/stopping-early.md` from a method's page, or `../../../docs/topics/parallel-order.md#reading-ahead` for a section, so they work on every branch.
 - A method without a page is named in code formatting, with no link.
