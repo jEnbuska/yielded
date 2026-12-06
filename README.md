@@ -402,21 +402,21 @@ Yielded.from([1, 2, 3, 4, 5]).count();
 // => 5
 ```
 
-#### `sumBy(selector?)`
+#### `sumBy(selector)`
 
-Sum all values, optionally using a selector function.
+Sum the numbers the selector function returns for each value.
 
 ```typescript
-Yielded.from([1, 2, 3, 4, 5]).sumBy();
+Yielded.from([1, 2, 3, 4, 5]).sumBy((n) => n);
 // => 15
 
 Yielded.from([{ x: 1 }, { x: 2 }, { x: 3 }]).sumBy((obj) => obj.x);
 // => 6
 ```
 
-#### `minBy(selector?, defaultValue?)`
+#### `minBy(selector, defaultValue?)`
 
-Find the minimum value, optionally using a selector function.
+Find the value for which the selector function returns the smallest number.
 
 **Note:** Without `defaultValue`, throws a `TypeError` if the iterator is empty.
 
@@ -434,14 +434,14 @@ Yielded.from<{ x: number }>([]).minBy((obj) => obj.x);
 // Throws TypeError
 ```
 
-#### `maxBy(selector?, defaultValue?)`
+#### `maxBy(selector, defaultValue?)`
 
-Find the maximum value, optionally using a selector function.
+Find the value for which the selector function returns the largest number.
 
 **Note:** Without `defaultValue`, throws a `TypeError` if the iterator is empty.
 
 ```typescript
-Yielded.from([3, 1, 4, 1, 5]).maxBy();
+Yielded.from([3, 1, 4, 1, 5]).maxBy((n) => n);
 // => 5
 
 Yielded.from([{ x: 3 }, { x: 1 }, { x: 2 }]).maxBy((obj) => obj.x);
