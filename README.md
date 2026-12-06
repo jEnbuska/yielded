@@ -110,7 +110,7 @@ Yielded.from(asyncGenerator(), { signal: controller.signal });
 
 An `AbortSignal` stops a pipeline where it waits: on an async source, after `awaited()` and after `parallel(n)`. Give it to `Yielded.from(source, { signal })`, with any source, and it covers the whole pipeline. `awaited()` and `parallel(n)` take no signal.
 
-In a pipeline that stays sync, only the source checks the signal: it reads nothing after the abort, and the resolver returns what was read, without throwing. To stop one on a condition, use `takeWhile`, `find` or `take`. `{ signal: undefined }` gives no signal.
+In a pipeline that stays sync, the source reads nothing after the abort, and the resolver throws the signal's `reason` once it's done. To stop one on a condition, use `takeWhile`, `find` or `take`. `{ signal: undefined }` gives no signal.
 
 ```typescript
 const controller = new AbortController();

@@ -119,18 +119,25 @@ const pages = Yielded.from(urls, { signal: controller.signal })
 
 ## A pipeline that stays sync
 
-In a pipeline that stays sync, only the source checks the signal: it reads nothing once the signal has aborted, and is closed. The resolver doesn't throw: it returns what was read before the abort.
+In a pipeline that stays sync, the source reads nothing once the signal has aborted, and is closed. Nothing can stop a sync callback that's running, so the resolver, or a `for...of` loop, throws the signal's `reason` once it's done, or before it starts if the signal had already aborted.
 
 ```ts
 const controller = new AbortController();
+const seen = [];
 
-Yielded.from([1, 2, 3, 4], { signal: controller.signal })
-  .map((n) => {
-    if (n === 2) controller.abort();
-    return n;
-  })
-  .toArray();
-// => [1, 2]
+try {
+  Yielded.from([1, 2, 3, 4], { signal: controller.signal })
+    .map((n) => {
+      seen.push(n);
+      if (n === 2) controller.abort();
+      return n;
+    })
+    .toArray();
+} catch (error) {
+  error === controller.signal.reason;
+  // => true
+}
+// seen is [1, 2]
 ```
 
 To stop a sync pipeline on a condition, use `take`, [`takeWhile`](../operators/takeWhile.md), `find` or `some` ([Stopping early](stopping-early.md)). Once the pipeline becomes async with `awaited()` or `parallel(count)`, the signal works as above, and covers the sync steps before them too.
