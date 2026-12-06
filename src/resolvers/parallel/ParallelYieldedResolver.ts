@@ -90,7 +90,7 @@ export class ParallelYieldedResolver<T>
   }
 
   every(...args: Parameters<IAsyncYieldedResolver<T>["every"]>) {
-    return this.#apply(everyParallel, ...args, this.signal);
+    return this.#apply(everyParallel, this.signal, ...args);
   }
 
   find<TOut extends T>(
@@ -101,11 +101,11 @@ export class ParallelYieldedResolver<T>
 
   find(...args: Parameters<IAsyncYieldedResolver<T>["find"]>) {
     // @ts-expect-error
-    return this.#apply(findParallel, ...args, this.signal);
+    return this.#apply(findParallel, this.signal, ...args);
   }
 
   some(...args: Parameters<IAsyncYieldedResolver<T>["some"]>) {
-    return this.#apply(someParallel, ...args, this.signal);
+    return this.#apply(someParallel, this.signal, ...args);
   }
 
   toSorted(...args: Parameters<IYieldedResolver<T>["toSorted"]>) {
