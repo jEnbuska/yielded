@@ -504,7 +504,7 @@ describe("the pipeline's signal", () => {
     test("the resolver throws the reason when the signal has already aborted", () => {
       const controller = new AbortController();
       controller.abort(abortReason);
-      const read = vi.fn();
+      const read = vi.fn<(n: number) => void>();
       const pipeline = Yielded.from([1, 2], { signal: controller.signal }).tap(
         read,
       );
