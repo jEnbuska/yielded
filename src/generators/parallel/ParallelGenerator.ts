@@ -50,6 +50,9 @@ export class ParallelGenerator<
 
   readonly #signal: PipeSignal;
 
+  /** Set on the first `next()`: it reacts to the signal's abort from then. */
+  #listening = false;
+
   static create<T, TOut = T>(options: {
     name: IParallelGeneratorName;
     generator: IYieldedGenerator<T, IYieldedFlow>;
@@ -166,6 +169,13 @@ export class ParallelGenerator<
   }
 
   async next(): Promise<IteratorResult<TOut, void>> {
+    // It reacts to the signal's abort itself, also while the step after it
+    // waits on a callback that never settles and asks for nothing (#269):
+    // aborting closes what it reads and the onNext generators it buffers.
+    if (!this.#listening) {
+      this.#listening = true;
+      this.#signal.promise.catch(() => this.#setState("aborted"));
+    }
     if (this.#error) throw this.#error;
     if (this.#getState() === "aborted") return returnResult;
     const resolvable = Promise.withResolvers<IteratorResult<TOut, void>>();
