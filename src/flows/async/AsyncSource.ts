@@ -1,8 +1,7 @@
 import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
 import type { IYieldedAsyncGenerator } from "./types.ts";
-
-const done = { done: true, value: undefined } as const;
+import { doneResult } from "../../utils/doneResult.ts";
 
 /**
  * The async flow's `SyncSource`. Every `return()` waits until the source's
@@ -54,10 +53,10 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     // one may never: then it doesn't wait, and an error from closing is lost.
     if (this.#reading) {
       this.#closed.catch(ignoreError);
-      return done;
+      return doneResult();
     }
     await this.#closed;
-    return done;
+    return doneResult();
   }
 
   async throw(error: unknown): Promise<IteratorResult<T, void>> {

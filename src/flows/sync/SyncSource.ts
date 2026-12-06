@@ -1,7 +1,6 @@
 import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "./types.ts";
-
-const done = { done: true, value: undefined } as const;
+import { doneResult } from "../../utils/doneResult.ts";
 
 /**
  * A pipeline's source, which only `Yielded.from` makes and knows: the steps
@@ -52,7 +51,7 @@ export class SyncSource<T>
       this.#closed = true;
       this.#iterator.return?.();
     }
-    return done;
+    return doneResult();
   }
 
   override throw(error: unknown): IteratorResult<T, void> {

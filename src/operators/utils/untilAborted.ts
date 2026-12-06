@@ -1,6 +1,5 @@
 import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
-
-const done = { done: true, value: undefined } as const;
+import { doneResult } from "../../utils/doneResult.ts";
 
 /**
  * Iterates `iterable` until the pipeline's signal aborts. Once it has, the
@@ -37,7 +36,7 @@ class UntilAborted<T> extends Iterator<T, undefined, undefined> {
     const result = this.#iterator.next();
     if (result.done) {
       this.#closed = true;
-      return done;
+      return doneResult();
     }
     if (this.#signal.aborted) return this.return();
     return result;
@@ -48,6 +47,6 @@ class UntilAborted<T> extends Iterator<T, undefined, undefined> {
       this.#closed = true;
       this.#iterator.return?.();
     }
-    return done;
+    return doneResult();
   }
 }

@@ -4,8 +4,7 @@ import {
 } from "../../pipeline/PipelineSignal.ts";
 import { untilAborted } from "./untilAborted.ts";
 import { ignoreError } from "../../utils/ignoreError.ts";
-
-const done = { done: true, value: undefined } as const;
+import { doneResult } from "../../utils/doneResult.ts";
 
 /**
  * {@link untilAborted}, for what `for await` reads: an async iterable, or a
@@ -65,7 +64,7 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
     if (result.done) {
       this.#closed = true;
       this.#stop();
-      return done;
+      return doneResult();
     }
     if (this.#signal.aborted) return this.return();
     return result;
@@ -77,6 +76,6 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
       this.#closed = true;
       await this.#iterator.return?.();
     }
-    return done;
+    return doneResult();
   }
 }
