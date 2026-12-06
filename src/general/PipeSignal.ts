@@ -6,13 +6,17 @@
  * signal, and closes the source: it returns what the source's `return()`
  * does. `throwIfAborted()` throws the user's signal's reason once it has
  * aborted. `promise` rejects at either abort, with that reason at the user's,
- * to race a read or a callback against.
+ * to race a read or a callback against. `proxy()` gives the steps after a
+ * step that stops what's before it, such as `take`, a `PipeSignal` of their
+ * own: it aborts with the user's signal, and its `abort()` aborts this one
+ * too, but this one's `abort()` leaves it alone.
  */
 export interface PipeSignal {
   abort(): unknown;
   readonly aborted: boolean;
   throwIfAborted(): void;
   readonly promise: Promise<never>;
+  proxy(): PipeSignal;
 }
 
 /**
@@ -67,5 +71,9 @@ export class PipeController implements PipeSignal {
 
   throwIfAborted(): void {
     this.#signal?.throwIfAborted();
+  }
+
+  proxy(): PipeSignal {
+    return new PipeController(this.#signal, () => this.abort());
   }
 }
