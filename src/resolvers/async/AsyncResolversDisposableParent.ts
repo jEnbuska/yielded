@@ -42,12 +42,22 @@ export class AsyncResolversDisposableParent<
     return iterateAbortable(this.signal, () => this.dispose(), this.generator);
   }
 
-  /** The pipeline's `next()`, with `abortable`. */
-  protected pull(): Promise<IteratorResult<T>> {
-    return abortable(
-      this.signal,
-      () => this.dispose(),
-      () => this.generator.next(),
-    );
+  /**
+   * The pipeline's `next()`, with `abortable`. It closes the pipeline once
+   * it's done or fails, which stops listening to the user's signal.
+   */
+  protected async pull(): Promise<IteratorResult<T>> {
+    try {
+      const result = await abortable(
+        this.signal,
+        () => this.dispose(),
+        () => this.generator.next(),
+      );
+      if (result.done) this.dispose();
+      return result;
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
   }
 }

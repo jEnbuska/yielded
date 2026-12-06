@@ -354,10 +354,35 @@ describe("the pipeline's signal", () => {
       expect(state.read).toStrictEqual([]);
     });
 
-    test("removes its abort listener once it settles", async () => {
+    test("removes its abort listener once it's done", async () => {
       const { signal } = new AbortController();
-      const yielded = Yielded.from([1, 2], { signal }).awaited();
+      const yielded = Yielded.from([1], { signal }).awaited();
       expect(await yielded.next()).toStrictEqual({ done: false, value: 1 });
+      expect((await yielded.next()).done).toBe(true);
+      expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    });
+
+    test("removes its abort listener once it fails", async () => {
+      const { signal } = new AbortController();
+      const yielded = Yielded.from([1], { signal })
+        .awaited()
+        .map(() => {
+          throw new Error("broke");
+        });
+      expect(await errorOf(() => yielded.next())).toStrictEqual(
+        new Error("broke"),
+      );
+      expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    });
+
+    test("removes its abort listener once it's returned or disposed", async () => {
+      const { signal } = new AbortController();
+      const returned = Yielded.from([1, 2], { signal }).awaited();
+      await returned.next();
+      await returned.return();
+      const disposed = Yielded.from([1, 2], { signal }).awaited();
+      await disposed.next();
+      await disposed[Symbol.asyncDispose]();
       expect(getEventListeners(signal, "abort")).toHaveLength(0);
     });
   });
