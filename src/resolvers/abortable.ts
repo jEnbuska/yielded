@@ -1,5 +1,5 @@
 import { type PipelineSignal, whenAborted } from "../general/PipelineSignal.ts";
-import { close } from "./ResolversDisposableParent.ts";
+import { close } from "./PipelineRunner.ts";
 import { ignoreError } from "../general/utils/ignoreError.ts";
 
 /**

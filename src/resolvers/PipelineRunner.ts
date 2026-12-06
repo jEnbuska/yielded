@@ -10,12 +10,13 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 }
 
 /**
- * The base of every resolver: it holds the pipeline's last step and its
- * `PipelineSignal`, which every step of the pipeline shares. A resolver closes
- * the pipeline once it settles: `SyncResolversDisposableParent` and
- * `AsyncResolversDisposableParent` do that for their flows.
+ * Runs a pipeline to its end, the base of every resolver: it holds the
+ * pipeline's last step and its `PipelineSignal`, which every step of the
+ * pipeline shares, and closes the pipeline once a resolver settles.
+ * `SyncPipelineRunner`, `AsyncPipelineRunner` and `ParallelPipelineRunner`
+ * run it in their flows.
  */
-export class ResolversDisposableParent<
+export class PipelineRunner<
   T extends IteratorObject<any> | AsyncGenerator<any>,
 > {
   protected readonly generator: T;

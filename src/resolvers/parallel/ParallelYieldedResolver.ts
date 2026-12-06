@@ -29,11 +29,11 @@ import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
 } from "./ParallelGeneratorResolver.ts";
-import { ParallelResolversDisposableParent } from "./ParallelResolversDisposableParent.ts";
+import { ParallelPipelineRunner } from "./ParallelPipelineRunner.ts";
 import type { IParallelYieldedResolver } from "./types.ts";
 
 export class ParallelYieldedResolver<T>
-  extends ParallelResolversDisposableParent<T>
+  extends ParallelPipelineRunner<T>
   implements IParallelYieldedResolver<T>
 {
   protected readonly parallelCount: number;

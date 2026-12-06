@@ -22,11 +22,11 @@ import { toSetAsync } from "../apply/toSet.ts";
 import { toSortedAsync } from "../apply/toSorted.ts";
 import { toSortedIncrementallyAsync } from "../apply/toSortedIncrementally.ts";
 import type { IYieldedResolver } from "../sync/types.ts";
-import { AsyncResolversDisposableParent } from "./AsyncResolversDisposableParent.ts";
+import { AsyncPipelineRunner } from "./AsyncPipelineRunner.ts";
 import type { IAsyncYieldedResolver } from "./types.ts";
 
 export class AsyncYieldedResolver<T>
-  extends AsyncResolversDisposableParent<T>
+  extends AsyncPipelineRunner<T>
   implements IAsyncYieldedResolver<T>
 {
   protected constructor(

@@ -1,12 +1,12 @@
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
+import { PipelineRunner } from "../PipelineRunner.ts";
 
 /**
- * The sync flow's resolvers. They throw the signal's reason if it has
+ * Runs a sync pipeline for its resolvers, which throw the signal's reason if it has
  * aborted before they run or by the time they're done. Between the two,
  * only the source checks it: it reads nothing after the abort.
  */
-export class SyncResolversDisposableParent<T> extends ResolversDisposableParent<
+export class SyncPipelineRunner<T> extends PipelineRunner<
   IYieldedSyncGenerator<T>
 > {
   [Symbol.dispose](): void {
