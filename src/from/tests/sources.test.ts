@@ -87,6 +87,12 @@ describe("sources", () => {
         await expect(rejection).rejects.toThrow(/^Yielded\.from\b.* 5$/);
       });
 
+      test("of an empty string, as an empty source (#346)", async () => {
+        expect(
+          await toArray(Promise.resolve("") as unknown as Promise<string[]>),
+        ).toStrictEqual([]);
+      });
+
       test("of a plain iterator, as Iterator.from reads it (#162)", async () => {
         const iterator = numbers[Symbol.iterator]();
         const plain = { next: () => iterator.next() };
@@ -99,6 +105,20 @@ describe("sources", () => {
         const error = new Error("rejected");
         await expect(toArray(Promise.reject(error))).rejects.toBe(error);
       });
+    });
+  });
+
+  describe("a string, iterated by its characters, as Iterator.from reads it (#346)", () => {
+    test.each([
+      ["sync", (source: string) => Yielded.from(source).toArray()],
+      ["async", (source: string) => Yielded.from(source).awaited().toArray()],
+      [
+        "parallel",
+        (source: string) => Yielded.from(source).parallel(2).toArray(),
+      ],
+    ])("%s", async (_flow, toArray) => {
+      expect((await toArray("ab")).toSorted()).toStrictEqual(["a", "b"]);
+      expect(await toArray("")).toStrictEqual([]);
     });
   });
 
