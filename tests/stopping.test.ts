@@ -268,6 +268,60 @@ describe("#304: an error from the source's finally after an early stop", () => {
   }
 });
 
+// #347: a break out of a loop throws the error the source's finally throws
+// as the loop closes the pipeline, in every flow, as the resolvers do (#304).
+describe("#347: a break out of a loop throws the source's closing error", () => {
+  function* breaking() {
+    try {
+      yield* [1, 2, 3];
+    } finally {
+      // eslint-disable-next-line no-unsafe-finally
+      throw new Error("finally broke");
+    }
+  }
+  async function* breakingAsync() {
+    try {
+      yield* [1, 2, 3];
+    } finally {
+      // eslint-disable-next-line no-unsafe-finally
+      throw new Error("finally broke");
+    }
+  }
+  async function breakOut(iterable: AsyncIterable<number>) {
+    for await (const _ of iterable) break;
+  }
+  test("for...of over a sync pipeline", () => {
+    expect(() => {
+      for (const _ of Yielded.from(breaking())) break;
+    }).toThrow(new Error("finally broke"));
+  });
+  const pipelines: Record<string, () => AsyncIterable<number>> = {
+    "sync source, awaited()": () => Yielded.from(breaking()).awaited(),
+    "sync source, awaited().map()": () =>
+      Yielded.from(breaking())
+        .awaited()
+        .map((n) => n),
+    "async source": () => Yielded.from(breakingAsync()),
+    "async source, map()": () => Yielded.from(breakingAsync()).map((n) => n),
+    "sync source, parallel(2)": () => Yielded.from(breaking()).parallel(2),
+    "sync source, parallel(2).map()": () =>
+      Yielded.from(breaking())
+        .parallel(2)
+        .map((n) => n),
+    "async source, parallel(2)": () =>
+      Yielded.from(breakingAsync()).parallel(2),
+  };
+  for (const [name, pipeline] of Object.entries(pipelines)) {
+    test(`for await over ${name} rejects with it, and leaves nothing unhandled`, async () => {
+      const outcome = await settleOf(() => breakOut(pipeline()));
+      expect(outcome).toStrictEqual({
+        error: new Error("finally broke"),
+        unhandled: 0,
+      });
+    });
+  }
+});
+
 // #164: the parallel take stops right after its count-th item.
 describe("#164: parallel take(count) reads no item after the count-th", () => {
   function* three() {
