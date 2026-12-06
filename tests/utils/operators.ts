@@ -32,16 +32,16 @@ export interface IOperatorSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    pipeline: PipeSignal,
+    signal: PipeSignal,
     ...args: TArgs
   ): Iterable<unknown>;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    pipeline: PipeSignal,
+    signal: PipeSignal,
     ...args: TArgs
   ): AsyncIterable<unknown>;
   parallel?(
-    pipeline: PipeSignal,
+    signal: PipeSignal,
     ...args: TArgs
   ): IParallelGeneratorSubConfig<any, unknown>;
   /**
@@ -98,9 +98,9 @@ export function runOperator<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; output: IOutput } {
   const input = tracked(values, { throwOnRead });
-  const pipeline = new PipeController(undefined, () => {});
+  const signal = new PipeController(undefined, () => {});
   if (flow === "sync") {
-    const iterator = spec.sync!(input.sync(), pipeline, ...args)[
+    const iterator = spec.sync!(input.sync(), signal, ...args)[
       Symbol.iterator
     ]();
     return {
@@ -114,13 +114,13 @@ export function runOperator<TArgs extends unknown[]>(
   }
   const iterable =
     flow === "async"
-      ? spec.async!(input.async(), pipeline, ...args)
+      ? spec.async!(input.async(), signal, ...args)
       : parallelToAwaited(
           ParallelGenerator.create({
             generator: input.async(),
             parallel,
-            signal: pipeline,
-            ...spec.parallel!(pipeline, ...args),
+            signal,
+            ...spec.parallel!(signal, ...args),
           }),
           parallel,
         );

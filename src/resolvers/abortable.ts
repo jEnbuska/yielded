@@ -1,5 +1,6 @@
 import { type PipeSignal, whenAborted } from "../general/PipeSignal.ts";
 import { close } from "./ResolversDisposableParent.ts";
+import { ignoreError } from "../general/utils/ignoreError.ts";
 
 /**
  * Runs `run`, but rejects with the user's signal's reason if it aborts before
@@ -14,7 +15,7 @@ export async function abortable<TReturn>(
   signal.throwIfAborted();
   const { promise: aborted, reject } = Promise.withResolvers<never>();
   // It's only ever raced: don't report it as unhandled when nothing waits.
-  aborted.catch(() => {});
+  aborted.catch(ignoreError);
   // The user's abort rejects with its reason. At the pipeline's own abort,
   // such as a parallel resolver's early stop, the run goes on.
   const stop = whenAborted(signal, () => {
@@ -27,7 +28,7 @@ export async function abortable<TReturn>(
   try {
     const running = run();
     // Once the abort wins, the run's own outcome has nowhere to go.
-    running.catch(() => {});
+    running.catch(ignoreError);
     const result = await Promise.race([running, aborted]);
     signal.throwIfAborted();
     return result;
@@ -37,22 +38,22 @@ export async function abortable<TReturn>(
 }
 
 /**
- * Iterates `source`, the end of the pipeline, making each `next()` with
+ * Iterates `iterator`, the end of the pipeline, making each `next()` with
  * `abortable`, and closes it and calls `dispose` once the iteration ends.
  */
 export async function* iterateAbortable<T>(
   signal: PipeSignal,
   dispose: () => void,
-  source: AsyncIterator<T>,
+  iterator: AsyncIterator<T>,
 ): AsyncGenerator<T, void, undefined> {
   try {
     while (true) {
-      const result = await abortable(signal, () => source.next());
+      const result = await abortable(signal, () => iterator.next());
       if (result.done) return;
       yield result.value;
     }
   } finally {
-    close(source);
+    close(iterator);
     dispose();
   }
 }

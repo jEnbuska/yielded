@@ -1,5 +1,6 @@
 import { type PipeSignal, whenAborted } from "../../../general/PipeSignal.ts";
 import { untilAborted } from "./untilAborted.ts";
+import { ignoreError } from "../../../general/utils/ignoreError.ts";
 
 const done = { done: true, value: undefined } as const;
 
@@ -54,7 +55,7 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
     // that reads it waits on a callback that never settles (#269): waiting
     // at a `yield`, it closes at once, and closes what it reads in turn.
     this.#stop ??= whenAborted(this.#signal, () => {
-      this.return().catch(() => {});
+      this.return().catch(ignoreError);
     });
     if (this.#closed || this.#signal.aborted) return this.return();
     const result = await this.#iterator.next();

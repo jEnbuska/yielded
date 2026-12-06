@@ -15,6 +15,7 @@ import type {
   OnNextGenerator,
   OnNextIterable,
 } from "./types.ts";
+import { ignoreError } from "../../general/utils/ignoreError.ts";
 
 const returnResult: IteratorReturnResult<void | undefined> = {
   done: true,
@@ -136,7 +137,7 @@ export class ParallelGenerator<
         const closing = this.#generator.return?.();
         // The resolver that stopped the pipeline gets an error from closing
         // the source from the signal's abort (#304): don't leave it unhandled.
-        if (closing instanceof Promise) closing.catch(() => {});
+        if (closing instanceof Promise) closing.catch(ignoreError);
         for (const next of this.#queue) {
           if (this.#error) {
             next.reject(this.#error);
@@ -157,7 +158,7 @@ export class ParallelGenerator<
   // Closes an onNext generator that the abort leaves open, so what it reads
   // (flatMap's inner iterable) is closed too and its finally blocks run.
   static #close(generator: OnNextGenerator<unknown>) {
-    generator.return(undefined).catch(() => {});
+    generator.return(undefined).catch(ignoreError);
   }
 
   #getState() {

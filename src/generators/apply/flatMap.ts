@@ -110,11 +110,11 @@ export async function* flatMapAsync<T, TOut>(
 }
 
 export function flatMapParallel<T, TOut>(
+  signal: PipeSignal,
   callback: (
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
-  signal: PipeSignal,
 ): IParallelGeneratorSubConfig<T, Awaited<TOut>> {
   let index = 0;
   return {

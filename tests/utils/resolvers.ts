@@ -41,16 +41,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    pipeline: PipeSignal,
+    signal: PipeSignal,
     ...args: TArgs
   ): unknown;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    pipeline: PipeSignal,
+    signal: PipeSignal,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    pipeline: PipeSignal,
+    signal: PipeSignal,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**
@@ -77,8 +77,8 @@ export const resolvers = {
       input.reduce(reducer, ...(initial as [unknown])),
     async: (input, _, reducer: ICallback, ...initial: [] | [unknown]) =>
       reduceAsync(input, reducer, ...(initial as [unknown])),
-    parallel: (pipeline, reducer: ICallback, ...initial: [] | [unknown]) =>
-      reduceParallel(pipeline, reducer, ...(initial as [unknown])),
+    parallel: (signal, reducer: ICallback, ...initial: [] | [unknown]) =>
+      reduceParallel(signal, reducer, ...(initial as [unknown])),
     example: { args: [(acc: number, n: number) => acc + n], expected: 6 },
     callback: (hook) => [
       (acc: number, n: number) => after(hook(n), acc + n),
@@ -112,19 +112,19 @@ export function runResolver<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
   const input = tracked(values, { throwOnRead });
-  const pipeline = new PipeController(undefined, () => {});
+  const signal = new PipeController(undefined, () => {});
   const call = () => {
     switch (flow) {
       case "sync":
-        return spec.sync!(input.sync(), pipeline, ...args);
+        return spec.sync!(input.sync(), signal, ...args);
       case "async":
-        return spec.async!(input.async(), pipeline, ...args);
+        return spec.async!(input.async(), signal, ...args);
       case "parallel":
         return ParallelGeneratorResolver.run({
           generator: input.async(),
           parallel,
-          signal: pipeline,
-          ...spec.parallel!(pipeline, ...args),
+          signal,
+          ...spec.parallel!(signal, ...args),
         });
     }
   };

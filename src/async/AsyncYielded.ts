@@ -138,7 +138,7 @@ export class AsyncYielded<T>
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
     return new ParallelYielded<Awaited<T>>(
-      parallelAsync(this.generator, parallelCount, this.signal),
+      parallelAsync(this.generator, this.signal, parallelCount),
       parallelCount,
       this.signal,
     );

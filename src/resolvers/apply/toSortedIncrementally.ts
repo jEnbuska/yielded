@@ -131,8 +131,8 @@ export async function toSortedIncrementallyAsync<T>(
 }
 
 export function toSortedIncrementallyParallel<T>(
-  compareFn: ICompare<T> = defaultCompare,
   signal: PipeSignal,
+  compareFn: ICompare<T> = defaultCompare,
 ): IParallelResolverSubConfig<T, T[]> {
   const sorted = createSortedList(compareFn, signal);
   // One insertion at a time, in the order the items resolve. Once one

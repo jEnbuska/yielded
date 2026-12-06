@@ -16,7 +16,8 @@ import {
   isIterable,
 } from "../generators/apply/utils/iteration.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
-import { AsyncSource, SyncSource } from "../generators/source.ts";
+import { AsyncSource } from "../generators/AsyncSource.ts";
+import { SyncSource } from "../generators/SyncSource.ts";
 import { PipeController, type PipeSignal } from "../general/PipeSignal.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
@@ -209,7 +210,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   parallel(count: number): IParallelYielded<Awaited<T>> {
     count = toParallelCount(count);
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, count, this.signal),
+      parallel(this.generator, this.signal, count),
       count,
       this.signal,
     );

@@ -1,11 +1,12 @@
 import type { PipeSignal } from "../general/PipeSignal.ts";
+import { ignoreError } from "../general/utils/ignoreError.ts";
 
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
 export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
   const result = iterator.return?.();
   // The pipeline is being closed because it settled or was aborted: an error
   // from a source's `finally` here has no caller left to reach.
-  if (result instanceof Promise) result.catch(() => {});
+  if (result instanceof Promise) result.catch(ignoreError);
 }
 
 /**
@@ -36,7 +37,7 @@ export class ResolversDisposableParent<
     close(this.generator);
     const closing = this.signal.abort();
     // An error from the source's `finally` here has no caller left to reach.
-    if (closing instanceof Promise) closing.catch(() => {});
+    if (closing instanceof Promise) closing.catch(ignoreError);
   }
 
   /**
