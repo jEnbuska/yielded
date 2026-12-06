@@ -87,12 +87,18 @@ describe("sources", () => {
     ).toEqualTypeOf<IAsyncYielded<number>>();
   });
 
+  test("a plain iterator gives the sync flow, as Iterator.from reads it", () => {
+    const iterator = { next: () => ({ done: false as const, value: 1 }) };
+    expectTypeOf(Yielded.from(iterator)).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(Yielded.from(Promise.resolve(iterator))).toEqualTypeOf<
+      IAsyncYielded<number>
+    >();
+  });
+
   test("anything else is not a source", () => {
     const iterator = { next: () => ({ done: true as const, value: 1 }) };
     // Never called: only `pnpm typecheck` checks these.
     const _notSources = () => [
-      // @ts-expect-error: an iterator without [Symbol.iterator]
-      Yielded.from(iterator),
       // @ts-expect-error: an async iterator without [Symbol.asyncIterator]
       Yielded.from({ next: async () => iterator.next() }),
       // @ts-expect-error: a number
@@ -107,8 +113,6 @@ describe("sources", () => {
       Yielded.from(undefined),
       // @ts-expect-error: a Promise of a number
       Yielded.from(Promise.resolve(5)),
-      // @ts-expect-error: a Promise of an iterator without [Symbol.iterator]
-      Yielded.from(Promise.resolve(iterator)),
     ];
   });
 });
