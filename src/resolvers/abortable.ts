@@ -21,19 +21,24 @@ export async function abortable<TReturn>(
     }
   };
   throwIfAborted();
-  const aborted = signal.listen();
   try {
     const running = run();
     // Once the abort wins, the run's own outcome has nowhere to go.
     running.catch(() => {});
-    const result = await Promise.race([running, aborted.promise]);
+    const result = await Promise.race([
+      running,
+      // The user's abort rejects with its reason. At the pipeline's own
+      // abort, such as a parallel resolver's early stop, the run goes on.
+      signal.promise.catch(() => {
+        signal.throwIfAborted();
+        return running;
+      }),
+    ]);
     throwIfAborted();
     return result;
   } catch (error) {
     if (signal.aborted) dispose();
     throw error;
-  } finally {
-    aborted.stop();
   }
 }
 
