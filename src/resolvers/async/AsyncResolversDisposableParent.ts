@@ -5,7 +5,7 @@ import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
 /**
  * The async flow's resolvers. They reject with the signal's reason if it has
  * aborted before they run or by the time they settle, and as soon as it
- * aborts while they run (`abortable`). The `PipeSignal` stops the steps and
+ * aborts while they run (`abortable`). The `PipelineSignal` stops the steps and
  * the source: the resolver closes the pipeline once it settles.
  */
 export class AsyncResolversDisposableParent<

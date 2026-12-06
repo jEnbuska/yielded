@@ -39,7 +39,7 @@ export async function* syncToAwaited<T>(
 
 export async function* parallelToAwaited<T>(
   generator: IYieldedParallelGenerator<T>,
-  parallel: number,
+  parallelCount: number,
 ): IYieldedAsyncGenerator<Awaited<T>> {
   let done = false;
   let failed = false;
@@ -50,7 +50,7 @@ export async function* parallelToAwaited<T>(
   void ParallelGeneratorResolver.run<T, void>({
     name: "consume",
     generator,
-    parallel,
+    parallelCount,
     async onNext(value) {
       buffer.push(value);
       consumerResolvable.resolve();

@@ -1,5 +1,5 @@
 import { assertIsValidParallel } from "../../general/utils/parallel.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
+import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import type { IYieldedParallelGenerator } from "../../generators/parallel/types.ts";
 import type { ISharedYieldedResolver } from "../types.ts";
 import { ignoreError } from "../../general/utils/ignoreError.ts";
@@ -20,7 +20,7 @@ export type IParallelResolverName =
 
 type IParallelResolversArguments<T, TReturn> = {
   generator: IYieldedParallelGenerator<T>;
-  parallel: number;
+  parallelCount: number;
   onNext?: OnNext<T, TReturn>;
   onDone?: OnDone<TReturn>;
   name: IParallelResolverName;
@@ -30,7 +30,7 @@ type IParallelResolversArguments<T, TReturn> = {
    * which isn't a resolver, gives none: the steps after it go on with what
    * it has buffered.
    */
-  signal?: PipeSignal;
+  signal?: PipelineSignal;
 };
 
 export type IParallelResolverSubConfig<T, TReturn> = Pick<
@@ -45,7 +45,7 @@ type ParallelGeneratorResolverState =
   | "rejected";
 
 export class ParallelGeneratorResolver<T, TReturn> {
-  readonly #parallel: number;
+  readonly #parallelCount: number;
 
   readonly #generator: IYieldedParallelGenerator<T>;
 
@@ -53,7 +53,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
 
   readonly #onDone?: OnDone<TReturn>;
 
-  readonly #signal?: PipeSignal;
+  readonly #signal?: PipelineSignal;
 
   readonly #resolvable = Promise.withResolvers<TReturn>();
 
@@ -66,13 +66,13 @@ export class ParallelGeneratorResolver<T, TReturn> {
   private constructor(
     _name: IParallelResolverName,
     generator: IYieldedParallelGenerator<T>,
-    parallel: number,
+    parallelCount: number,
     onNext?: OnNext<T, TReturn>,
     onDone?: OnDone<TReturn>,
-    signal?: PipeSignal,
+    signal?: PipelineSignal,
   ) {
-    assertIsValidParallel(parallel);
-    this.#parallel = parallel;
+    assertIsValidParallel(parallelCount);
+    this.#parallelCount = parallelCount;
     this.#generator = generator;
     this.#onNext = onNext;
     this.#onDone = onDone;
@@ -105,11 +105,11 @@ export class ParallelGeneratorResolver<T, TReturn> {
   static run<T, TReturn = T>(
     options: IParallelResolversArguments<T, TReturn>,
   ): Promise<TReturn> {
-    const { generator, parallel, onNext, onDone, name, signal } = options;
+    const { generator, parallelCount, onNext, onDone, name, signal } = options;
     return new ParallelGeneratorResolver<T, TReturn>(
       name,
       generator,
-      parallel,
+      parallelCount,
       onNext,
       onDone,
       signal,
@@ -122,7 +122,7 @@ export class ParallelGeneratorResolver<T, TReturn> {
         this.#running++;
         this.#onNextResolvable = Promise.withResolvers<void>();
         void this.#generator.next().then(this.#handleNext).catch(this.#reject);
-        if (this.#running < this.#parallel) continue;
+        if (this.#running < this.#parallelCount) continue;
         await this.#onNextResolvable.promise;
         this.#onNextResolvable = Promise.withResolvers<void>();
       }

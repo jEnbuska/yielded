@@ -3,7 +3,7 @@ import {
   assertIsValidParallel,
   throttle,
 } from "../../general/utils/parallel.ts";
-import type { PipeSignal } from "../../general/PipeSignal.ts";
+import type { PipelineSignal } from "../../general/PipelineSignal.ts";
 import type { IYieldedGenerator } from "../types.ts";
 import { ParallelAbortError } from "./ParallelAbortError.ts";
 import type {
@@ -43,13 +43,13 @@ export class ParallelGenerator<
   #doneResolvable: PromiseWithResolvers<void> & { resolved?: boolean } =
     Promise.withResolvers<void>();
 
-  readonly #parallel: number;
+  readonly #parallelCount: number;
 
   readonly #buffer: Array<OnNextGenerator<TOut>> = [];
 
   readonly #generator: IYieldedParallelGenerator<T>;
 
-  readonly #signal: PipeSignal;
+  readonly #signal: PipelineSignal;
 
   /** Set on the first `next()`: it reacts to the signal's abort from then. */
   #listening = false;
@@ -59,14 +59,14 @@ export class ParallelGenerator<
     generator: IYieldedGenerator<T, IYieldedFlow>;
     onNext?: IParallelGeneratorOnNext<T, TOut>;
     onDone?: IParallelGeneratorOnDone<TOut>;
-    parallel: number;
+    parallelCount: number;
     /** The pipeline's signal, whose abort stops this step as `return()`
      * does. */
-    signal: PipeSignal;
+    signal: PipelineSignal;
   }): IYieldedParallelGenerator<TOut> {
     const {
       generator,
-      parallel,
+      parallelCount,
       onNext = ParallelGenerator.#defaultOnNext<TOut>,
       onDone,
       name,
@@ -75,7 +75,7 @@ export class ParallelGenerator<
     return new ParallelGenerator<T, TOut>(
       name,
       generator,
-      parallel,
+      parallelCount,
       onNext,
       onDone,
       signal,
@@ -89,18 +89,18 @@ export class ParallelGenerator<
   private constructor(
     _name: IParallelGeneratorName,
     generator: IYieldedParallelGenerator<T>,
-    parallel: number,
+    parallelCount: number,
     onNext: IParallelGeneratorOnNext<T, TOut>,
     onDone: IParallelGeneratorOnDone<TOut> | undefined,
-    signal: PipeSignal,
+    signal: PipelineSignal,
   ) {
-    assertIsValidParallel(parallel);
+    assertIsValidParallel(parallelCount);
     this.#generator = generator;
     this.#onNext = onNext;
     this.#onDone = onDone;
-    this.#parallel = parallel;
+    this.#parallelCount = parallelCount;
     this.#signal = signal;
-    this.next = throttle(this.#parallel, this.next.bind(this));
+    this.next = throttle(this.#parallelCount, this.next.bind(this));
   }
 
   // ---------------- AsyncGenerator ----------------

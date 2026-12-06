@@ -20,7 +20,7 @@ import type {
   IParallelGeneratorSubConfig,
   IYieldedParallelGenerator,
 } from "../generators/parallel/types.ts";
-import type { PipeSignal } from "../general/PipeSignal.ts";
+import type { PipelineSignal } from "../general/PipelineSignal.ts";
 import { ParallelYieldedResolver } from "../resolvers/parallel/ParallelYieldedResolver.ts";
 import type { IParallelYielded } from "./types.ts";
 
@@ -30,10 +30,10 @@ export class ParallelYielded<T>
 {
   public constructor(
     generator: IYieldedParallelGenerator<T>,
-    parallel: number,
-    signal: PipeSignal,
+    parallelCount: number,
+    signal: PipelineSignal,
   ) {
-    super(generator, parallel, signal);
+    super(generator, parallelCount, signal);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -42,7 +42,7 @@ export class ParallelYielded<T>
   ): IParallelYielded<TNext> {
     const nextGenerator = ParallelGenerator.create({
       generator: this.generator,
-      parallel: this.parallelCount,
+      parallelCount: this.parallelCount,
       signal: this.signal,
       ...next(...args),
     });
@@ -97,7 +97,7 @@ export class ParallelYielded<T>
       const proxy = this.signal.proxy();
       const nextGenerator = ParallelGenerator.create({
         generator: this.generator,
-        parallel: this.parallelCount,
+        parallelCount: this.parallelCount,
         signal: proxy,
         ...takeParallel<T>(this.signal, count),
       });
@@ -121,11 +121,16 @@ export class ParallelYielded<T>
     );
   }
 
-  parallel(count: number): IParallelYielded<Awaited<T>> {
-    count = toParallelCount(count);
+  parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
+    parallelCount = toParallelCount(parallelCount);
     return new ParallelYielded(
-      parallelUpdate(this.generator, this.signal, this.parallelCount, count),
-      count,
+      parallelUpdate(
+        this.generator,
+        this.signal,
+        this.parallelCount,
+        parallelCount,
+      ),
+      parallelCount,
       this.signal,
     );
   }

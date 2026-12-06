@@ -9,7 +9,7 @@ describe("ParallelGeneratorResolver", () => {
     const result = await ParallelGeneratorResolver.run<number, boolean>({
       name: "_test",
       generator: MockIYieldedParallelGenerator([]),
-      parallel: 1,
+      parallelCount: 1,
       onNext() {},
       onDone(resolve) {
         resolve(true);
@@ -23,7 +23,7 @@ describe("ParallelGeneratorResolver", () => {
     const result = await ParallelGeneratorResolver.run<number, number[]>({
       name: "_test",
       generator: MockIYieldedParallelGenerator([1]),
-      parallel: 1,
+      parallelCount: 1,
       onNext(value) {
         acc.push(value);
       },
@@ -50,7 +50,7 @@ describe("ParallelGeneratorResolver", () => {
         [700, 9], // (900-1600) 9
         [800, 10], // (1200-2000) 10
       ]),
-      parallel: 3,
+      parallelCount: 3,
       onNext(value) {
         acc.push(value);
       },
@@ -77,7 +77,7 @@ describe("ParallelGeneratorResolver", () => {
         [700, 9],
         [800, 10],
       ]),
-      parallel: 15,
+      parallelCount: 15,
       onNext(value) {
         acc.push(value);
       },
@@ -99,7 +99,7 @@ describe("ParallelGeneratorResolver", () => {
         [600, 4],
         [400, 5],
       ]),
-      parallel: 5,
+      parallelCount: 5,
       onNext(value) {
         acc.push(value);
       },
