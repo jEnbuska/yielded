@@ -1,4 +1,4 @@
-import type { PipeSignal } from "../../../general/PipeSignal.ts";
+import { type PipeSignal, whenAborted } from "../../../general/PipeSignal.ts";
 import { untilAborted } from "./untilAborted.ts";
 
 const done = { done: true, value: undefined } as const;
@@ -37,7 +37,8 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
 
   #closed = false;
 
-  #started = false;
+  /** Stops `whenAborted` from closing it, once it's closed. */
+  #stop?: () => void;
 
   constructor(iterator: AsyncIterator<T>, signal: PipeSignal) {
     this.#iterator = iterator;
@@ -49,19 +50,17 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
   }
 
   async next(): Promise<IteratorResult<T, undefined>> {
-    if (!this.#started) {
-      this.#started = true;
-      // Closes what it reads once the signal aborts, also while the step
-      // that reads it waits on a callback that never settles (#269): waiting
-      // at a `yield`, it closes at once, and closes what it reads in turn.
-      this.#signal.promise.catch(() => {
-        this.return().catch(() => {});
-      });
-    }
+    // Closes what it reads once the signal aborts, also while the step
+    // that reads it waits on a callback that never settles (#269): waiting
+    // at a `yield`, it closes at once, and closes what it reads in turn.
+    this.#stop ??= whenAborted(this.#signal, () => {
+      this.return().catch(() => {});
+    });
     if (this.#closed || this.#signal.aborted) return this.return();
     const result = await this.#iterator.next();
     if (result.done) {
       this.#closed = true;
+      this.#stop();
       return done;
     }
     if (this.#signal.aborted) return this.return();
@@ -69,6 +68,7 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
   }
 
   async return(): Promise<IteratorResult<T, undefined>> {
+    this.#stop?.();
     if (!this.#closed) {
       this.#closed = true;
       await this.#iterator.return?.();

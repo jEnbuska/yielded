@@ -368,3 +368,37 @@ describe("a parallel take mid-pipeline closes only the steps before it", () => {
     });
   }
 });
+
+// An early stop in the parallel flow waits for the source to close, so that
+// an error from its finally reaches the caller (#304), but not behind a read
+// that never settles: an async generator closes only once its reads do.
+describe("an early parallel stop doesn't wait on a read that never settles", () => {
+  async function* hangsAfterOne() {
+    yield 1;
+    await never();
+  }
+  const pipelines: Record<string, () => Promise<unknown>> = {
+    "first()": () => Yielded.from(hangsAfterOne()).parallel(2).first(),
+    "find()": () =>
+      Yielded.from(hangsAfterOne())
+        .parallel(2)
+        .find((n) => n === 1),
+    "some()": () =>
+      Yielded.from(hangsAfterOne())
+        .parallel(2)
+        .some((n) => n === 1),
+    "take(1)": () =>
+      Yielded.from(hangsAfterOne()).parallel(2).take(1).toArray(),
+  };
+  const expected: Record<string, unknown> = {
+    "first()": 1,
+    "find()": 1,
+    "some()": true,
+    "take(1)": [1],
+  };
+  for (const [name, run] of Object.entries(pipelines)) {
+    test(`parallel(2).${name}`, async () => {
+      expect(await run()).toStrictEqual(expected[name]);
+    });
+  }
+});

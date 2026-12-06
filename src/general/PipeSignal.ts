@@ -77,3 +77,30 @@ export class PipeController implements PipeSignal {
     return new PipeController(this.#signal, () => this.abort());
   }
 }
+
+/** What `whenAborted` calls once each `PipeSignal` aborts. */
+const callbacks = new WeakMap<PipeSignal, Set<() => void>>();
+
+/**
+ * Calls `callback` once `signal` aborts, at either abort, until the function
+ * it returns is called. `signal.promise` gets one reaction for all of them,
+ * and not one each: a promise keeps every reaction until it settles, which
+ * a read of each item would grow without end.
+ */
+export function whenAborted(
+  signal: PipeSignal,
+  callback: () => void,
+): () => void {
+  let waiting = callbacks.get(signal);
+  if (!waiting) {
+    const created = new Set<() => void>();
+    waiting = created;
+    callbacks.set(signal, created);
+    signal.promise.catch(() => {
+      for (const call of created) call();
+      created.clear();
+    });
+  }
+  waiting.add(callback);
+  return () => waiting.delete(callback);
+}
