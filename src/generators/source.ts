@@ -11,13 +11,15 @@ const done = { done: true, value: undefined } as const;
  * signal, and closes the source: it returns what the source's `return()`
  * does. `throwIfAborted()` throws the user's signal's reason once it has
  * aborted. `promise` rejects at either abort, to race a read or a callback
- * against.
+ * against: at the user's abort only while something listens, from
+ * `listen()` until it calls the function `listen()` returns.
  */
 export interface PipeSignal {
   abort(): unknown;
   readonly aborted: boolean;
   throwIfAborted(): void;
   readonly promise: Promise<never>;
+  listen(): () => void;
 }
 
 /**
@@ -25,7 +27,8 @@ export interface PipeSignal {
  * one per pipeline, and only the operators and resolvers that stop what's
  * before them make another. `close` closes the source. `aborted` and
  * `throwIfAborted()` read `signal` directly, so they need no listener: it
- * listens to `signal` only once `promise` is read, until `abort()`.
+ * listens to `signal` only while a `listen()` hasn't stopped, and never
+ * after `abort()`, so a pipeline leaves no listener on it between reads.
  */
 export class PipeController implements PipeSignal {
   readonly #resolvable = Promise.withResolvers<never>();
@@ -36,7 +39,8 @@ export class PipeController implements PipeSignal {
 
   #aborted = false;
 
-  #listening = false;
+  /** How many `listen()` haven't stopped. */
+  #listeners = 0;
 
   readonly #onAbort = () => this.#resolvable.reject(this.#signal?.reason);
 
@@ -50,9 +54,7 @@ export class PipeController implements PipeSignal {
   abort(): unknown {
     this.#aborted = true;
     this.#resolvable.reject();
-    if (this.#listening) {
-      this.#signal?.removeEventListener("abort", this.#onAbort);
-    }
+    this.#signal?.removeEventListener("abort", this.#onAbort);
     return this.#close();
   }
 
@@ -61,13 +63,24 @@ export class PipeController implements PipeSignal {
   }
 
   get promise(): Promise<never> {
-    if (!this.#listening && !this.#aborted && this.#signal) {
-      this.#listening = true;
-      if (this.#signal.aborted) this.#onAbort();
-      else
-        this.#signal.addEventListener("abort", this.#onAbort, { once: true });
-    }
     return this.#resolvable.promise;
+  }
+
+  listen(): () => void {
+    const signal = this.#signal;
+    if (!signal || this.#aborted) return () => {};
+    if (this.#listeners++ === 0) {
+      if (signal.aborted) this.#onAbort();
+      else signal.addEventListener("abort", this.#onAbort, { once: true });
+    }
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      if (--this.#listeners === 0) {
+        signal.removeEventListener("abort", this.#onAbort);
+      }
+    };
   }
 
   throwIfAborted(): void {
