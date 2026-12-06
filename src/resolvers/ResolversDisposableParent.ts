@@ -1,4 +1,4 @@
-import type { IYieldedSource } from "../generators/source.ts";
+import type { PipeSignal } from "../generators/source.ts";
 
 /** Calls `return()` on `iterator`, without leaving a rejection unhandled. */
 export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
@@ -10,8 +10,8 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 
 /**
  * The base of every resolver: it holds the pipeline's last step and its
- * source, which every step of the pipeline shares. A resolver closes the
- * pipeline once it settles: `SyncResolversDisposableParent` and
+ * `PipeSignal`, which every step of the pipeline shares. A resolver closes
+ * the pipeline once it settles: `SyncResolversDisposableParent` and
  * `AsyncResolversDisposableParent` do that for their flows.
  */
 export class ResolversDisposableParent<
@@ -19,21 +19,24 @@ export class ResolversDisposableParent<
 > {
   protected readonly generator: T;
 
-  protected readonly source?: IYieldedSource;
+  protected readonly signal?: PipeSignal;
 
-  constructor(generator: T, source?: IYieldedSource) {
+  constructor(generator: T, signal?: PipeSignal) {
     this.generator = generator;
-    this.source = source;
+    this.signal = signal;
   }
 
   /**
    * Closes the pipeline without waiting: its last step, which closes every
-   * step before it that has started, and its source, for when one of them
-   * hasn't. A generator that hasn't started doesn't close what it reads.
+   * step before it that has started, then aborts its signal, which closes
+   * the source, for when one of them hasn't. A generator that hasn't started
+   * doesn't close what it reads.
    */
   protected dispose(): void {
     close(this.generator);
-    if (this.source) close(this.source);
+    const closing = this.signal?.abort();
+    // An error from the source's `finally` here has no caller left to reach.
+    if (closing instanceof Promise) closing.catch(() => {});
   }
 
   /**
@@ -45,7 +48,7 @@ export class ResolversDisposableParent<
     try {
       await this.generator.return?.(undefined);
     } finally {
-      await this.source?.return();
+      await this.signal?.abort();
     }
   }
 }

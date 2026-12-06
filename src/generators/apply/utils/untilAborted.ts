@@ -1,4 +1,4 @@
-import type { IYieldedSignalHolder } from "../../source.ts";
+import type { PipeSignal } from "../../source.ts";
 
 const done = { done: true, value: undefined } as const;
 
@@ -19,11 +19,10 @@ const done = { done: true, value: undefined } as const;
  */
 export function untilAborted<T>(
   iterable: Iterable<T>,
-  pipeline: IYieldedSignalHolder | undefined,
+  signal: PipeSignal | undefined,
 ): Iterable<T> {
   return {
     [Symbol.iterator]() {
-      const signal = pipeline?.signal;
       const iterator = iterable[Symbol.iterator]();
       return signal ? new UntilAborted(iterator, signal) : iterator;
     },
@@ -33,11 +32,11 @@ export function untilAborted<T>(
 class UntilAborted<T> extends Iterator<T, undefined, undefined> {
   readonly #iterator: Iterator<T>;
 
-  readonly #signal: AbortSignal;
+  readonly #signal: PipeSignal;
 
   #closed = false;
 
-  constructor(iterator: Iterator<T>, signal: AbortSignal) {
+  constructor(iterator: Iterator<T>, signal: PipeSignal) {
     super();
     this.#iterator = iterator;
     this.#signal = signal;

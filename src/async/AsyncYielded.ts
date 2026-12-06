@@ -14,10 +14,7 @@ import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
 import { untilAbortedAsync } from "../generators/apply/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
-import type {
-  IYieldedSignalHolder,
-  IYieldedSource,
-} from "../generators/source.ts";
+import type { PipeSignal } from "../generators/source.ts";
 import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -30,9 +27,9 @@ export class AsyncYielded<T>
 {
   public constructor(
     generator: IYieldedAsyncGenerator<T>,
-    source?: IYieldedSource,
+    signal?: PipeSignal,
   ) {
-    super(generator, source);
+    super(generator, signal);
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -42,7 +39,7 @@ export class AsyncYielded<T>
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
-    return new AsyncYielded<TNext>(next(this.generator, ...args), this.source);
+    return new AsyncYielded<TNext>(next(this.generator, ...args), this.signal);
   }
 
   /**
@@ -61,8 +58,8 @@ export class AsyncYielded<T>
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(untilAbortedAsync(this.generator, this.source), ...args),
-      this.source,
+      next(untilAbortedAsync(this.generator, this.signal), ...args),
+      this.signal,
     );
   }
 
@@ -75,13 +72,13 @@ export class AsyncYielded<T>
   #nextWithSignal<TNext, TArgs extends any[]>(
     next: (
       generator: IYieldedAsyncGenerator<T>,
-      ...args: [...TArgs, IYieldedSignalHolder | undefined]
+      ...args: [...TArgs, PipeSignal | undefined]
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs
   ) {
     return new AsyncYielded<TNext>(
-      next(this.generator, ...args, this.source),
-      this.source,
+      next(this.generator, ...args, this.signal),
+      this.signal,
     );
   }
 
@@ -145,9 +142,9 @@ export class AsyncYielded<T>
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
     return new ParallelYielded<Awaited<T>>(
-      parallelAsync(this.generator, parallelCount, this.source),
+      parallelAsync(this.generator, parallelCount, this.signal),
       parallelCount,
-      this.source,
+      this.signal,
     );
   }
 

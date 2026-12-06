@@ -1,6 +1,6 @@
 import { toCount } from "../../general/utils/count.ts";
 import type { IYieldedSyncGenerator } from "../../generators/sync/types.ts";
-import type { IYieldedSource } from "../../generators/source.ts";
+import type { PipeSignal } from "../../generators/source.ts";
 import { consumeSync } from "../apply/consume.ts";
 import { countSync } from "../apply/count.ts";
 import { firstSync } from "../apply/first.ts";
@@ -22,9 +22,9 @@ export class YieldedResolver<T>
 {
   protected constructor(
     generator: IYieldedSyncGenerator<T>,
-    source?: IYieldedSource,
+    signal?: PipeSignal,
   ) {
-    super(generator, source);
+    super(generator, signal);
   }
 
   [Symbol.iterator]() {

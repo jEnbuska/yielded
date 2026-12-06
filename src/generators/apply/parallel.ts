@@ -1,7 +1,7 @@
 import { throttle } from "../../general/utils/parallel.ts";
 import type { IParallelYielded } from "../../parallel/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
+import type { PipeSignal } from "../source.ts";
 import { ParallelGenerator } from "../parallel/ParallelGenerator.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 import type { IYieldedSyncGenerator } from "../sync/types.ts";
@@ -37,13 +37,13 @@ export type IYieldedParallel<T> = {
 export function parallel<T>(
   generator: IYieldedAsyncGenerator<T> | IYieldedSyncGenerator<T>,
   count: number,
-  pipeline: IYieldedSignalHolder | undefined,
+  signal: PipeSignal | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
     parallel: count,
     generator,
-    pipeline,
+    signal,
   });
 }
 
@@ -57,9 +57,9 @@ export function parallel<T>(
 export function parallelAsync<T>(
   generator: IYieldedAsyncGenerator<T>,
   count: number,
-  pipeline: IYieldedSignalHolder | undefined,
+  signal: PipeSignal | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
-  return parallel(oneReadAtATime(generator), count, pipeline);
+  return parallel(oneReadAtATime(generator), count, signal);
 }
 
 /** `generator`, with its reads made one at a time. */
@@ -81,12 +81,12 @@ export function parallelUpdate<T>(
   generator: IYieldedParallelGenerator<T>,
   currentParallel: number,
   nextParallel: number,
-  pipeline: IYieldedSignalHolder | undefined,
+  signal: PipeSignal | undefined,
 ): IYieldedParallelGenerator<Awaited<T>> {
   return ParallelGenerator.create<T, Awaited<T>>({
     name: "parallel",
     parallel: nextParallel,
     generator: parallelToAwaited(generator, currentParallel),
-    pipeline,
+    signal,
   });
 }

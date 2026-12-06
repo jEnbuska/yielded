@@ -1,5 +1,5 @@
 import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
-import type { IYieldedSignalHolder } from "../../src/generators/source.ts";
+import type { PipeSignal } from "../../src/generators/source.ts";
 import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
 import {
   reduceAsync,
@@ -38,16 +38,16 @@ export interface IResolverSpec<TArgs extends unknown[]> {
    */
   sync?(
     input: IYieldedSyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    pipeline: PipeSignal | undefined,
     ...args: TArgs
   ): unknown;
   async?(
     input: IYieldedAsyncGenerator<any>,
-    pipeline: IYieldedSignalHolder,
+    pipeline: PipeSignal | undefined,
     ...args: TArgs
   ): Promise<unknown>;
   parallel?(
-    pipeline: IYieldedSignalHolder,
+    pipeline: PipeSignal | undefined,
     ...args: TArgs
   ): IParallelResolverSubConfig<any, unknown>;
   /**
@@ -75,7 +75,7 @@ export const resolvers = {
     async: (input, _, reducer: ICallback, ...initial: [] | [unknown]) =>
       reduceAsync(input, reducer, ...(initial as [unknown])),
     parallel: (pipeline, reducer: ICallback, ...initial: [] | [unknown]) =>
-      reduceParallel(pipeline.signal, reducer, ...(initial as [unknown])),
+      reduceParallel(pipeline, reducer, ...(initial as [unknown])),
     example: { args: [(acc: number, n: number) => acc + n], expected: 6 },
     callback: (hook) => [
       (acc: number, n: number) => after(hook(n), acc + n),
@@ -109,7 +109,7 @@ export function runResolver<TArgs extends unknown[]>(
   }: { parallel?: number; throwOnRead?: number } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
   const input = tracked(values, { throwOnRead });
-  const pipeline: IYieldedSignalHolder = { signal: undefined };
+  const pipeline: PipeSignal | undefined = undefined;
   const call = () => {
     switch (flow) {
       case "sync":

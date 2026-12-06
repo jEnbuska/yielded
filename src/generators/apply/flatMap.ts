@@ -6,7 +6,7 @@ import type {
   IYieldedIterableSource,
 } from "../../general/types.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
-import type { IYieldedSignalHolder } from "../source.ts";
+import type { PipeSignal } from "../source.ts";
 import { untilAbortedAsync } from "./utils/untilAbortedAsync.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 import type { ICallbackReturn } from "../types.ts";
@@ -96,14 +96,14 @@ export async function* flatMapAsync<T, TOut>(
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
-  pipeline: IYieldedSignalHolder | undefined,
+  signal: PipeSignal | undefined,
 ): IYieldedAsyncGenerator<TOut> {
   let index = 0;
-  for await (const next of untilAbortedAsync(generator, pipeline)) {
+  for await (const next of untilAbortedAsync(generator, signal)) {
     const out = await callback(next, index++);
     assertFlattenable<TOut>(out);
     const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
-    for await (const item of untilAbortedAsync(inner, pipeline)) {
+    for await (const item of untilAbortedAsync(inner, signal)) {
       yield item;
     }
   }
@@ -114,7 +114,7 @@ export function flatMapParallel<T, TOut>(
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "parallel">>,
-  pipeline: IYieldedSignalHolder | undefined,
+  signal: PipeSignal | undefined,
 ): IParallelGeneratorSubConfig<T, Awaited<TOut>> {
   let index = 0;
   return {
@@ -123,7 +123,7 @@ export function flatMapParallel<T, TOut>(
       const value = await callback(next, index++);
       // The mapper was in progress when the signal aborted: don't read what
       // it returned. ParallelGenerator checks between the inner items.
-      if (pipeline?.signal?.aborted) return;
+      if (signal?.aborted) return;
       assertFlattenable<TOut>(value);
       for await (const item of asyncIterableProviderToAsyncIterable<TOut>(
         value,
