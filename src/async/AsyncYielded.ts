@@ -63,24 +63,6 @@ export class AsyncYielded<T>
     );
   }
 
-  /**
-   * `#next`, for an operator that checks the pipeline's signal itself,
-   * beyond its input: it gets the signal right after its input.
-   */
-  #nextWithSignal<TNext, TArgs extends any[]>(
-    next: (
-      generator: IYieldedAsyncGenerator<T>,
-      signal: PipelineSignal,
-      ...args: TArgs
-    ) => IYieldedAsyncGenerator<TNext>,
-    ...args: TArgs
-  ) {
-    return new AsyncYielded<TNext>(
-      next(this.generator, this.signal, ...args),
-      this.signal,
-    );
-  }
-
   batch(...args: Parameters<IAsyncYielded<T>["batch"]>) {
     return this.#nextUntilAborted(batchAsync, ...args);
   }
@@ -108,7 +90,7 @@ export class AsyncYielded<T>
       index: number,
     ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
   ) {
-    return this.#nextWithSignal(flatMapAsync, callback);
+    return this.#next(flatMapAsync, this.signal, callback);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
