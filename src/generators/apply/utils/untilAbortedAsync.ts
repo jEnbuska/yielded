@@ -37,6 +37,8 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
 
   #closed = false;
 
+  #started = false;
+
   constructor(iterator: AsyncIterator<T>, signal: PipeSignal) {
     this.#iterator = iterator;
     this.#signal = signal;
@@ -47,6 +49,15 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
   }
 
   async next(): Promise<IteratorResult<T, undefined>> {
+    if (!this.#started) {
+      this.#started = true;
+      // Closes what it reads once the signal aborts, also while the step
+      // that reads it waits on a callback that never settles (#269): waiting
+      // at a `yield`, it closes at once, and closes what it reads in turn.
+      this.#signal.promise.catch(() => {
+        this.return().catch(() => {});
+      });
+    }
     if (this.#closed || this.#signal.aborted) return this.return();
     const result = await this.#iterator.next();
     if (result.done) {

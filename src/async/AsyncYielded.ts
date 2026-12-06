@@ -19,7 +19,6 @@ import { toCount, toParallelCount } from "../general/utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { AsyncYieldedResolver } from "../resolvers/async/AsyncYieldedResolver.ts";
-import { close } from "../resolvers/ResolversDisposableParent.ts";
 import type { IAsyncYielded } from "./types.ts";
 
 export class AsyncYielded<T>
@@ -28,10 +27,6 @@ export class AsyncYielded<T>
 {
   public constructor(generator: IYieldedAsyncGenerator<T>, signal: PipeSignal) {
     super(generator, signal);
-    // The step closes once the pipeline's signal aborts, also while the step
-    // after it waits on a callback that never settles (#269): waiting at a
-    // `yield`, it closes at once, and closes what it reads in turn.
-    signal.promise.catch(() => close(generator));
   }
 
   #next<TNext, TArgs extends any[]>(
