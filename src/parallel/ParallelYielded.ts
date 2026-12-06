@@ -92,7 +92,16 @@ export class ParallelYielded<T>
   take(count: number): IParallelYielded<T> {
     count = toCount("take", count);
     if (count) {
-      return this.#next(takeParallel<T>, count);
+      // The steps after `take` get a proxy of the signal, so that `take`
+      // stopping the steps before it leaves them alone.
+      const proxy = this.signal.proxy();
+      const nextGenerator = ParallelGenerator.create({
+        generator: this.generator,
+        parallel: this._parallel,
+        signal: proxy,
+        ...takeParallel<T>(this.signal, count),
+      });
+      return new ParallelYielded<T>(nextGenerator, this._parallel, proxy);
     }
     return new ParallelYielded(
       getEmptyAsyncGenerator<T>(),

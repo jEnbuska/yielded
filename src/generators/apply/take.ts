@@ -1,4 +1,5 @@
 import type { INextYielded, IYieldedFlow } from "../../general/types.ts";
+import type { PipeSignal } from "../../general/PipeSignal.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../parallel/types.ts";
 
@@ -48,11 +49,22 @@ export async function* takeAsync<T>(
   }
 }
 
-export function takeParallel<T>(count: number): IParallelGeneratorSubConfig<T> {
+/**
+ * The parallel flow's `take`. `signal` is the `PipeSignal` of the steps
+ * before it: once `take` has its `count`-th item, it aborts it, which stops
+ * them and closes the source, before it passes the item on (#164). An error
+ * from closing the source is the error the caller gets (#304). The steps
+ * after it have a proxy of `signal`, which that abort leaves alone.
+ */
+export function takeParallel<T>(
+  signal: PipeSignal,
+  count: number,
+): IParallelGeneratorSubConfig<T> {
   return {
     name: "take",
     async *onNext(next) {
-      if (count-- <= 0) return "STOP";
+      if (count <= 0) return;
+      if (--count === 0) await signal.abort();
       yield next;
     },
   };
