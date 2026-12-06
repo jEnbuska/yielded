@@ -1,4 +1,4 @@
-import type { IYieldedFlow } from "../general/types.ts";
+import type { IYieldedFlow } from "../flows/types.ts";
 import type { IYieldedConsume } from "./consume/index.ts";
 import type { IYieldedCount } from "./count/index.ts";
 import type { IYieldedEvery } from "./every/index.ts";

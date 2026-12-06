@@ -1,7 +1,7 @@
-import type { IYieldedFlow } from "../../general/types.ts";
-import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
-import type { ICallbackReturn } from "../../generators/types.ts";
-import { type IParallelResolverSubConfig } from "../parallel/ParallelGeneratorResolver.ts";
+import type { IYieldedFlow } from "../../flows/types.ts";
+import type { IYieldedAsyncGenerator } from "../../flows/async/generatorTypes.ts";
+import type { ICallbackReturn } from "../../operators/types.ts";
+import { type IParallelResolverSubConfig } from "../../flows/parallel/ParallelGeneratorResolver.ts";
 import type { IResolverReturn } from "../types.ts";
 
 export interface IYieldedFind<T, TFlow extends IYieldedFlow> {

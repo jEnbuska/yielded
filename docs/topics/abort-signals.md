@@ -145,4 +145,4 @@ To stop a sync pipeline on a condition, use `take`, [`takeWhile`](../../src/oper
 ## See also
 
 - Topics: [Stopping early](stopping-early.md), [Errors](errors.md), [The three flows](flows.md).
-- Operators: [`Yielded.from`](../from.md), [`awaited`](../../src/operators/awaited/README.md), [`parallel`](../../src/operators/parallel/README.md).
+- Operators: [`Yielded.from`](../../src/from/README.md), [`awaited`](../../src/operators/awaited/README.md), [`parallel`](../../src/operators/parallel/README.md).

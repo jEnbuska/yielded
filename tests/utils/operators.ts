@@ -1,13 +1,13 @@
 import { parallelToAwaited } from "../../src/operators/awaited/index.ts";
 import { mapAsync, mapParallel } from "../../src/operators/map/index.ts";
-import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
-import { ParallelGenerator } from "../../src/generators/parallel/ParallelGenerator.ts";
-import type { IParallelGeneratorSubConfig } from "../../src/generators/parallel/types.ts";
+import type { IYieldedAsyncGenerator } from "../../src/flows/async/generatorTypes.ts";
+import { ParallelGenerator } from "../../src/flows/parallel/ParallelGenerator.ts";
+import type { IParallelGeneratorSubConfig } from "../../src/flows/parallel/generatorTypes.ts";
 import {
   PipelineController,
   type PipelineSignal,
-} from "../../src/general/PipelineSignal.ts";
-import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
+} from "../../src/pipeline/PipelineSignal.ts";
+import type { IYieldedSyncGenerator } from "../../src/flows/sync/generatorTypes.ts";
 import {
   after,
   describeCases,

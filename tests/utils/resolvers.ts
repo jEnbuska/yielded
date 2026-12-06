@@ -1,9 +1,9 @@
-import type { IYieldedAsyncGenerator } from "../../src/generators/async/types.ts";
+import type { IYieldedAsyncGenerator } from "../../src/flows/async/generatorTypes.ts";
 import {
   PipelineController,
   type PipelineSignal,
-} from "../../src/general/PipelineSignal.ts";
-import type { IYieldedSyncGenerator } from "../../src/generators/sync/types.ts";
+} from "../../src/pipeline/PipelineSignal.ts";
+import type { IYieldedSyncGenerator } from "../../src/flows/sync/generatorTypes.ts";
 import { reduceAsync } from "../../src/resolvers/reduce/index.ts";
 import {
   toLastAsync,
@@ -13,7 +13,7 @@ import {
 import {
   type IParallelResolverSubConfig,
   ParallelGeneratorResolver,
-} from "../../src/resolvers/parallel/ParallelGeneratorResolver.ts";
+} from "../../src/flows/parallel/ParallelGeneratorResolver.ts";
 import {
   after,
   describeCases,

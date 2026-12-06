@@ -1,9 +1,9 @@
 import {
   type PipelineSignal,
   whenAborted,
-} from "../../general/PipelineSignal.ts";
+} from "../../pipeline/PipelineSignal.ts";
 import { untilAborted } from "./untilAborted.ts";
-import { ignoreError } from "../../general/utils/ignoreError.ts";
+import { ignoreError } from "../../utils/ignoreError.ts";
 
 const done = { done: true, value: undefined } as const;
 

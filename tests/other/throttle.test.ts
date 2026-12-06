@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { throttle } from "../../src/general/utils/parallel.ts";
+import { throttle } from "../../src/utils/parallel.ts";
 import { delay } from "../utils/delay.ts";
 describe("throttle", () => {
   // Counts the calls in flight rather than timing them: timers and

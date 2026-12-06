@@ -1,4 +1,4 @@
-import type { IYieldedIterableSource } from "../../general/types.ts";
+import type { IYieldedIterableSource } from "../../flows/types.ts";
 
 export function isAsyncIterableProvider<T>(
   value: unknown,
