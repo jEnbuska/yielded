@@ -11,17 +11,18 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 Every operator and resolver exists in up to three flows, chosen by the pipeline it's called on:
 
-- **sync**: `Yielded<T>` (`sync/Yielded.ts`), over a sync generator. Resolvers return the value itself.
-- **async**: `AsyncYielded<T>` (`async/AsyncYielded.ts`), after `.awaited()` or from an async source. Items are awaited one at a time, in order, and resolvers return a `Promise`.
-- **parallel**: `ParallelYielded<T>` (`parallel/ParallelYielded.ts`), after `.parallel(n)`. Up to `n` items are in flight at once through `generators/parallel/ParallelGenerator.ts`, and resolvers return a `Promise`.
+- **sync**: `Yielded<T>` (`flows/sync/Yielded.ts`), over a sync generator. Resolvers return the value itself.
+- **async**: `AsyncYielded<T>` (`flows/async/AsyncYielded.ts`), after `.awaited()` or from an async source. Items are awaited one at a time, in order, and resolvers return a `Promise`.
+- **parallel**: `ParallelYielded<T>` (`flows/parallel/ParallelYielded.ts`), after `.parallel(n)`. Up to `n` items are in flight at once through `flows/parallel/ParallelGenerator.ts`, and resolvers return a `Promise`.
 
-Where things are:
+Where things are ([`README.md`](README.md) maps every folder):
 
 - `operators/<name>/index.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Async` and `<name>Parallel` implementations, and `<name>Sync` unless the sync flow calls a native Iterator helper (see below).
-- `resolvers/<name>/index.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `resolvers/{sync,async,parallel}/*Resolver.ts`.
+- `resolvers/<name>/index.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `flows/{sync,async,parallel}/*Resolver.ts`.
 - Beside each `index.ts`: the method's page, `README.md` ("Docs" below), and its own tests, in `tests/`. Those tests follow [`tests/CLAUDE.md`](../tests/CLAUDE.md): read it before writing or changing one.
 - `operators/utils/` and `resolvers/utils/`: helpers that several operators or resolvers share.
-- `generators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow` and `IYieldedOf` (`general/types.ts`) and `IResolverResult` (`resolvers/types.ts`).
+- `from/`: how `Yielded.from` reads its source, with its page and tests, in the same layout.
+- `operators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow` and `IYieldedOf` (`flows/types.ts`) and `IResolverResult` (`resolvers/types.ts`).
 
 Rules:
 
@@ -36,7 +37,7 @@ Rules:
 - **Functional by default.** Prefer small composable functions and closures to classes, imperative state machines or a check added for one bug. Keep a class only where the platform needs one (for example to extend `Iterator` and inherit its helpers) or a measured speed cost does, and say why.
 - **Each thing is done in one place.** Before adding logic, check that no other layer already does it, such as a check of the signal that a source or a wrapper already makes. Don't nest class extensions further than the flows need.
 - **The same thing has the same name.** `signal` is the `IPipelineSignal`, `abortSignal` the user's `AbortSignal`, `parallelCount` the number of items in flight, `source` only the pipeline's source. A function that takes the `IPipelineSignal` takes it right after its input, or first when it has none.
-- **No inline empty functions.** Catch a rejection that has nowhere to go with `ignoreError` (`general/utils/ignoreError.ts`), not `() => {}`.
+- **No inline empty functions.** Catch a rejection that has nowhere to go with `ignoreError` (`utils/ignoreError.ts`), not `() => {}`.
 
 ## Native Iterator helpers and runtimes
 
@@ -86,5 +87,5 @@ A topic page explains one rule for every method it applies to, with an example o
 
   `main` only gets releases, so a published version links to the latest release's docs. A page added on `dev` 404s until the next release; that's expected.
 
-- From one page to another (the methods' `README.md` and the pages in `docs/`), link with relative paths, such as `../../../docs/topics/stopping-early.md` from a method's page, or `../../../docs/topics/parallel-order.md#reading-ahead` for a section, so they work on every branch.
+- From one page to another (each `README.md` beside the code, and the pages in `docs/`), link with relative paths, such as `../../../docs/topics/stopping-early.md` from a method's page, or `../../../docs/topics/parallel-order.md#reading-ahead` for a section, so they work on every branch.
 - A method without a page is named in code formatting, with no link.
