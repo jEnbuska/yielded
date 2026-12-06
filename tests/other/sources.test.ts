@@ -79,18 +79,67 @@ describe("sources", () => {
         ).toStrictEqual(numbers);
       });
 
-      test("of a single non-iterable value", async () => {
-        // Not in the overloads, but `from` yields a non-iterable result as
-        // a single item.
-        expect(
-          await toArray(Promise.resolve(1) as unknown as Promise<number[]>),
-        ).toStrictEqual([1]);
+      test("of a non-iterable value rejects with a TypeError (#162)", async () => {
+        const rejection = toArray(
+          Promise.resolve(5) as unknown as Promise<number[]>,
+        );
+        await expect(rejection).rejects.toThrow(TypeError);
+        await expect(rejection).rejects.toThrow(/^Yielded\.from\b.* 5$/);
       });
 
       test("rejected", async () => {
         const error = new Error("rejected");
         await expect(toArray(Promise.reject(error))).rejects.toBe(error);
       });
+    });
+  });
+
+  describe("a plain iterator (#162)", () => {
+    function plainIterator(values: number[]) {
+      const log = { closed: false };
+      let index = 0;
+      const iterator = {
+        next: (): IteratorResult<number> =>
+          index < values.length
+            ? { value: values[index++]!, done: false }
+            : { value: undefined, done: true },
+        return: (): IteratorResult<number> => {
+          log.closed = true;
+          return { value: undefined, done: true };
+        },
+      };
+      return { iterator, log };
+    }
+
+    test("is iterated, as Iterator.from does", () => {
+      const { iterator } = plainIterator(numbers);
+      expect(
+        Yielded.from(iterator as unknown as Iterable<number>).toArray(),
+      ).toStrictEqual(numbers);
+    });
+
+    test("is closed when the pipeline stops early", () => {
+      const { iterator, log } = plainIterator(numbers);
+      expect(
+        Yielded.from(iterator as unknown as Iterable<number>)
+          .take(1)
+          .toArray(),
+      ).toStrictEqual([1]);
+      expect(log.closed).toBe(true);
+    });
+  });
+
+  describe("a value that isn't a source throws a TypeError when from is called (#162)", () => {
+    test.each([
+      ["a number", 5, /^Yielded\.from\b.* 5$/],
+      ["a plain object", { a: 1 }, /^Yielded\.from\b.* \[object Object\]$/],
+      ["null", null, /^Yielded\.from\b.* null$/],
+      ["undefined", undefined, /^Yielded\.from\b.* undefined$/],
+      ["a boolean", true, /^Yielded\.from\b.* true$/],
+    ])("%s", (_name, value, message) => {
+      const from = () => Yielded.from(value as unknown as Iterable<unknown>);
+      expect(from).toThrow(TypeError);
+      expect(from).toThrow(message);
     });
   });
 });
