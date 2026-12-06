@@ -21,7 +21,7 @@ A ticket has:
 - **Decided by the maintainer**, when the maintainer has settled a question: their words, quoted, with the date. A session follows these as they're written, and doesn't reopen them.
 - **Scope**: what to change, file by file or area by area, and what's out of scope.
 - **Done when**: what has to be true for the PR to be marked ready, checkable by the session itself. For a change users can notice, include its `changes/<ticket>.md` entry; for docs only, say no `changes/` file is needed.
-- **Labels**: `todo`, and one of `bug`, `enhancement` or `documentation`.
+- **Labels**: `todo`, and exactly one type label: `bug`, `enhancement`, `documentation`, `test` or `chore`. It gives the prefix of the ticket's PR and session titles (the root's "Tickets and sessions" has the table), so choose it by what the ticket changes.
 
 ```bash
 gh issue create --title "<title>" --label todo --label bug --body-file <file>
@@ -76,7 +76,7 @@ Why it's done this way:
 
 ### The title and brief
 
-Title the session `#<N> <description>`, the root's pattern. It keeps that title when its PR opens: the PR's number never goes in it.
+Title the session `<PREFIX> #<N> <description>`, the root's pattern, with the prefix from the ticket's type label: `BUG #38 Sync reduce returns a Promise`. It keeps that title when its PR opens: the PR's number never goes in it.
 
 The brief is the only context the session has. Point to the rules rather than retyping them, and include:
 
@@ -122,7 +122,7 @@ When the session that made a PR can't carry on with it (it was archived, or its 
 
    Then start the session with `cwd` on that folder and `use_worktree: false`, as in section 3, and `pnpm install --frozen-lockfile` as its first command. If the branch conflicts with `dev`, the new session rebases it, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
 
-3. Title it `#<N> <description>`, as section 3 says, with no PR number.
+3. Title it `<PREFIX> #<N> <description>`, as section 3 says, with no PR number.
 4. The brief has what section 3 lists, plus the PR's number and branch, what's done and what's left (the PR body should say), and any review comments still unanswered. The new session reads the PR body and comments first (`gh pr view <PR> --comments`).
 
 ## 5. After the user merges a PR

@@ -9,7 +9,7 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
 
 ## 1. Start
 
-1. Title the session `#<N> <description>`, for example `#38 Sync reduce returns a Promise`, unless it already is. It keeps that title: the PR's number never goes in it (the root's "Tickets and sessions"). In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
+1. Title the session `<PREFIX> #<N> <description>`, for example `BUG #38 Sync reduce returns a Promise`, unless it already is. The prefix comes from the ticket's type label, as the root's "Tickets and sessions" says. It keeps that title: the PR's number never goes in it (the root's "Tickets and sessions"). In the Claude desktop app it's the `set_session_title` tool with `session_id: "self"`.
 2. Check the ticket against `origin/dev` as it is now, and handle what's out of date, as the root's "Tickets and sessions" says.
 3. Set the ticket's status label: `gh issue edit <N> --add-label "in progress" --remove-label todo`.
 4. Open a draft PR into `dev` as soon as work starts, so the PR list shows what's being worked on. For a bug, the first commit is the failing tests instead (section 9). Otherwise, if there's nothing to commit yet, start with an empty commit:
@@ -17,10 +17,10 @@ The rules are in the root `CLAUDE.md`, under "Tickets and sessions", "Branches, 
    ```bash
    git commit --allow-empty -m "<N> Start"
    git push -u origin <branch>
-   gh pr create --draft --base dev --title "<branch>" --body-file <file>
+   gh pr create --draft --base dev --title "<PREFIX> <branch>: <few words>" --body-file <file>
    ```
 
-   - The title is the branch name, with a colon and a few words when the branch name doesn't explain the PR.
+   - The title is the ticket type's prefix, the branch name, a colon and a few words on what the PR changes, as the root's "Branches, commits and PRs" says: `CHORE 233-type-prefix: prefix titles with the type of work`.
    - The body links the ticket with `Closes #N` from the start, and says what's planned and what's done so far.
 
 ## 2. Turn on PR monitoring
@@ -117,7 +117,7 @@ It's the PR's first commit, in place of section 1's empty "Start" commit:
 # add only the new tests, which fail without the fix, then
 git commit -m "<N> Add failing tests for <bug>"
 git push -u origin <N>-<name>
-gh pr create --draft --base dev --title "<N>-<name>" --body-file <file>
+gh pr create --draft --base dev --title "BUG <N>-<name>: <few words>" --body-file <file>
 ```
 
 - The body says `Closes #N`, what the tests show (the expected and the actual result), and that the fix comes next.

@@ -1,3 +1,5 @@
+<!-- Title: `<PREFIX> <branch>: <few words>`, the prefix from the issue's type: BUG, FEATURE, DOCS, TEST or CHORE (CONTRIBUTING.md's "Opening a pull request"). -->
+
 Closes #
 
 ## What changes
