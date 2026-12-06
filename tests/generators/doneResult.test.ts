@@ -38,10 +38,10 @@ const returnOf: Record<string, () => unknown> = {
     }).return(),
   "an operator's sync input": () =>
     untilAborted([1, 2], pipelineSignal())[Symbol.iterator]().return?.(),
-  "an operator's async input": () =>
-    untilAbortedAsync(asyncValues(1, 2), pipelineSignal())
-      [Symbol.asyncIterator]()
-      .return?.(),
+  "an operator's async input": () => {
+    const input = untilAbortedAsync(asyncValues(1, 2), pipelineSignal());
+    return input[Symbol.asyncIterator]().return?.();
+  },
 };
 
 describe("the done result of return()", () => {
