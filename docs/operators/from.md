@@ -17,6 +17,7 @@ Yielded.from([1, 2, 3])
   | `source`                                                                        | Flow  |
   | ------------------------------------------------------------------------------- | ----- |
   | A sync iterable: an array, a string, a `Set`, a `Map`, a generator, an iterator | Sync  |
+  | A value that is both sync and async iterable                                    | Sync  |
   | An async iterable or an async generator                                         | Async |
   | A `Promise` of a sync iterable or of an async iterable                          | Async |
 
@@ -47,6 +48,31 @@ Yielded.from(naturals()).take(3).toArray();
 // => [1, 2, 3]
 ```
 
+**A value that is async iterable too gives a sync pipeline.** It has both a `[Symbol.iterator]()` and a `[Symbol.asyncIterator]()` method, and `Yielded.from` reads it through `[Symbol.iterator]()`, as its type says:
+
+```ts
+const both = {
+  *[Symbol.iterator]() {
+    yield "sync";
+  },
+  async *[Symbol.asyncIterator]() {
+    yield "async";
+  },
+};
+
+Yielded.from(both).toArray();
+// => ["sync"]
+```
+
+To read its async iterator instead, pass an object that has only that one:
+
+```ts
+await Yielded.from({
+  [Symbol.asyncIterator]: () => both[Symbol.asyncIterator](),
+}).toArray();
+// => ["async"]
+```
+
 The items aren't awaited: an array of `Promise`s gives the `Promise`s. Call `awaited()` or `parallel(count)` to await them:
 
 ```ts
@@ -58,7 +84,7 @@ await Yielded.from([Promise.resolve(1), 2])
 
 ### Async
 
-An async iterable or an async generator gives an async pipeline, and its resolvers return a `Promise`:
+An async iterable or an async generator without a `[Symbol.iterator]()` method gives an async pipeline, and its resolvers return a `Promise`:
 
 ```ts
 async function* pages() {
