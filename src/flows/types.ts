@@ -12,7 +12,7 @@ export type INoValue = void | undefined;
 
 export type IMaybeAsync<T> = Promise<T> | T;
 
-export type IMaybeAwaited<T, Flow extends IYieldedFlow> = Flow extends "sync"
+export type IMaybeAwaited<T, TFlow extends IYieldedFlow> = TFlow extends "sync"
   ? T
   : Awaited<T>;
 
