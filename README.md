@@ -290,7 +290,9 @@ Yielded.from([1, 2, 3, 4, 5]).toLast(2);
 
 Reduce all values to a single value.
 
-`initialValue` is a plain value in every flow, as in the native `reduce`: it isn't awaited, so `await` a Promise before passing it. In the async and parallel flows the reducer may return a Promise.
+`initialValue` is a plain value in every flow, as in the native `reduce`: it isn't awaited, so `await` a Promise before passing it. In the async flow the reducer may return a Promise.
+
+Not after `parallel(n)`. Call `awaited()` first: `.parallel(n).map(f).awaited().reduce(reducer, initialValue)`. The items then reach `reduce` in the order the parallel steps finish them in, or in the source's order after `parallel(1)`.
 
 **Note:** Without `initialValue`, throws a `TypeError` if the iterator is empty.
 
@@ -300,6 +302,12 @@ Yielded.from([1, 2, 3, 4, 5]).reduce((sum, n) => sum + n, 0);
 
 Yielded.from([1, 2, 3]).reduce((max, n) => Math.max(max, n));
 // => 3
+
+await Yielded.from(ids)
+  .parallel(3)
+  .map(fetchPrice)
+  .awaited()
+  .reduce((sum, price) => sum + price, 0);
 ```
 
 #### [`forEach(callback)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator/forEach)
