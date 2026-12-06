@@ -98,7 +98,6 @@ export class ParallelGeneratorResolver<T, TReturn> {
       this.#resolvable.reject(error);
       return;
     }
-    void this.#generator.return();
     this.#resolvable.resolve(value);
   };
 
