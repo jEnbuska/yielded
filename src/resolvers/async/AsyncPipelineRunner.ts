@@ -1,16 +1,16 @@
 import type { IYieldedAsyncGenerator } from "../../generators/async/types.ts";
 import { abortable, iterateAbortable } from "../abortable.ts";
-import { ResolversDisposableParent } from "../ResolversDisposableParent.ts";
+import { PipelineRunner } from "../PipelineRunner.ts";
 
 /**
- * The async flow's resolvers. They reject with the signal's reason if it has
+ * Runs an async pipeline for its resolvers, which reject with the signal's reason if it has
  * aborted before they run or by the time they settle, and as soon as it
  * aborts while they run (`abortable`). The `PipelineSignal` stops the steps and
  * the source: the resolver closes the pipeline once it settles.
  */
-export class AsyncResolversDisposableParent<
-  T,
-> extends ResolversDisposableParent<IYieldedAsyncGenerator<T>> {
+export class AsyncPipelineRunner<T> extends PipelineRunner<
+  IYieldedAsyncGenerator<T>
+> {
   [Symbol.asyncDispose](): Promise<void> {
     return this.disposeAsync();
   }

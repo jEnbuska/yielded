@@ -1,6 +1,6 @@
 import type { IAsyncYielded } from "../../async/types.ts";
 import { ParallelGeneratorResolver } from "../../resolvers/parallel/ParallelGeneratorResolver.ts";
-import { close } from "../../resolvers/ResolversDisposableParent.ts";
+import { close } from "../../resolvers/PipelineRunner.ts";
 import type { IYieldedAsyncGenerator } from "../async/types.ts";
 import type { IYieldedParallelGenerator } from "../parallel/types.ts";
 

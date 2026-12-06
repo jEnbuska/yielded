@@ -13,11 +13,11 @@ import { toLastSync } from "../apply/toLast.ts";
 import { toReversedSync } from "../apply/toReversed.ts";
 import { toSetSync } from "../apply/toSet.ts";
 import { toSortedSync } from "../apply/toSorted.ts";
-import { SyncResolversDisposableParent } from "./SyncResolversDisposableParent.ts";
+import { SyncPipelineRunner } from "./SyncPipelineRunner.ts";
 import type { IYieldedResolver } from "./types.ts";
 
 export class YieldedResolver<T>
-  extends SyncResolversDisposableParent<T>
+  extends SyncPipelineRunner<T>
   implements IYieldedResolver<T>, Iterable<T>
 {
   protected constructor(
