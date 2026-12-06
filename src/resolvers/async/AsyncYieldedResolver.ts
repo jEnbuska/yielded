@@ -44,12 +44,20 @@ export class AsyncYieldedResolver<T>
     return this.pull();
   }
 
-  return() {
-    return this.generator.return();
+  async return() {
+    try {
+      return await this.generator.return();
+    } finally {
+      this.dispose();
+    }
   }
 
-  throw(error: any) {
-    return this.generator.throw(error);
+  async throw(error: any) {
+    try {
+      return await this.generator.throw(error);
+    } finally {
+      this.dispose();
+    }
   }
 
   forEach(...args: Parameters<IAsyncYieldedResolver<T>["forEach"]>) {
