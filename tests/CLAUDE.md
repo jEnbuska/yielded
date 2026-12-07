@@ -14,7 +14,7 @@ Rules for `tests/` and for each operator's and resolver's own tests, in `src/ope
     - in the parallel flow, up to `parallel` callbacks run at once.
   - `wiring.test.ts` goes through `Yielded.from(...)`. In each flow, the method exists exactly where its entry has that flow, and its example's result reaches the caller.
 - `src/operators/<name>/tests/<name>.test.ts` and `src/resolvers/<name>/tests/<name>.test.ts`: one file per method, beside its code, for its own behaviour (below).
-- What spans a whole pipeline has its own files: abort in `signal.test.ts` and `operator-signal.test.ts`, disposing in `resolvers/dispose.test.ts`, an error reaching the caller in `generators/errors.test.ts`, and what a sync stop closes, against `Iterator.from`, in `early-stop.test.ts` (#411). #257 adds a failing callback stopping the pipeline to `contracts/`, for every table entry. Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet, so their tests stay in the method's own file until one exists.
+- What spans a whole pipeline has its own files: abort in `signal.test.ts` and `operator-signal.test.ts`, disposing in `resolvers/dispose.test.ts`, an error reaching the caller in `generators/errors.test.ts`, and the sync flow against `Iterator.from`, written out, in `sync-native.test.ts` (#411). #257 adds a failing callback stopping the pipeline to `contracts/`, for every table entry. Closing the source when a step stops early (`take`, `first`, `takeWhile`) and errors after a stop have no shared file yet, so their tests stay in the method's own file until one exists.
 - Each method's types are in [`types.test.ts`](types.test.ts) (#88), not in these files.
 
 ## A table entry

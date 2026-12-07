@@ -19,6 +19,8 @@ export interface ISourceLog {
   ended: boolean;
   /** How many times `return()` was called on a `flatMap`'s inner iterator. */
   innerReturns: number;
+  /** How many times its `next` was read, for the sources whose `next` is a getter. */
+  nextReads: number;
 }
 
 export function newLog(): ISourceLog {
@@ -28,6 +30,7 @@ export function newLog(): ISourceLog {
     finally: false,
     ended: false,
     innerReturns: 0,
+    nextReads: 0,
   };
 }
 
@@ -94,6 +97,34 @@ export const sources: Record<string, (log: ISourceLog) => ISource> = {
   "plain iterator": plainIterator,
   // Throws `Error("source")` instead of its second item.
   "source that throws": (log) => spied(letters(log, 2), log),
+};
+
+/** `iterator`, with its `next` read through a getter that counts the reads. */
+function nextByGetter(iterator: Iterator<string>, log: ISourceLog) {
+  const { next, return: close } = iterator;
+  return Object.defineProperty({ return: close }, "next", {
+    get() {
+      log.nextReads++;
+      return next;
+    },
+    enumerable: true,
+  }) as Iterator<string>;
+}
+
+/**
+ * Sources whose `next` is a getter (#411). `Iterator.from` wraps a plain
+ * iterator and reads its `next` once; it returns an iterator that inherits
+ * from `Iterator.prototype` as it is, and each consumer reads its `next` when
+ * it starts. Only the sync flow is compared on them.
+ */
+export const nextGetterSources: Record<string, (log: ISourceLog) => ISource> = {
+  "plain iterator whose next is a getter": (log) =>
+    nextByGetter(plainIterator(log), log),
+  "iterator whose next is a getter": (log) =>
+    Object.setPrototypeOf(
+      nextByGetter(plainIterator(log), log),
+      Iterator.prototype,
+    ),
 };
 
 /** The sources whose iterator has no `return()`: closing them does nothing. */

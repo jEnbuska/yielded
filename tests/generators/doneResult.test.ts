@@ -23,7 +23,12 @@ async function* asyncValues(...values: number[]) {
  * public API doesn't hand out.
  */
 const returnOf: Record<string, () => unknown> = {
-  "a sync pipeline": () => Yielded.from([1, 2]).return(),
+  // With no steps over an array, a pipeline has no `return()`, as
+  // `Iterator.from([1, 2])` has none (#411).
+  "a sync pipeline": () =>
+    Yielded.from([1, 2])
+      .map((n) => n)
+      .return(),
   "a pipeline over an async source": () =>
     Yielded.from(asyncValues(1, 2)).return(),
   "the parallel flow's generator": () =>

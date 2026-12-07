@@ -391,9 +391,13 @@ describe("sync", () => {
       >();
     },
     return: () => {
-      expectTypeOf(sync().return()).toEqualTypeOf<
-        IteratorResult<number, void | undefined>
-      >();
+      // After a step: with no steps over an array, a pipeline has no
+      // `return()`, as `Iterator.from` gives none (#411).
+      expectTypeOf(
+        sync()
+          .map((n) => n)
+          .return(),
+      ).toEqualTypeOf<IteratorResult<number, void | undefined>>();
     },
     [Symbol.iterator]: () => {
       expectTypeOf(sync()[Symbol.iterator]()).toEqualTypeOf<
