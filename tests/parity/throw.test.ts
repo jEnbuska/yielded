@@ -9,8 +9,8 @@ import { attemptAsync, type IChain } from "./chains.ts";
 // helpers have none, and neither has the wrapper of a plain iterator.
 // Since #386, a pipeline has no `throw()`. A known difference is
 // `test.fails`, named after what has to change for it to pass: #396's
-// proposal D (the iterator of a pipeline is the pipeline itself), and a
-// pipeline with no steps forwarding `throw()` to a generator source.
+// proposal D (the iterator of a pipeline is the pipeline itself), and #404
+// (a pipeline with no steps forwards `throw()` to its source).
 
 /** What a run did to its source. */
 interface IThrowLog {
@@ -197,7 +197,7 @@ function knownDifference(
     // The iterator is a separate generator, with a `throw()` of its own.
     const needs = [
       ...(onIterator ? ["#396 proposal D"] : []),
-      ...(forwards ? ["no-step pipelines forward throw()"] : []),
+      ...(forwards ? ["#404"] : []),
     ];
     return needs.length ? needs.join(" and ") : undefined;
   }

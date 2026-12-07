@@ -292,14 +292,18 @@ async function runError(
   const log = newLog();
   let base: IChain;
   let chain: IChain;
-  const build = await attemptAsync(() => {
+  const built = await attemptAsync(() => {
     base = flows[flow](errorSources[sourceName]!(log));
     chain = errorSteps[stepsName]!.reduce(
-      (built, step) => step(built, log),
+      (step, next) => next(step, log),
       base,
     );
     return "built";
   });
+  // A chain that can't be built throws the library's own error, worded its
+  // own way (#104): compare its type only.
+  const build =
+    "error" in built ? { error: built.error.replace(/:.*$/s, "") } : built;
   const end = errorEndings[endingName]!;
   const call =
     flow === "native" ? end.native : flow === "sync" ? end.sync : end.async;
