@@ -22,20 +22,37 @@ export const awaitsIn = (spec: { awaits?: IFlow[] }, flow: IFlow) =>
   (spec.awaits ?? ["async", "parallel"]).includes(flow);
 
 /**
- * Hooks that fail on item 2, by throwing or by rejecting. A step that
- * doesn't await its callback in a flow gets only the one that throws.
+ * What a failing input or callback throws, each with a name for the test's
+ * title: `Error(message)`, and `undefined`. Any value can be thrown, and a
+ * falsy one is as much an error as any other (#397).
  */
-export function failuresIn(spec: { awaits?: IFlow[] }, flow: IFlow) {
-  const throws = (n: number) => {
-    if (n === 2) throw new Error("callback");
-  };
-  const rejects = async (n: number) => throws(n);
-  return awaitsIn(spec, flow)
-    ? ([
-        ["throws", throws],
-        ["rejects", rejects],
-      ] as const)
-    : ([["throws", throws]] as const);
+export const errorsOf = (message: string) =>
+  [
+    ["an Error", new Error(message)],
+    ["undefined", undefined],
+  ] as const;
+
+/**
+ * Hooks that fail on item 2, by throwing or by rejecting, with each error of
+ * `errorsOf("callback")`, and the error each fails with. A step that doesn't
+ * await its callback in a flow gets only the ones that throw.
+ */
+export function failuresIn(
+  spec: { awaits?: IFlow[] },
+  flow: IFlow,
+): Array<[title: string, hook: IHook, error: unknown]> {
+  return errorsOf("callback").flatMap(([name, error]) => {
+    const throws = (n: number) => {
+      if (n === 2) throw error;
+    };
+    const rejects = async (n: number) => throws(n);
+    return awaitsIn(spec, flow)
+      ? [
+          [`throws ${name}`, throws, error],
+          [`rejects with ${name}`, rejects, error],
+        ]
+      : [[`throws ${name}`, throws, error]];
+  });
 }
 
 /** One case of an operator's or resolver's own behaviour. */

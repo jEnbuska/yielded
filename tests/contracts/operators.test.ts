@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { awaitsIn, failuresIn, type IHook } from "../utils/cases.ts";
+import { awaitsIn, errorsOf, failuresIn, type IHook } from "../utils/cases.ts";
 import { flowsOf } from "../utils/flows.ts";
 import { operators, runOperator } from "../utils/operators.ts";
 import { sleep } from "../utils/sleep.ts";
@@ -31,12 +31,16 @@ describe.each(Object.entries(operators))("%s", (_, spec) => {
       expect(log.closed).toBe(true);
     });
 
-    test("passes on the error its input throws", async () => {
-      const { output } = runOperator(flow, spec, input, args, {
-        throwOnRead: 2,
-      });
-      await expect(output.toArray()).rejects.toThrow("input");
-    });
+    test.each(errorsOf("input"))(
+      "passes on the error its input throws: %s",
+      async (_, error) => {
+        const { output } = runOperator(flow, spec, input, args, {
+          throwOnRead: 2,
+          error,
+        });
+        await expect(output.toArray()).rejects.toBe(error);
+      },
+    );
 
     if (!spec.callback) return;
     const withCallback = spec.callback;
@@ -47,34 +51,37 @@ describe.each(Object.entries(operators))("%s", (_, spec) => {
       expect(hook).not.toHaveBeenCalled();
     });
 
-    describe.each(failuresIn(spec, flow))("a callback that %s", (_, fail) => {
-      test("rejects with its error and closes the input", async () => {
-        const { log, output } = runOperator(
-          flow,
-          spec,
-          [1, 2, 3, 4, 5, 6],
-          withCallback(fail),
-        );
-        await expect(output.toArray()).rejects.toThrow("callback");
-        expect(log.closed).toBe(true);
-        // The parallel flow may have read ahead, up to `parallel` items.
-        expect(log.reads).toBeLessThanOrEqual(flow === "parallel" ? 4 : 2);
-      });
+    describe.each(failuresIn(spec, flow))(
+      "a callback that %s",
+      (_, fail, error) => {
+        test("rejects with its error and closes the input", async () => {
+          const { log, output } = runOperator(
+            flow,
+            spec,
+            [1, 2, 3, 4, 5, 6],
+            withCallback(fail),
+          );
+          await expect(output.toArray()).rejects.toBe(error);
+          expect(log.closed).toBe(true);
+          // The parallel flow may have read ahead, up to `parallel` items.
+          expect(log.reads).toBeLessThanOrEqual(flow === "parallel" ? 4 : 2);
+        });
 
-      test("starts no callback once its error has reached the reader", async () => {
-        const hook = vi.fn<IHook>(fail);
-        const { output } = runOperator(
-          flow,
-          spec,
-          [1, 2, 3, 4, 5, 6],
-          withCallback(hook),
-        );
-        await expect(output.toArray()).rejects.toThrow("callback");
-        const calls = hook.mock.calls.length;
-        await sleep(5);
-        expect(hook).toHaveBeenCalledTimes(calls);
-      });
-    });
+        test("starts no callback once its error has reached the reader", async () => {
+          const hook = vi.fn<IHook>(fail);
+          const { output } = runOperator(
+            flow,
+            spec,
+            [1, 2, 3, 4, 5, 6],
+            withCallback(hook),
+          );
+          await expect(output.toArray()).rejects.toBe(error);
+          const calls = hook.mock.calls.length;
+          await sleep(5);
+          expect(hook).toHaveBeenCalledTimes(calls);
+        });
+      },
+    );
 
     if (!awaitsIn(spec, flow)) return;
 

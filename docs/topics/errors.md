@@ -19,6 +19,8 @@ await Yielded.from([1, 2, 3])
 - **Sync:** the resolver throws it, so catch it with `try...catch` around the call. A `for...of` loop over the pipeline throws it from the loop.
 - **Async and parallel:** the resolver's `Promise` rejects with it, so `await` it in a `try...catch`, or use `.catch()`. A `for await...of` loop throws it from the loop.
 
+The caller gets the value that was thrown, whatever it is: `undefined`, `null`, `0`, `""` and `false` are errors as much as an `Error` is, as they are for the native Iterator helpers.
+
 ```ts
 try {
   Yielded.from([1, 2, 3])
