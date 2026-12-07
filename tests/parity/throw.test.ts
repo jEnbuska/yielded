@@ -199,7 +199,7 @@ function knownDifference(
       ...(onIterator ? ["#396 proposal D"] : []),
       ...(forwards ? ["no-step pipelines forward throw()"] : []),
     ];
-    return needs.join(", ");
+    return needs.join(" and ");
   }
   // `awaited()` and `parallel()` are steps, so these compare only with steps.
   // Read to the end, or not started, the flows agree.

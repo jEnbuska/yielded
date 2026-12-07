@@ -1,5 +1,9 @@
 // The tables the parity tests share (#396): the sources, the steps, and the
 // chains they make. Each source logs what a chain does to it.
+//
+// A known difference is `test.fails`, and its title names what fixes it:
+// "#1 and #2" needs both, "#1 or #2" either. Once it's fixed, the test
+// fails, and the fix turns it into a plain `test`.
 
 const VALUES = ["a", "b", "c", "d"];
 

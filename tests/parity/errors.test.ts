@@ -457,12 +457,12 @@ function knownDifference(
         (replayed === "close" && stepsName === "take(1)")
       : replayed === "source";
   if (!replays) return undefined;
-  const reasons = ["#397"];
-  if (readAhead) reasons.push("#395");
+  // Fixing #397 flips it, whether #395 reads ahead or not; fixing #398 does
+  // too, since the pipeline then fails when it's built.
   if (sourceName === "[Symbol.iterator]() returns a non-object") {
-    reasons.push("#398");
+    return "#397 or #398";
   }
-  return reasons.join(", ");
+  return readAhead ? "#397 (read ahead, #395)" : "#397";
 }
 
 /** One test's flow, reference and case, with the reference's outcome. */
