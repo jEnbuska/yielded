@@ -7,10 +7,12 @@ import { attemptAsync, type IChain } from "./chains.ts";
 // sync flow for the others. Natively, `throw()` exists only where
 // `Iterator.from` returns the source itself, a generator, with no steps:
 // helpers have none, and neither has the wrapper of a plain iterator.
-// Since #386, a pipeline has no `throw()`. A known difference is
-// `test.fails`, named after what has to change for it to pass: #396's
-// proposal D (the iterator of a pipeline is the pipeline itself), and #404
-// (a pipeline with no steps forwards `throw()` to its source).
+// Since #386, a pipeline has no `throw()`, and since #406 a sync pipeline is
+// its own iterator. A known difference is `test.fails`, named after what has
+// to change for it to pass: #396's proposal D (the iterator of an async or a
+// parallel pipeline has no `throw()` either, #410 and #407), #404 (a
+// pipeline with no steps forwards `throw()` to its source), and #411 (a
+// pipeline with no steps passes a `next()` after done on to its source).
 
 /** What a run did to its source. */
 interface IThrowLog {
@@ -191,30 +193,21 @@ function knownDifference(
 ): string | undefined {
   const onIterator = targetName === "its iterator";
   if (flow === "sync") {
+    // The pipeline is its own iterator (#406), so both targets agree.
+    if (stepsName !== "no steps") return undefined;
     // Native forwards to a generator's own `throw()` when there are no
     // steps; a pipeline has none.
-    const forwards = stepsName === "no steps" && generators.has(sourceName);
-    // The iterator is a separate generator, with a `throw()` of its own.
-    // Since #383, `next()` on the pipeline reads through that generator too,
-    // which stays done: native's wrapper of an iterator with no steps passes
-    // a `next()` after done on to the source, which reads it again.
-    const readsAfterDone =
-      !onIterator && stepsName === "no steps" && momentName === "after done";
-    const needs = [
-      ...(onIterator || (readsAfterDone && !forwards)
-        ? ["#396 proposal D"]
-        : []),
-      ...(forwards ? ["#404"] : []),
-    ];
-    return needs.length ? needs.join(" and ") : undefined;
+    if (generators.has(sourceName)) return "#404";
+    // Native's wrapper of an iterator with no steps passes a `next()` after
+    // done on to the source, which reads it again. The pipeline stays done,
+    // and its run has closed the source.
+    return momentName === "after done" ? "#411" : undefined;
   }
   // `awaited()` and `parallel()` are steps, so these compare only with steps,
-  // where neither flow's pipeline has `throw()`. On the iterator, read to the
-  // end or not started, the flows agree.
-  if (!onIterator || momentName !== "after one read") return undefined;
-  // The sync iterator throws a `TypeError` from `yield*` over a helper with
-  // no `throw()`; the async one throws the error and closes the pipeline.
-  return "#396 proposal D";
+  // where neither flow's pipeline has `throw()`. The sync pipeline is its own
+  // iterator, with no `throw()` (#406); the async and parallel iterators are
+  // generators, with one.
+  return onIterator ? "#396 proposal D" : undefined;
 }
 
 describe("throw() against native, and the flows against sync", () => {
