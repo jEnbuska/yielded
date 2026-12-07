@@ -20,7 +20,7 @@ export interface IParallelYieldedResolver<T>
   [Symbol.asyncIterator](): IYieldedGenerator<T, "parallel">;
 }
 
-export type IYieldedParallelGenerator<TOut = unknown> = AsyncGenerator<
+export type IYieldedParallelGenerator<TOut = unknown> = AsyncIteratorObject<
   TOut,
   INoValue,
   void

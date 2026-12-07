@@ -40,11 +40,6 @@ export class YieldedResolver<T>
     return this.generator.return?.() ?? doneResult();
   }
 
-  throw(e: any): IteratorResult<T, INoValue> {
-    if (!this.generator.throw) throw e;
-    return this.generator.throw(e);
-  }
-
   forEach(callback: (next: T, index: number) => unknown): void {
     this.resolve((generator) => generator.forEach(callback));
   }

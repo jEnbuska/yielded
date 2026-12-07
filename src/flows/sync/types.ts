@@ -20,9 +20,8 @@ export interface IYieldedResolver<T>
   extends ISharedYieldedResolver<T, "sync">, IYieldedReduce<T, "sync"> {
   next(value?: undefined): IteratorResult<T, INoValue>;
   return(value?: undefined): IteratorResult<T, INoValue>;
-  throw(e: any): IteratorResult<T, INoValue>;
   [Symbol.dispose](): void;
-  [Symbol.iterator](): Generator<T, INoValue, INoValue>;
+  [Symbol.iterator](): IteratorObject<T, INoValue, INoValue>;
 }
 
 export type IYieldedSyncGenerator<TOut = unknown> = IteratorObject<

@@ -135,7 +135,7 @@ export async function handleMaxByAsync(
   try {
     max = await callback(acc, index++);
   } catch (error) {
-    await generator.return();
+    await generator.return?.();
     throw error;
   }
   for await (const next of generator) {

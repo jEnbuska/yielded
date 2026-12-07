@@ -31,6 +31,58 @@ const sync = () => Yielded.from([1, 2, 3]);
 const awaited = () => Yielded.from([1, 2, 3]).awaited();
 const parallel = () => Yielded.from([1, 2, 3]).parallel(2);
 
+// Like the native Iterator helpers, which have `next()` and `return()` only
+// (#386).
+test("no pipeline has throw()", () => {
+  expectTypeOf<IYielded<number>>().not.toHaveProperty("throw");
+  expectTypeOf<IAsyncYielded<number>>().not.toHaveProperty("throw");
+  expectTypeOf<IParallelYielded<number>>().not.toHaveProperty("throw");
+});
+
+// What the language does with a pipeline gives its items' type, without
+// `throw()` (#386).
+describe("iterating a pipeline", () => {
+  test("for…of and for await", async () => {
+    for (const next of sync().map(String)) {
+      expectTypeOf(next).toEqualTypeOf<string>();
+    }
+    for await (const next of awaited().map(String)) {
+      expectTypeOf(next).toEqualTypeOf<string>();
+    }
+    for await (const next of parallel().map(String)) {
+      expectTypeOf(next).toEqualTypeOf<string>();
+    }
+  });
+
+  test("spread, destructuring and Array.from", () => {
+    expectTypeOf([...sync()]).toEqualTypeOf<number[]>();
+    const [first, ...rest] = sync();
+    // As from a `number[]`, with `noUncheckedIndexedAccess`.
+    expectTypeOf(first).toEqualTypeOf<number | undefined>();
+    expectTypeOf(rest).toEqualTypeOf<number[]>();
+    expectTypeOf(Array.from(sync())).toEqualTypeOf<number[]>();
+  });
+
+  test("Array.fromAsync", async () => {
+    expectTypeOf(await Array.fromAsync(awaited())).toEqualTypeOf<number[]>();
+    expectTypeOf(await Array.fromAsync(parallel())).toEqualTypeOf<number[]>();
+  });
+
+  test("yield* in a generator", async () => {
+    function* delegate() {
+      yield* sync();
+    }
+    async function* delegateAsync() {
+      yield* awaited();
+      yield* parallel();
+    }
+    expectTypeOf([...delegate()]).toEqualTypeOf<number[]>();
+    expectTypeOf(await Array.fromAsync(delegateAsync())).toEqualTypeOf<
+      number[]
+    >();
+  });
+});
+
 describe("sources", () => {
   function* generator() {
     yield 1;
@@ -343,15 +395,9 @@ describe("sync", () => {
         IteratorResult<number, void | undefined>
       >();
     },
-    throw: () => {
-      // Not called: it would throw.
-      expectTypeOf<IYielded<number>["throw"]>().returns.toEqualTypeOf<
-        IteratorResult<number, void | undefined>
-      >();
-    },
     [Symbol.iterator]: () => {
       expectTypeOf(sync()[Symbol.iterator]()).toEqualTypeOf<
-        Generator<number, void | undefined, void | undefined>
+        IteratorObject<number, void | undefined, void | undefined>
       >();
     },
     [Symbol.dispose]: () => {
@@ -582,15 +628,9 @@ describe("async", () => {
         Promise<IteratorResult<number, void | undefined>>
       >();
     },
-    throw: () => {
-      // Not called: it would reject.
-      expectTypeOf<IAsyncYielded<number>["throw"]>().returns.toEqualTypeOf<
-        Promise<IteratorResult<number, void | undefined>>
-      >();
-    },
     [Symbol.asyncIterator]: () => {
       expectTypeOf(awaited()[Symbol.asyncIterator]()).toEqualTypeOf<
-        AsyncGenerator<number, void | undefined, void | undefined>
+        AsyncIteratorObject<number, void | undefined, void | undefined>
       >();
     },
     [Symbol.asyncDispose]: () => {
@@ -793,7 +833,7 @@ describe("parallel", () => {
     // Iterator protocol
     [Symbol.asyncIterator]: () => {
       expectTypeOf(parallel()[Symbol.asyncIterator]()).toEqualTypeOf<
-        AsyncGenerator<number, void | undefined, void>
+        AsyncIteratorObject<number, void | undefined, void>
       >();
     },
     [Symbol.asyncDispose]: () => {

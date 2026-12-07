@@ -27,11 +27,6 @@ export function MockIYieldedParallelGenerator<T>([...values]: Array<
         disposed = true;
         return { done: true, value: undefined } as const;
       },
-
-      async throw() {
-        disposed = true;
-        return { done: true, value: undefined } as const;
-      },
     },
     {
       [Symbol.dispose]() {
@@ -68,11 +63,6 @@ export function MockDelayedValuesGenerator<T>(
       },
 
       async return() {
-        disposed = true;
-        return { done: true, value: undefined } as const;
-      },
-
-      async throw() {
         disposed = true;
         return { done: true, value: undefined } as const;
       },

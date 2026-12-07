@@ -59,11 +59,6 @@ export class AsyncSource<T> implements IYieldedAsyncGenerator<T> {
     return doneResult();
   }
 
-  async throw(error: unknown): Promise<IteratorResult<T, void>> {
-    await this.return();
-    throw error;
-  }
-
   async [Symbol.asyncDispose]() {
     await this.return();
   }
