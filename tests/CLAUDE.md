@@ -9,8 +9,8 @@ Rules for `tests/` and for each operator's and resolver's own tests, in `src/ope
   - `operators.test.ts` and `resolvers.test.ts` call the functions directly:
     - an operator reads nothing until it's read, yields nothing from an empty input, and closes its input when it's returned early, even before its first read (so far in the sync flow: #409 adds the async flow and #413 the parallel flow);
     - a sync resolver returns the value itself, and the others a `Promise`;
-    - both pass on an error their input throws;
-    - for a method with a callback, it isn't called on an empty input, and a callback that throws or rejects is the error the caller gets. The input is closed and nothing more is read (in the parallel flow, nothing past what was in flight), no callback starts after it, even when calls were waiting behind a slow one that failed (#270), and a later error from the input is never left unhandled;
+    - both pass on an error their input throws, an `Error` or `undefined` (`errorsOf` in [`utils/cases.ts`](utils/cases.ts)), since a falsy error is as much an error as any other (#397);
+    - for a method with a callback, it isn't called on an empty input, and a callback that throws or rejects, with an `Error` or `undefined`, is the error the caller gets. The input is closed and nothing more is read (in the parallel flow, nothing past what was in flight), no callback starts after it, even when calls were waiting behind a slow one that failed (#270), and a later error from the input is never left unhandled;
     - in the parallel flow, up to `parallel` callbacks run at once.
   - `wiring.test.ts` goes through `Yielded.from(...)`. In each flow, the method exists exactly where its entry has that flow, and its example's result reaches the caller.
 - `src/operators/<name>/tests/<name>.test.ts` and `src/resolvers/<name>/tests/<name>.test.ts`: one file per method, beside its code, for its own behaviour (below).
@@ -38,9 +38,9 @@ When a contract fails for a new entry, either the entry is wrong (its `awaits` d
 
 ## The helpers
 
-- `runOperator(flow, spec, values, args, { parallel, throwOnRead })` runs a table entry over a tracked input. Its `output` has `next()`, `return()` and `toArray()`, async in every flow. The parallel flow reads it as a resolver does: up to `parallel` items at once, each as it settles.
+- `runOperator(flow, spec, values, args, { parallel, throwOnRead, error })` runs a table entry over a tracked input. Its `output` has `next()`, `return()` and `toArray()`, async in every flow. The parallel flow reads it as a resolver does: up to `parallel` items at once, each as it settles.
 - `runResolver(...)` takes the same arguments. `call()` returns what the resolver returns, the value itself in the sync flow, and `result()` is a `Promise` of it.
-- `tracked(values, { throwOnRead })` ([`utils/inputs.ts`](utils/inputs.ts)): an input whose `log` has `reads` and `closed`, as `sync()` or `async()` generators. A call to its `return()` sets `closed` too, since a generator returned before it starts doesn't run its `finally`. It's also a tracked source for `Yielded.from`.
+- `tracked(values, { throwOnRead, error })` ([`utils/inputs.ts`](utils/inputs.ts)): an input whose `log` has `reads` and `closed`, as `sync()` or `async()` generators. Its read number `throwOnRead` throws `error`, by default `Error("input")`. A call to its `return()` sets `closed` too, since a generator returned before it starts doesn't run its `finally`. It's also a tracked source for `Yielded.from`.
 - [`utils/flows.ts`](utils/flows.ts): `flows`, `flowsOf(entry)`, `fromFlow(flow, values)`, which makes a new pipeline (`Yielded.from(values)`, then `.awaited()` or `.parallel(2)`), and `expectResult`.
 
 ## Porting the old tests (#89–#95)
