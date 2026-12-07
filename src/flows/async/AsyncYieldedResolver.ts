@@ -23,6 +23,7 @@ import { toSortedAsync } from "../../resolvers/toSorted/index.ts";
 import { toSortedIncrementallyAsync } from "../../resolvers/toSortedIncrementally/index.ts";
 import type { IYieldedResolver } from "../sync/types.ts";
 import { AsyncPipelineRunner } from "./AsyncPipelineRunner.ts";
+import { doneResult } from "../../utils/doneResult.ts";
 
 export class AsyncYieldedResolver<T>
   extends AsyncPipelineRunner<T>
@@ -45,15 +46,7 @@ export class AsyncYieldedResolver<T>
 
   async return() {
     try {
-      return await this.generator.return();
-    } finally {
-      this.dispose();
-    }
-  }
-
-  async throw(error: any) {
-    try {
-      return await this.generator.throw(error);
+      return (await this.generator.return?.()) ?? doneResult();
     } finally {
       this.dispose();
     }

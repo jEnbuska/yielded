@@ -17,7 +17,7 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
  * run it in their flows.
  */
 export class PipelineRunner<
-  T extends IteratorObject<any> | AsyncGenerator<any>,
+  T extends IteratorObject<any> | AsyncIteratorObject<any>,
 > {
   protected readonly generator: T;
 

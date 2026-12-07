@@ -22,12 +22,11 @@ export interface IAsyncYieldedResolver<T>
     IYieldedToSortedIncrementally<T> {
   next(value?: undefined): Promise<IteratorResult<T, INoValue>>;
   return(value?: undefined): Promise<IteratorResult<T, INoValue>>;
-  throw(e: any): Promise<IteratorResult<T, INoValue>>;
   [Symbol.asyncDispose](): Promise<void>;
-  [Symbol.asyncIterator](): AsyncGenerator<T, INoValue, INoValue>;
+  [Symbol.asyncIterator](): AsyncIteratorObject<T, INoValue, INoValue>;
 }
 
-export type IYieldedAsyncGenerator<TOut = unknown> = AsyncGenerator<
+export type IYieldedAsyncGenerator<TOut = unknown> = AsyncIteratorObject<
   TOut,
   INoValue,
   void

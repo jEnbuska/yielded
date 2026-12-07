@@ -53,9 +53,4 @@ export class SyncSource<T>
     }
     return doneResult();
   }
-
-  override throw(error: unknown): IteratorResult<T, void> {
-    this.return();
-    throw error;
-  }
 }
