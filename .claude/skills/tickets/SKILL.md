@@ -38,7 +38,7 @@ As the root says, pieces that can't be built on their own become sub-issues, and
 - **Sub-issue**: `gh issue create --parent <N> ...`. It's part of the parent's work, and the parent closes when its last piece lands.
 - **Separate ticket**: a plain `gh issue create`. Mention the ticket it came from in its "Why".
 
-Slice tickets so their PRs touch different files and can merge in any order. Two PRs that edit the same lines conflict, and whichever merges second has to be rebased by hand. PRs that don't conflict merge in any order without a rebase, since `dev` doesn't require them to be up to date.
+Slice tickets so their PRs touch different files and can merge in any order. Two PRs that edit the same lines conflict, and whichever merges second needs `dev` merged in and the conflict resolved by hand. PRs that don't conflict merge in any order as they are, since `dev` doesn't require them to be up to date.
 
 - Put work on one file in one ticket where it fits. The files many tickets want to touch are the root `CLAUDE.md`, `src/CLAUDE.md`, `README.md` and the skills: say in the ticket's scope which of them it changes, and don't hand out two tickets that change the same section at the same time.
 - Changelog entries don't conflict: each ticket has its own `changes/<ticket>.md`.
@@ -120,7 +120,7 @@ When the session that made a PR can't carry on with it (it was archived, or its 
 
    - **Anything else**, such as uncommitted or unpushed work in the old worktree, or the branch checked out in an app-made worktree with a random name or in the main checkout: ask the user before removing or changing it. Git won't check out one branch in two worktrees.
 
-   Then start the session with `cwd` on that folder and `use_worktree: false`, as in section 3, and `pnpm install --frozen-lockfile` as its first command. If the branch conflicts with `dev`, the new session rebases it, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
+   Then start the session with `cwd` on that folder and `use_worktree: false`, as in section 3, and `pnpm install --frozen-lockfile` as its first command. If the branch conflicts with `dev`, the new session merges `origin/dev` in, as the `pull-requests` skill says. Its worktree then has the current `.claude/settings.json`, but Claude Code reads it only from the session's next start (section 3).
 
 3. Title it `<PREFIX> #<N> <description>`, as section 3 says, with no PR number.
 4. The brief has what section 3 lists, plus the PR's number and branch, what's done and what's left (the PR body should say), and any review comments still unanswered. The new session reads the PR body and comments first (`gh pr view <PR> --comments`).
@@ -140,10 +140,10 @@ When the session that made a PR can't carry on with it (it was archived, or its 
    ```
 
    - `git worktree remove` refuses a worktree with modified or untracked files. Never add `--force`: ask the user what the changes are first.
-   - Use `git branch -D`, not `-d`: "Rebase and merge" puts new commits on `dev`, so git sees the branch's own commits as unmerged and `-d` refuses.
+   - Use `git branch -D`, not `-d`: "Squash and merge" puts one new commit on `dev`, so git sees the branch's own commits as unmerged and `-d` refuses.
    - `git worktree prune` drops git's records of worktree folders that were deleted some other way.
 
-Don't rebase other PRs because of the merge: one that's only behind `dev` can still merge, and one that now conflicts is rebased by its own session, as the root says.
+Don't update other PRs because of the merge: one that's only behind `dev` can still merge, and one that now conflicts gets `origin/dev` merged in by its own session, as the root says.
 
 ### Housekeeping
 

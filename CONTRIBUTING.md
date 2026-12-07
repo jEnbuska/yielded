@@ -53,7 +53,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm chang
 | Force-pushes and deletion      | Refused, for everyone                                                                                                                                                   | Refused, for everyone                                                                                                         |
 | Must be up to date with target | No: a PR that's only behind `dev` can merge                                                                                                                             | Yes                                                                                                                           |
 | Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's `Analyze` jobs and `CodeQL` check                    | The same, with CodeQL's code scanning rule in place of its checks; on these PRs the checks job also runs the dependency audit |
-| How it lands                   | Rebase and merge                                                                                                                                                        | Fast-forward, by hand until the Release workflow (#34)                                                                        |
+| How it lands                   | Squash and merge, titled with the PR's title                                                                                                                            | Fast-forward, by hand until the Release workflow (#34)                                                                        |
 | Who merges                     | The maintainer                                                                                                                                                          | The maintainer                                                                                                                |
 
 Every CI job runs on every PR, whatever it changes, so a required check never waits for a job that was skipped. The jobs are in [`ci.yml`](.github/workflows/ci.yml).
@@ -61,10 +61,10 @@ Every CI job runs on every PR, whatever it changes, so a required check never wa
 ## Opening a pull request
 
 1. Find or open an issue, and start your branch from `dev`. Name it `<TICKET_NUMBER>-<name>`, for example `38-sync-reduce`.
-2. Start each commit message with the ticket number and a space, without `#`: `38 Return the value from sync reduce`. Git deletes lines that start with `#` as comments whenever it opens a message in your editor, such as when a rebase stops on a conflict, so a `#N` subject would be lost. Commits on a `hotfix/*` branch have no ticket number.
+2. Start each commit message with the ticket number and a space, without `#`: `38 Return the value from sync reduce`. Git deletes lines that start with `#` as comments whenever it opens a message in your editor, such as when a merge or rebase stops on a conflict, so a `#N` subject would be lost. Commits on a `hotfix/*` branch have no ticket number.
 3. If users can notice the change (a fix, a feature, a changed behaviour or type), write its changelog entry to `changes/<ticket>.md`, as [`changes/README.md`](changes/README.md) describes, not to [`CHANGELOG.md`](CHANGELOG.md).
 4. Open the PR against `dev`, with `Closes #N`, `Fixes #N` or `Resolves #N` in its description. The issue has to be open; it closes when the PR merges. Title the PR `<PREFIX> <branch>: <few words>`, where the prefix is the issue's type: `BUG` (label `bug`), `FEATURE` (`enhancement`), `DOCS` (`documentation`), `TEST` (`test`) or `CHORE` (`chore`: tooling, CI, repository rules, dependencies). For example `BUG 38-sync-reduce: return the value, not a Promise`.
-5. Rebase the branch onto `dev` when it conflicts with it (see [When a PR can merge](#when-a-pr-can-merge)). A PR that's only behind `dev` doesn't need it.
+5. Merge `dev` into the branch when it conflicts with it (see [When a PR can merge](#when-a-pr-can-merge)). A PR that's only behind `dev` doesn't need it.
 
 A bug fix comes with a test that fails without it, shown failing in the same PR's CI before any fix is committed (see [Fixing a bug](#fixing-a-bug)). A new operator or resolver works in all three flows, is tested in each, and has JSDoc with an example whose shown output is the real output.
 
@@ -78,7 +78,7 @@ A bug fix comes in one PR into `dev`, with `Closes #N`, which proves the bug by 
 2. Wait until CI's run on that push has finished, with the test jobs failed and nothing else, before you commit or push any change to `src/`. Then add a "Reproduction" section to the PR description, linking that commit (`https://github.com/jEnbuska/yielded/commit/<sha>`) and the failed run (`https://github.com/jEnbuska/yielded/actions/runs/<id>`).
 3. Only then commit and push the fix, with its `changes/<N>.md` entry. CI goes green and the PR is marked ready.
 
-A test for the bug that's added or changed later goes into a tests-only commit too, before the fix, and its run has to finish failing before a fix commit follows it; link that run too. "Rebase and merge" keeps the tests-only commit in `dev`'s history, so its link keeps working, and a rebase that changes its SHA doesn't break it either: GitHub keeps the original for the PR. The `PR rules` check fails a ready PR that closes a `bug` issue without both links, but it can't tell whether the run failed.
+A test for the bug that's added or changed later goes into a tests-only commit too, before the fix, and its run has to finish failing before a fix commit follows it; link that run too. The squash merge never puts the red tests-only commit on `dev`, but GitHub keeps the PR's own commits, so its link keeps working, even after a rebase changes its SHA. The `PR rules` check fails a ready PR that closes a `bug` issue without both links, but it can't tell whether the run failed.
 
 The details are in [`CLAUDE.md`](CLAUDE.md)'s "Branches, commits and PRs".
 
@@ -88,19 +88,19 @@ A PR into `dev` merges once every required check has passed on its current head 
 
 The trade-off: two PRs that are each green can break `dev` when combined. CI runs on every push to `dev`, so that shows within minutes of the merge, and a hotfix PR fixes it.
 
-When a PR conflicts with its base, or the maintainer asks, rebase it onto its base and push:
+PRs into `dev` land with "Squash and merge", so a PR's branch history doesn't reach `dev`: only one commit does, titled with the PR's title. When a PR conflicts with its base, or the maintainer asks, merge the base into it and push:
 
 ```bash
 git fetch origin
-git rebase origin/dev
-git push --force-with-lease
+git merge origin/dev
+git push
 ```
 
-Or press "Update branch" on the PR and pick "Update with rebase", not "Update with merge commit". After GitHub rebases the branch, fetch and reset or rebase your local branch onto it before pushing again.
+Or press "Update branch" on the PR and pick "Update with merge commit". After GitHub updates the branch, fetch and merge it into your local branch before pushing again. Rebasing onto `dev` is still allowed, with `git push --force-with-lease`, but never required.
 
-GitHub's rebase drops empty commits, but `git rebase` keeps them. So "Update branch" on a draft PR whose only commit is an empty "Start" commit moves the branch to the base's tip, and GitHub then closes the PR. Rebase such a PR with `git rebase` instead.
+GitHub's rebase drops empty commits, but `git rebase` keeps them. So "Update with rebase" on a draft PR whose only commit is an empty "Start" commit moves the branch to the base's tip, and GitHub then closes the PR. Merge the base in instead.
 
-A merge doesn't make the other open PRs rebase. Whoever opened a PR, or the Claude Code session that made it, rebases it when it conflicts. The maintainer can also catch every open PR up at once with the [`rebase-prs`](.claude/skills/rebase-prs/SKILL.md) skill, which is rarely needed now.
+A merge doesn't make the other open PRs update. Whoever opened a PR, or the Claude Code session that made it, merges `dev` in when it conflicts.
 
 ## Answering review comments
 
@@ -142,7 +142,7 @@ The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) will
 
 ### Never press the merge button on a release PR
 
-"Rebase and merge" always creates new commit hashes, so `main` would have commits that `dev` doesn't, and the next release PR would be behind `main`. With a fast-forward, `main` and `dev` are the same commit.
+"Rebase and merge", the only method `main` allows, always creates new commit hashes, so `main` would have commits that `dev` doesn't, and the next release PR would be behind `main`. With a fast-forward, `main` and `dev` are the same commit.
 
 ## Where the rules are enforced
 
@@ -151,7 +151,7 @@ The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) will
 | PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                                       | GitHub, with no bypass for admins                            |
 | Sessions force-push only their PR   | [`.claude/settings.json`](.claude/settings.json) and [`guard-force-push.mts`](scripts/guard-force-push.mts)    | Claude Code, which runs the hook before every `git` command  |
 | Checks pass; `main` PRs up to date  | The same rulesets, as required checks; `main` has CodeQL's code scanning rule instead of its checks            | GitHub, with no bypass for admins                            |
-| Rebase only, no merge commits       | Repository merge settings and the same rulesets                                                                | GitHub                                                       |
+| Squash into `dev`, rebase `main`    | Repository merge settings and the same rulesets                                                                | GitHub                                                       |
 | Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                               | GitHub, as the required `PR rules` check                     |
 | Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                                 | GitHub, as nobody else has write access                      |
 | Only the owner publishes            | The package's owners on npm; later the Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) | npm, and later the workflow's owner check                    |

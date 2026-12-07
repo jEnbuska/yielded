@@ -35,8 +35,9 @@ What runs when:
 
 These are set in GitHub, not in files. They're listed here so a change to the workflows can be checked against them, and CONTRIBUTING.md's "Where the rules are enforced" explains them. Sessions change them only when the user asks.
 
-- Default branch `dev`. Merge method: "Rebase and merge" only; merged branches are deleted.
-- Rulesets `dev` and `main`, with no bypass: no deletion, no force-push, linear history, changes only through PRs (rebase), and the required checks `Lint, format, typecheck & build`, `Test (Node 22)`, `(24)`, `(26)`, `Node example (22)`, `(24)`, `(26)`, `Browser example (chromium)`, `(firefox)`, `(webkit)` and `PR rules`.
+- Default branch `dev`. Merge methods "Squash and merge", with the PR's title and description as the commit message, and "Rebase and merge"; "Create a merge commit" is off. Merged branches are deleted.
+- Rulesets `dev` and `main`, with no bypass: no deletion, no force-push, linear history, changes only through PRs, and the required checks `Lint, format, typecheck & build`, `Test (Node 22)`, `(24)`, `(26)`, `Node example (22)`, `(24)`, `(26)`, `Browser example (chromium)`, `(firefox)`, `(webkit)` and `PR rules`.
+  - `dev` allows only "Squash and merge", and `main` only "Rebase and merge", which the release never presses: it fast-forwards `main` (CONTRIBUTING.md's "Releases").
   - `dev` also requires CodeQL's `Analyze (javascript-typescript)`, `Analyze (actions)` and `CodeQL` checks. It doesn't require a PR to be up to date, so a PR into `dev` that's only behind can merge.
   - `main` has the code scanning rule (CodeQL) instead of those checks, and requires a PR to be up to date with it before merging.
 - Secret scanning with push protection, Dependabot alerts, private vulnerability reporting and CodeQL default setup are on.
