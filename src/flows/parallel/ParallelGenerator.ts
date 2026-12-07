@@ -16,6 +16,8 @@ export type IOnNextIterable<TOut> = AsyncIteratorObject<
 
 export type IParallelGeneratorState = "running" | "done" | "aborted";
 
+type IPendingRead<TOut> = PromiseWithResolvers<IteratorResult<TOut, void>>;
+
 export type IParallelGeneratorOnNext<T, TOut> = (
   value: T,
 ) => IOnNextGenerator<TOut>;
@@ -40,13 +42,11 @@ export class ParallelGenerator<
 > implements IYieldedParallelGenerator<TOut> {
   #state: IParallelGeneratorState = "running";
 
-  #error?: any;
-
   readonly #onNext: IParallelGeneratorOnNext<T, TOut>;
 
   readonly #onDone?: IParallelGeneratorOnDone<TOut>;
 
-  #queue: Array<PromiseWithResolvers<IteratorResult<TOut, void>>> = [];
+  #queue: Array<IPendingRead<TOut>> = [];
 
   #pendingWork: Promise<any>[] = [];
 
@@ -138,27 +138,28 @@ export class ParallelGenerator<
         this.#state = state;
         return;
       }
-      case "aborted": {
-        if (this.#state === "aborted") return;
-        this.#state = state;
-        const closing = this.#generator.return?.();
-        // The resolver that stopped the pipeline gets an error from closing
-        // the source from the signal's abort (#304): don't leave it unhandled.
-        if (closing instanceof Promise) closing.catch(ignoreError);
-        for (const next of this.#queue) {
-          if (this.#error) {
-            next.reject(this.#error);
-          } else {
-            next.resolve(doneResult());
-          }
-        }
-        for (const buffered of this.#buffer.splice(0)) {
-          ParallelGenerator.#close(buffered);
-        }
-        break;
-      }
+      case "aborted":
+        return this.#stop((read) => read.resolve(doneResult()));
       default:
         throw new Error("Invalid state transition to " + state);
+    }
+  }
+
+  /**
+   * Stops the step: closes what it reads and the onNext generators it
+   * buffers, and settles each read still waiting with `settle`. A read after
+   * it gets done.
+   */
+  #stop(settle: (read: IPendingRead<TOut>) => void) {
+    if (this.#state === "aborted") return;
+    this.#state = "aborted";
+    const closing = this.#generator.return?.();
+    // The resolver that stopped the pipeline gets an error from closing
+    // the source from the signal's abort (#304): don't leave it unhandled.
+    if (closing instanceof Promise) closing.catch(ignoreError);
+    for (const read of this.#queue) settle(read);
+    for (const buffered of this.#buffer.splice(0)) {
+      ParallelGenerator.#close(buffered);
     }
   }
 
@@ -184,7 +185,6 @@ export class ParallelGenerator<
       this.#listening = true;
       this.#signal.promise.catch(() => this.#setState("aborted"));
     }
-    if (this.#error) throw this.#error;
     if (this.#getState() === "aborted") return doneResult();
     const resolvable = Promise.withResolvers<IteratorResult<TOut, void>>();
     this.#queue.push(resolvable);
@@ -207,10 +207,12 @@ export class ParallelGenerator<
     resolvable?.resolve(result);
   };
 
-  #handleError = async (error: any) => {
+  // A failed step is done, as a native helper that threw is: the reads
+  // waiting now reject with its error, whatever its value (`undefined`
+  // included), and a later read gets done (#397).
+  #handleError = (error: unknown) => {
     if (this.#getState() === "aborted") return;
-    this.#error = error;
-    this.#setState("aborted");
+    this.#stop((read) => read.reject(error));
   };
 
   async #handleNext(): Promise<IteratorResult<TOut, void>> {
