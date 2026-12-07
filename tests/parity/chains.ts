@@ -100,6 +100,94 @@ export const steps: Record<string, (chain: IChain) => IChain> = {
     chain.flatMap((value: string, i: number) => [value, `${value}${i}`]),
 };
 
+/** How a chain ends: natively, in the sync flow, and in the others. */
+export interface IEnding {
+  native: (chain: IChain) => unknown;
+  sync: (chain: IChain) => unknown;
+  async: (chain: IChain) => Promise<unknown>;
+  /** Whether the parallel flow has it. */
+  parallel: boolean;
+}
+
+/** An ending that's the same call natively and in the sync flow. */
+export const ending = (
+  sync: IEnding["sync"],
+  {
+    async = async (chain: IChain) => await sync(chain),
+    native = sync,
+    parallel = true,
+  }: Partial<Omit<IEnding, "sync">> = {},
+): IEnding => ({ native, sync, async, parallel });
+
+/** A callback that records each item with its counter. */
+export const recorder = () => {
+  const seen: string[] = [];
+  const callback = (value: string, i: number) => {
+    seen.push(`${value}@${i}`);
+  };
+  return { seen, callback };
+};
+
+/** The resolvers and the stops by hand a chain ends in. */
+export const endings: Record<string, IEnding> = {
+  toArray: ending((chain) => chain.toArray()),
+  reduce: ending(
+    (chain) =>
+      chain.reduce((acc: string, value: string, i: number) => acc + value + i),
+    // The parallel flow has no `reduce` (flows.md).
+    { parallel: false },
+  ),
+  forEach: ending(
+    (chain) => {
+      const { seen, callback } = recorder();
+      chain.forEach(callback);
+      return seen;
+    },
+    {
+      async: async (chain) => {
+        const { seen, callback } = recorder();
+        await chain.forEach(callback);
+        return seen;
+      },
+    },
+  ),
+  some: ending((chain) => chain.some((_: string, i: number) => i === 1)),
+  every: ending((chain) => chain.every((_: string, i: number) => i < 1)),
+  find: ending((chain) => chain.find((_: string, i: number) => i === 1)),
+  // Native has no `first`: `find` of anything is the same stop.
+  first: ending((chain) => chain.first(), {
+    native: (chain) => chain.find(() => true),
+  }),
+  "next() and return()": ending(
+    (chain) => [chain.next(), chain.return ? chain.return() : "no return()"],
+    {
+      async: async (chain) => [await chain.next(), await chain.return()],
+      // The parallel flow has no `next()` or `return()` (#355 documents it).
+      parallel: false,
+    },
+  ),
+  "for...of with break": ending(
+    (chain) => {
+      const seen: string[] = [];
+      for (const value of chain) {
+        seen.push(value);
+        break;
+      }
+      return seen;
+    },
+    {
+      async: async (chain) => {
+        const seen: string[] = [];
+        for await (const value of chain) {
+          seen.push(value);
+          break;
+        }
+        return seen;
+      },
+    },
+  ),
+};
+
 /** Zero, one or two steps: every chain the table makes. */
 export const chains: string[][] = [
   [],
@@ -153,4 +241,39 @@ export interface IOutcome {
 /** The name of a chain, for test titles. */
 export function chainName(chainSteps: string[], endingName: string) {
   return ["from", ...chainSteps, endingName].join(" › ");
+}
+
+/** Lets what closes after a resolver settles finish closing. */
+export const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * What `parallel(2)` is compared on. Its items arrive in the order they
+ * finish in, so which items `take`, `drop`, `find` and the counters land on
+ * depends on it (parallel-order.md; #353 documents it for each method), and
+ * it reads the source ahead, by more than one item behind a `filter`, maybe
+ * to its end (parallel-order.md#reading-ahead). So it's compared on its
+ * errors, on whether it leaves the source open or closes it twice, and on
+ * the second reads; `parallel(1)` checks the values, the counters and every
+ * call on the source.
+ */
+export function orderFree(outcome: IOutcome, hasReturn: boolean) {
+  const { build, run, calls } = outcome.run;
+  const result = run as { error?: string } | undefined;
+  // A chain that couldn't be built didn't run.
+  const settledWith =
+    !result || result.error ? result : { value: "in the order items finish" };
+  return {
+    ...outcome,
+    run: {
+      build,
+      run: settledWith,
+      calls: {
+        // Read ahead to its end, a source ends instead of being closed, and
+        // arrays', Sets' and strings' iterators have nothing to close.
+        leftOpen: hasReturn && !calls.returns && !calls.ended,
+        closedTwice: calls.returns > 1,
+        finally: calls.finally,
+      },
+    },
+  };
 }

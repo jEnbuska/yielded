@@ -6,10 +6,13 @@ import {
   attemptAsync,
   chainName,
   chains,
+  endings,
   type IAspect,
   type IChain,
   type IOutcome,
   newLog,
+  orderFree,
+  settled,
   sources,
   steps,
   withoutReturn,
@@ -23,81 +26,6 @@ import {
 // source is read ahead (`orderFree`). A known difference is `test.fails`,
 // named after its ticket or its proposal on #396.
 
-/** How a chain ends, in the sync flow and in the others. */
-interface IEnding {
-  sync: (chain: IChain) => unknown;
-  async: (chain: IChain) => Promise<unknown>;
-  /** Whether the parallel flow has it. */
-  parallel: boolean;
-}
-
-const ending = (
-  sync: IEnding["sync"],
-  async: IEnding["async"] = async (chain) => await sync(chain),
-  parallel = true,
-): IEnding => ({ sync, async, parallel });
-
-const record = () => {
-  const seen: string[] = [];
-  return {
-    seen,
-    callback: (value: string, i: number) => {
-      seen.push(`${value}@${i}`);
-    },
-  };
-};
-
-const endings: Record<string, IEnding> = {
-  toArray: ending((chain) => chain.toArray()),
-  reduce: ending(
-    (chain) =>
-      chain.reduce((acc: string, value: string, i: number) => acc + value + i),
-    undefined,
-    // The parallel flow has no `reduce` (flows.md).
-    false,
-  ),
-  forEach: ending(
-    (chain) => {
-      const { seen, callback } = record();
-      chain.forEach(callback);
-      return seen;
-    },
-    async (chain) => {
-      const { seen, callback } = record();
-      await chain.forEach(callback);
-      return seen;
-    },
-  ),
-  some: ending((chain) => chain.some((_: string, i: number) => i === 1)),
-  every: ending((chain) => chain.every((_: string, i: number) => i < 1)),
-  find: ending((chain) => chain.find((_: string, i: number) => i === 1)),
-  first: ending((chain) => chain.first()),
-  "next() and return()": ending(
-    (chain) => [chain.next(), chain.return()],
-    async (chain) => [await chain.next(), await chain.return()],
-    // The parallel flow has no `next()` or `return()` (#355 documents it).
-    false,
-  ),
-  "for...of with break": ending(
-    (chain) => {
-      const seen: string[] = [];
-      for (const value of chain) {
-        seen.push(value);
-        break;
-      }
-      return seen;
-    },
-    async (chain) => {
-      const seen: string[] = [];
-      for await (const value of chain) {
-        seen.push(value);
-        break;
-      }
-      return seen;
-    },
-  ),
-};
-
 const flows = {
   async: (source: Iterator<string>) => Yielded.from(source).awaited(),
   "parallel(1)": (source: Iterator<string>) => Yielded.from(source).parallel(1),
@@ -105,9 +33,6 @@ const flows = {
 };
 
 type IFlow = keyof typeof flows;
-
-/** Lets what closes after a resolver settles finish closing. */
-const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 /** The chain in the sync flow, as `sync-chains.test.ts` runs it. */
 function runSync(
@@ -145,36 +70,6 @@ async function runFlow(
     run: { build: { value: "built" }, run, calls },
     chain: again,
     source,
-  };
-}
-
-/**
- * What `parallel(2)` is compared on. Its items arrive in the order they
- * finish in, so which items `take`, `drop`, `find` and the counters land on
- * depends on it (parallel-order.md; #353 documents it for each method), and
- * it reads the source ahead, by more than one item behind a `filter`, maybe
- * to its end (parallel-order.md#reading-ahead). So it's compared on its
- * errors, on whether it leaves the source open or closes it twice, and on
- * the second reads; `parallel(1)` checks the values, the counters and every
- * call on the source.
- */
-function orderFree(outcome: IOutcome, sourceName: string) {
-  const { build, run, calls } = outcome.run;
-  const result = run as { error?: string };
-  return {
-    ...outcome,
-    run: {
-      build,
-      run: result.error ? result : { value: "in the order items finish" },
-      calls: {
-        // Read ahead to its end, a source ends instead of being closed, and
-        // arrays', Sets' and strings' iterators have nothing to close.
-        leftOpen:
-          !withoutReturn.has(sourceName) && !calls.returns && !calls.ended,
-        closedTwice: calls.returns > 1,
-        finally: calls.finally,
-      },
-    },
   };
 }
 
@@ -223,7 +118,9 @@ describe("async and parallel chains against the sync flow", () => {
           const args = [sourceName, chainSteps, endingName] as const;
           const sync = runSync(...args);
           const compared = (outcome: IOutcome) =>
-            flow === "parallel(2)" ? orderFree(outcome, sourceName) : outcome;
+            flow === "parallel(2)"
+              ? orderFree(outcome, !withoutReturn.has(sourceName))
+              : outcome;
           let outcome: Promise<IOutcome> | undefined;
           const run = () => (outcome ??= runFlow(flow, ...args));
           for (const [aspect, title] of Object.entries(aspects)) {

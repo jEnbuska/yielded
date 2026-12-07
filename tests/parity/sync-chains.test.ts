@@ -5,6 +5,7 @@ import {
   attempt,
   chainName,
   chains,
+  endings,
   type IAspect,
   type IChain,
   type IOutcome,
@@ -21,56 +22,6 @@ import {
 // helpers, so a difference comes from `SyncSource`, the runner's dispose and
 // abort, or Yielded's own resolvers. A known difference is `test.fails`,
 // named after its ticket or its proposal on #396; its fix turns it into `test`.
-
-/** How a chain ends: a resolver, or a stop by hand. */
-interface IEnding {
-  native: (chain: IChain) => unknown;
-  yielded: (chain: IChain) => unknown;
-}
-
-const same = (end: (chain: IChain) => unknown): IEnding => ({
-  native: end,
-  yielded: end,
-});
-
-const forEach = (chain: IChain) => {
-  const seen: string[] = [];
-  chain.forEach((value: string, i: number) => seen.push(`${value}@${i}`));
-  return seen;
-};
-
-const nextThenReturn = (chain: IChain) => {
-  const first = chain.next();
-  const returned = chain.return ? chain.return() : "no return()";
-  return [first, returned];
-};
-
-const forOfBreak = (chain: IChain) => {
-  const seen: string[] = [];
-  for (const value of chain) {
-    seen.push(value);
-    break;
-  }
-  return seen;
-};
-
-const endings: Record<string, IEnding> = {
-  toArray: same((chain) => chain.toArray()),
-  reduce: same((chain) =>
-    chain.reduce((acc: string, value: string, i: number) => acc + value + i),
-  ),
-  forEach: same(forEach),
-  some: same((chain) => chain.some((_: string, i: number) => i === 1)),
-  every: same((chain) => chain.every((_: string, i: number) => i < 1)),
-  find: same((chain) => chain.find((_: string, i: number) => i === 1)),
-  // Native has no `first`: `find` of anything is the same stop.
-  first: {
-    native: (chain) => chain.find(() => true),
-    yielded: (chain) => chain.first(),
-  },
-  "next() and return()": same(nextThenReturn),
-  "for...of with break": same(forOfBreak),
-};
 
 type IFlow = "native" | "yielded";
 
@@ -94,7 +45,11 @@ function runChain(
     chain = chainSteps.reduce((built, step) => steps[step]!(built), base);
     return "built";
   });
-  const run = chain && attempt(() => endings[endingName]![flow](chain));
+  const run =
+    chain &&
+    attempt(() =>
+      endings[endingName]![flow === "native" ? "native" : "sync"](chain),
+    );
   const calls = { ...log };
   return {
     run: { build, run, calls },
