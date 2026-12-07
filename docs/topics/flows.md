@@ -90,14 +90,24 @@ doubled.toArray();
 - In the sync and async flows, each item goes through every step before the next item is read, so nothing is read that isn't needed, and a pipeline over an endless source ends as soon as its result is decided, with `take` or `find` for example.
 - A step that has to hold items back before it can yield them, such as `dropLast`, says on its page what it buffers.
 - In the parallel flow, the source is read up to `count` items ahead ([Reading ahead](parallel-order.md#reading-ahead)).
-- A pipeline is read once, as it runs. A second resolver on it, or on a pipeline built from it, gets only what the first one left, so after a resolver that read to the end, nothing:
+- A pipeline is read once. When a resolver or a loop over it is done, the pipeline and its source are closed ([The source is closed](stopping-early.md#the-source-is-closed)), even if it stopped before the end, as `first()`, `take` or a `break` do. So a second resolver or loop on it, or on a pipeline built from it, gets nothing:
 
   ```ts
   const numbers = Yielded.from([1, 2, 3]);
-  numbers.toArray();
-  // => [1, 2, 3]
+  numbers.first();
+  // => 1
   numbers.toArray();
   // => []
+  ```
+
+  Only calling `next()` by hand leaves the items it didn't read for later:
+
+  ```ts
+  const numbers = Yielded.from([1, 2, 3]);
+  numbers.next();
+  // => { value: 1, done: false }
+  numbers.toArray();
+  // => [2, 3]
   ```
 
   To read the same items again, call `Yielded.from` again.
