@@ -86,19 +86,7 @@ function knownDifference(
   sync: IOutcome,
 ): string | undefined {
   const syncThrew = "error" in (sync.run.run as object);
-  if (flow === "async") {
-    // #383: the sync `return()` doesn't close the pipeline, so a pipeline
-    // with no steps still gives the rest of a source without `return()`.
-    // The async `return()` does, and #383's PR (#390) makes sync do the same.
-    const byHand = endingName === "next() and return()";
-    const noSteps = chainSteps.length === 0;
-    return aspect === "chain" &&
-      byHand &&
-      noSteps &&
-      withoutReturn.has(sourceName)
-      ? "#383"
-      : undefined;
-  }
+  if (flow === "async") return undefined;
   if (sourceName !== "source that throws") return undefined;
   // #395: `parallel(2)` reads the second item ahead, and its error rejects a
   // resolver that the sync flow settles from the first item alone.
