@@ -53,7 +53,7 @@ export function asyncIterableProviderToAsyncIterable<T>(
  * A plain iterator: any object, a function included, with a `next()` method,
  * as the native `Iterator.from` and `flatMap`'s GetIteratorFlattenable take.
  */
-export function isIterator<T>(value: unknown): value is Iterator<T> {
+function isIterator<T>(value: unknown): value is Iterator<T> {
   return isObject(value) && typeof (value as Iterator<T>).next === "function";
 }
 

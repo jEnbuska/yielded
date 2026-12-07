@@ -160,12 +160,6 @@ describe("sources", () => {
   describe("a value that isn't a source throws a TypeError when from is called (#162)", () => {
     test.each([
       ["a number", 5, /^Yielded\.from\b.* 5$/],
-      ["a plain object", { a: 1 }, /^Yielded\.from\b.* \[object Object\]$/],
-      [
-        "an object whose next isn't a function",
-        { next: 1 },
-        /^Yielded\.from\b.* \[object Object\]$/,
-      ],
       ["null", null, /^Yielded\.from\b.* null$/],
       ["undefined", undefined, /^Yielded\.from\b.* undefined$/],
       ["a boolean", true, /^Yielded\.from\b.* true$/],
@@ -173,6 +167,21 @@ describe("sources", () => {
       const from = () => Yielded.from(value as unknown as Iterable<unknown>);
       expect(from).toThrow(TypeError);
       expect(from).toThrow(message);
+    });
+  });
+
+  // `Iterator.from` takes any object as an iterator, reads its `next` once
+  // without checking it, and the first read throws (#411).
+  describe("an object that isn't an iterator throws a TypeError at its first read, as Iterator.from does (#411)", () => {
+    test.each([
+      ["a plain object", { a: 1 }],
+      ["an object whose next isn't a function", { next: 1 }],
+    ])("%s", (_name, value) => {
+      const native = Iterator.from(value as unknown as Iterator<unknown>);
+      expect(() => native.toArray()).toThrow(TypeError);
+
+      const yielded = Yielded.from(value as unknown as Iterator<unknown>);
+      expect(() => yielded.toArray()).toThrow(TypeError);
     });
   });
 

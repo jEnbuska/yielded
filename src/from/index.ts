@@ -3,7 +3,6 @@
 import {
   isAsyncIterable,
   isIterable,
-  isIterator,
   isObject,
 } from "../operators/utils/iteration.ts";
 import { describe } from "../utils/describe.ts";
@@ -33,9 +32,8 @@ export function isAsyncSource(source: unknown): boolean {
 
 /**
  * A sync source as an iterable: an iterable as one whose `[Symbol.iterator]()`
- * gives the iterator `Yielded.from` already got (`opened`), and a plain
- * iterator wrapped by `Iterator.from`, which forwards `return()` to it.
- * Anything else, an object whose `next` isn't a function included, throws a
+ * gives the iterator `Yielded.from` already got (`opened`), and any other
+ * object as `Iterator.from` takes it, as an iterator. A primitive throws a
  * `TypeError`.
  */
 export function toIterable(source: unknown): Iterable<unknown> {
@@ -43,7 +41,9 @@ export function toIterable(source: unknown): Iterable<unknown> {
     const iterator = opened(source[Symbol.iterator](), Symbol.iterator);
     return { [Symbol.iterator]: () => iterator };
   }
-  if (isIterator(source)) return Iterator.from(source);
+  // `Iterator.from` reads its `next` once without checking it, so one that
+  // isn't an iterator throws at its first read (#411).
+  if (isObject(source)) return Iterator.from(source as Iterator<unknown>);
   throw new TypeError(
     `Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
   );

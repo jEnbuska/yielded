@@ -10,18 +10,20 @@ import {
   type IChain,
   type IOutcome,
   newLog,
+  nextGetterSources,
   sources,
   steps,
-  withoutReturn,
 } from "./chains.ts";
+
+const allSources = { ...sources, ...nextGetterSources };
 
 // #396: native parity of sync chains. Each chain runs over `Iterator.from(source)`
 // and over `Yielded.from(source)`, and the two must give the same values, the
 // same errors at the same step, the same calls on the source, and the same on
-// a second read. The sync operators with a native namesake are the native
-// helpers, so a difference comes from `SyncSource`, the runner's dispose and
-// abort, or Yielded's own resolvers. A known difference is `test.fails`,
-// named after its ticket or its proposal on #396; its fix turns it into `test`.
+// a second read. The sources include two whose `next` is a getter, which
+// count how often it's read: `Iterator.from` reads a plain iterator's once,
+// and an iterator's own when each consumer starts (#411). Since #411 no
+// difference is known: a failing test is a bug.
 
 type IFlow = "native" | "yielded";
 
@@ -37,7 +39,7 @@ function runChain(
   endingName: string,
 ): IOutcome {
   const log = newLog();
-  const source = sources[sourceName]!(log);
+  const source = allSources[sourceName]!(log);
   let base: IChain;
   let chain: IChain;
   const build = attempt(() => {
@@ -58,55 +60,17 @@ function runChain(
   };
 }
 
-/**
- * The known difference on `dev` for one test, as the ticket or proposal it
- * belongs to, or `undefined` if Yielded gives what native gives.
- */
-function knownDifference(
-  sourceName: string,
-  chainSteps: string[],
-  endingName: string,
-  aspect: IAspect,
-  native: IOutcome,
-): string | undefined {
-  const byHand = endingName === "next() and return()";
-  if (aspect === "run") {
-    // With no steps, `Iterator.from` gives the source's own iterator, and
-    // those of arrays, Sets and strings have no `return()`. A pipeline
-    // always has one.
-    const noReturn = withoutReturn.has(sourceName) && chainSteps.length === 0;
-    return byHand && noReturn ? "#396 proposal A" : undefined;
-  }
-  // #357, and #396's proposal A, which takes it in: a resolver, a loop or
-  // `return()` by hand ends by disposing the whole pipeline and aborting the
-  // signal that every pipeline from one `Yielded.from` shares, so the source
-  // gives nothing to any read after it. Native only calls `return()` on what
-  // it read, so a read after it gets what native left in the source. #411 is
-  // the sync piece of it, and since #383 it covers `return()` by hand too.
-  const read = native[aspect];
-  const nativeLeftItems = Array.isArray(read?.value) && read.value.length > 0;
-  if (!nativeLeftItems) return undefined;
-  return byHand && chainSteps.length === 0 ? "#411" : "#357, #396 proposal A";
-}
-
 describe("sync chains: Yielded.from against Iterator.from", () => {
-  for (const sourceName of Object.keys(sources)) {
+  for (const sourceName of Object.keys(allSources)) {
     for (const chainSteps of chains) {
       for (const endingName of Object.keys(endings)) {
         const args = [sourceName, chainSteps, endingName] as const;
-        // Only to decide which tests are known differences: each test runs
-        // both again.
-        const native = runChain("native", ...args);
         for (const [aspect, title] of Object.entries(aspects)) {
           const key = aspect as IAspect;
-          const reason = knownDifference(...args, key, native);
-          const name = `${sourceName} › ${chainName(chainSteps, endingName)} › ${title}`;
-          const check = () => {
+          test(`${sourceName} › ${chainName(chainSteps, endingName)} › ${title}`, () => {
             const expected = runChain("native", ...args)[key];
             expect(runChain("yielded", ...args)[key]).toEqual(expected);
-          };
-          const register = reason ? test.fails : test;
-          register(reason ? `${name} (known: ${reason})` : name, check);
+          });
         }
       }
     }

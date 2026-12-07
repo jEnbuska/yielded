@@ -24,7 +24,9 @@ import {
 // flow itself changes (docs/topics/flows.md): resolvers return a `Promise`,
 // and after `parallel(2)` items arrive in the order they finish in and the
 // source is read ahead (`orderFree`). A known difference is `test.fails`,
-// named after its ticket or its proposal on #396.
+// named after its ticket or its proposal on #396: #412 and #395 make the
+// async and parallel flows stop as the sync flow does since #411, and #420
+// gives an async pipeline with no steps only the methods its source has.
 
 const flows = {
   async: (source: Iterator<string>) => Yielded.from(source).awaited(),
@@ -86,12 +88,28 @@ function knownDifference(
   sync: IOutcome,
 ): string | undefined {
   const syncThrew = "error" in (sync.run.run as object);
-  if (flow === "async") return undefined;
+  const ticket = flow === "async" ? "#412" : "#395";
+  if (aspect !== "run") {
+    // Since #411, a sync stop leaves the source what it didn't read, as
+    // native does. The async and parallel flows' stops still empty it.
+    return leftItems(sync[aspect]) ? ticket : undefined;
+  }
+  // Since #411, a sync pipeline with no steps over an array, a Set or a
+  // string has no `return()`, as `Iterator.from` gives none. The async one,
+  // after `awaited()`, has one (#420).
+  const byHand = endingName === "next() and return()";
+  const noReturn = withoutReturn.has(sourceName) && chainSteps.length === 0;
+  if (flow === "async") return byHand && noReturn ? "#420" : undefined;
   if (sourceName !== "source that throws") return undefined;
   // #395: `parallel(2)` reads the second item ahead, and its error rejects a
   // resolver that the sync flow settles from the first item alone.
   const readAhead = flow === "parallel(2)" && !syncThrew;
   return aspect === "run" && readAhead ? "#395" : undefined;
+}
+
+/** Whether a second read gave items. */
+function leftItems(read: IOutcome["chain"]) {
+  return Array.isArray(read?.value) && read.value.length > 0;
 }
 
 describe("async and parallel chains against the sync flow", () => {

@@ -16,7 +16,7 @@ import { doneResult } from "../../utils/doneResult.ts";
 export function untilAborted<T>(
   iterable: Iterable<T>,
   signal: IPipelineSignal,
-): Iterable<T> {
+): IteratorObject<T, undefined, undefined> {
   return new UntilAborted(iterable[Symbol.iterator](), signal);
 }
 

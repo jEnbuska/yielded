@@ -39,6 +39,28 @@ test("no pipeline has throw()", () => {
   expectTypeOf<IParallelYielded<number>>().not.toHaveProperty("throw");
 });
 
+// With no steps, a pipeline has the methods of `Iterator.from(source)`: a
+// generator's `throw()`, and `return()` only where the source has one, as
+// the language's `Iterator` type says (#404, #411).
+test("a pipeline with no steps has the methods of Iterator.from(source)", () => {
+  function* generator() {
+    yield 1;
+  }
+  expectTypeOf(Yielded.from(generator()).throw).toEqualTypeOf<
+    (error?: unknown) => IteratorResult<number, void | undefined>
+  >();
+  expectTypeOf(Yielded.from(generator()).return).toEqualTypeOf<
+    (value?: undefined) => IteratorResult<number, void | undefined>
+  >();
+  expectTypeOf(Yielded.from(generator()).map(String)).not.toHaveProperty(
+    "throw",
+  );
+  expectTypeOf(Yielded.from([1]).return).toEqualTypeOf<
+    | ((value?: undefined) => IteratorResult<number, void | undefined>)
+    | undefined
+  >();
+});
+
 // What the language does with a pipeline gives its items' type, without
 // `throw()` (#386).
 describe("iterating a pipeline", () => {
@@ -99,7 +121,8 @@ describe("sources", () => {
     expectTypeOf(Yielded.from(new Map([["a", 1]]))).toEqualTypeOf<
       IYielded<[string, number]>
     >();
-    expectTypeOf(Yielded.from(generator())).toEqualTypeOf<IYielded<number>>();
+    // With the generator's `throw()` (#404), checked below.
+    expectTypeOf(Yielded.from(generator())).toMatchTypeOf<IYielded<number>>();
     expectTypeOf(Yielded.from("ab")).toEqualTypeOf<IYielded<string>>();
     expectTypeOf(Yielded.from(Iterator.from([1]))).toEqualTypeOf<
       IYielded<number>
@@ -391,8 +414,11 @@ describe("sync", () => {
       >();
     },
     return: () => {
-      expectTypeOf(sync().return()).toEqualTypeOf<
-        IteratorResult<number, void | undefined>
+      // Optional, as on the language's `Iterator` type: with no steps over
+      // an array, a pipeline has no `return()` (#411).
+      expectTypeOf(sync().return).toEqualTypeOf<
+        | ((value?: undefined) => IteratorResult<number, void | undefined>)
+        | undefined
       >();
     },
     [Symbol.iterator]: () => {
