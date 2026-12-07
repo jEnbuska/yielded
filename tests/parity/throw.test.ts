@@ -7,12 +7,13 @@ import { attemptAsync, type IChain } from "./chains.ts";
 // sync flow for the others. Natively, `throw()` exists only where
 // `Iterator.from` returns the source itself, a generator, with no steps:
 // helpers have none, and neither has the wrapper of a plain iterator.
-// Since #386, a pipeline has no `throw()`, and since #406 a sync pipeline is
-// its own iterator. A known difference is `test.fails`, named after what has
-// to change for it to pass: #396's proposal D (the iterator of an async or a
-// parallel pipeline has no `throw()` either, #410 and #407), #404 (a
-// pipeline with no steps forwards `throw()` to its source), and #411 (a
-// pipeline with no steps passes a `next()` after done on to its source).
+// Since #386, a pipeline has no `throw()` after a step, since #406 a sync
+// pipeline is its own iterator, and since #411 a sync pipeline with no steps
+// has the methods of `Iterator.from(source)`: a generator's `throw()`, and a
+// `next()` that its wrapper passes on after done (#404). A known difference
+// is `test.fails`, named after what has to change for it to pass: #396's
+// proposal D (the iterator of an async or a parallel pipeline has no
+// `throw()` either, #410 and #407).
 
 /** What a run did to its source. */
 interface IThrowLog {
@@ -192,17 +193,9 @@ function knownDifference(
   momentName: string,
 ): string | undefined {
   const onIterator = targetName === "its iterator";
-  if (flow === "sync") {
-    // The pipeline is its own iterator (#406), so both targets agree.
-    if (stepsName !== "no steps") return undefined;
-    // Native forwards to a generator's own `throw()` when there are no
-    // steps; a pipeline has none.
-    if (generators.has(sourceName)) return "#404";
-    // Native's wrapper of an iterator with no steps passes a `next()` after
-    // done on to the source, which reads it again. The pipeline stays done,
-    // and its run has closed the source.
-    return momentName === "after done" ? "#411" : undefined;
-  }
+  // A pipeline with no steps has the methods of `Iterator.from(source)`, a
+  // generator's `throw()` included (#404, #411).
+  if (flow === "sync") return undefined;
   // `awaited()` and `parallel()` are steps, so these compare only with steps,
   // where neither flow's pipeline has `throw()`. The sync pipeline is its own
   // iterator, with no `throw()` (#406); the async and parallel iterators are
