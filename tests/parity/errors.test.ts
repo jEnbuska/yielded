@@ -319,26 +319,6 @@ async function runError(
 /** The sources whose iterator has no `return()`: closing them does nothing. */
 const withoutReturn = new Set(["array"]);
 
-/** Where the error a run settled with came from, by its message. */
-function originOf(
-  outcome: IOutcome,
-  endingName: string,
-): "source" | "step" | "resolver" | "close" | "falsy" | undefined {
-  const run = outcome.run.run as { error?: string } | undefined;
-  const message = run?.error;
-  if (!message) return undefined;
-  if (message.startsWith("thrown ")) return "falsy";
-  if (/source|not a function/.test(message)) return "source";
-  if (/callback/.test(message)) {
-    return callbackEndings.includes(endingName) ? "resolver" : "step";
-  }
-  if (/inner/.test(message)) return "step";
-  // A generator's `finally` that throws once it's read to the end is an
-  // error from its last `next()`; during an early stop, from closing it.
-  if (/finally/.test(message) && outcome.run.calls.ended) return "source";
-  return "close";
-}
-
 /**
  * The runs `parallel(2)` settles differently from sync because it reads the
  * second item ahead, and that item throws (#395). They depend on the step:
@@ -371,6 +351,14 @@ const readAheadRuns = new Set(
         "take(1)",
         endingName,
       ]),
+    // A falsy error read ahead rejects the run as any other error does.
+    ...["no steps", "map throws undefined"].flatMap((stepsName) =>
+      ["first", "for...of with break"].map((endingName) => [
+        "next() throws undefined",
+        stepsName,
+        endingName,
+      ]),
+    ),
     // The callback's error closes the source, and its closing error is lost.
     ...["return() throws", "finally throws"].flatMap((sourceName) =>
       ["first", "for...of with break"].map((endingName) => [
@@ -381,15 +369,6 @@ const readAheadRuns = new Set(
     ),
   ].map((key) => key.join(" › ")),
 );
-
-/** The steps and sources whose error comes on the second item. */
-const secondItemSteps = new Set([
-  "map throws",
-  "map throws twice",
-  "filter throws",
-  "flatMap throws",
-  "flatMap's inner iterator throws",
-]);
 
 /**
  * The known difference on `dev` for one test, as the ticket or proposal it
@@ -415,40 +394,9 @@ function knownDifference(
       ? "#357, #396 proposal A"
       : undefined;
   }
-  const origin = originOf(reference, endingName);
-  if (flow === "async") return undefined;
+  if (flow === "async" || aspect !== "run") return undefined;
   const key = [sourceName, stepsName, endingName].join(" › ");
-  if (aspect === "run") {
-    // #397: the parallel flow loses a falsy error, and resolves.
-    if (origin === "falsy") return "#397";
-    return flow === "parallel(2)" && readAheadRuns.has(key)
-      ? "#395"
-      : undefined;
-  }
-  // #397: a later read rejects again with an error the run went through: one
-  // from the source, or from a step, or from closing the source that a
-  // parallel `take` awaited. `parallel(2)` also reads the second item ahead,
-  // so it goes through that item's error even when sync stops before it. A
-  // falsy error isn't kept, so it isn't given again either.
-  let replayed = origin;
-  const readAhead =
-    flow === "parallel(2)" &&
-    (origin === undefined || origin === "close") &&
-    (secondItemSteps.has(stepsName) ||
-      sourceName === "next() throws on the second read");
-  if (readAhead) {
-    replayed =
-      sourceName === "next() throws on the second read" ? "source" : "step";
-  }
-  const replays =
-    aspect === "chain"
-      ? replayed === "source" ||
-        replayed === "step" ||
-        (replayed === "close" && stepsName === "take(1)")
-      : replayed === "source";
-  if (!replays) return undefined;
-  // Fixing #397 flips it, whether #395 reads ahead or not.
-  return readAhead ? "#397 (read ahead, #395)" : "#397";
+  return flow === "parallel(2)" && readAheadRuns.has(key) ? "#395" : undefined;
 }
 
 /** One test's flow, reference and case, with the reference's outcome. */

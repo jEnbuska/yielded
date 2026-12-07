@@ -103,10 +103,7 @@ function knownDifference(
   // #395: `parallel(2)` reads the second item ahead, and its error rejects a
   // resolver that the sync flow settles from the first item alone.
   const readAhead = flow === "parallel(2)" && !syncThrew;
-  if (aspect === "run") return readAhead ? "#395" : undefined;
-  // #397: after a run that failed, the parallel flow rejects every later
-  // read with the same error, where the sync flow gives `[]`.
-  return syncThrew || readAhead ? "#397" : undefined;
+  return aspect === "run" && readAhead ? "#395" : undefined;
 }
 
 describe("async and parallel chains against the sync flow", () => {
