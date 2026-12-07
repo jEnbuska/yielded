@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Yielded } from "../../index.ts";
 
 describe("sources", () => {
@@ -173,6 +173,44 @@ describe("sources", () => {
       const from = () => Yielded.from(value as unknown as Iterable<unknown>);
       expect(from).toThrow(TypeError);
       expect(from).toThrow(message);
+    });
+  });
+
+  describe("a source whose iterator isn't an object throws a TypeError when from is called, as Iterator.from does (#398)", () => {
+    const sources = {
+      "[Symbol.iterator]()": (method: () => unknown) => ({
+        [Symbol.iterator]: method,
+      }),
+      "[Symbol.asyncIterator]()": (method: () => unknown) => ({
+        [Symbol.asyncIterator]: method,
+      }),
+    };
+
+    const iterators: [string, unknown, string][] = [
+      ["a number", 5, "5"],
+      ["null", null, "null"],
+      ["undefined", undefined, "undefined"],
+      ["a string", "ab", '"ab"'],
+    ];
+
+    describe.each(Object.entries(sources))("%s", (name, sourceOf) => {
+      test.each(iterators)("returning %s", (_name, iterator, shown) => {
+        const method = vi.fn<() => unknown>(() => iterator);
+        const from = () =>
+          Yielded.from(sourceOf(method) as unknown as Iterable<unknown>);
+        expect(from).toThrow(TypeError);
+        expect(from).toThrow(
+          `Yielded.from(source): source${name} must return an object, but got ${shown}`,
+        );
+      });
+
+      test("calls the method once", () => {
+        const method = vi.fn<() => unknown>(() => 5);
+        expect(() =>
+          Yielded.from(sourceOf(method) as unknown as Iterable<unknown>),
+        ).toThrow(TypeError);
+        expect(method).toHaveBeenCalledOnce();
+      });
     });
   });
 

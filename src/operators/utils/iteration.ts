@@ -58,7 +58,7 @@ export function isIterator<T>(value: unknown): value is Iterator<T> {
 }
 
 /** Any object, a function included, but not a string or another primitive. */
-function isObject(value: unknown): value is object {
+export function isObject(value: unknown): value is object {
   return (
     (typeof value === "object" && value !== null) || typeof value === "function"
   );

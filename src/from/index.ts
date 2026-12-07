@@ -4,6 +4,7 @@ import {
   isAsyncIterable,
   isIterable,
   isIterator,
+  isObject,
 } from "../operators/utils/iteration.ts";
 import { describe } from "../utils/describe.ts";
 
@@ -31,12 +32,17 @@ export function isAsyncSource(source: unknown): boolean {
 }
 
 /**
- * A sync source as an iterable: an iterable as it is, and a plain iterator
- * wrapped by `Iterator.from`, which forwards `return()` to it. Anything else,
- * an object whose `next` isn't a function included, throws a `TypeError`.
+ * A sync source as an iterable: an iterable as one whose `[Symbol.iterator]()`
+ * gives the iterator `Yielded.from` already got (`opened`), and a plain
+ * iterator wrapped by `Iterator.from`, which forwards `return()` to it.
+ * Anything else, an object whose `next` isn't a function included, throws a
+ * `TypeError`.
  */
 export function toIterable(source: unknown): Iterable<unknown> {
-  if (isIterable(source)) return source;
+  if (isIterable(source)) {
+    const iterator = opened(source[Symbol.iterator](), Symbol.iterator);
+    return { [Symbol.iterator]: () => iterator };
+  }
   if (isIterator(source)) return Iterator.from(source);
   throw new TypeError(
     `Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
@@ -58,15 +64,34 @@ export function toAbortSignal(abortSignal: unknown): AbortSignal | undefined {
 }
 
 /**
- * An async source as an async iterable: an async iterable as it is, and a
- * `Promise` as one that awaits it, then reads what it resolved to as
- * `Yielded.from` would: a value that isn't a source rejects with a
- * `TypeError`.
+ * An async source as an async iterable: an async iterable as one whose
+ * `[Symbol.asyncIterator]()` gives the iterator `Yielded.from` already got
+ * (`opened`), and a `Promise` as one that awaits it, then reads what it
+ * resolved to as `Yielded.from` would: a value that isn't a source rejects
+ * with a `TypeError`.
  */
 export function toAsyncIterable(
   source: AsyncIterable<unknown> | Promise<unknown>,
 ): AsyncIterable<unknown> {
-  return isAsyncIterable(source) ? source : readResolved(source);
+  if (!isAsyncIterable(source)) return readResolved(source);
+  const iterator = opened(source[Symbol.asyncIterator](), Symbol.asyncIterator);
+  return { [Symbol.asyncIterator]: () => iterator };
+}
+
+/**
+ * The iterator a source's `[Symbol.iterator]()` or `[Symbol.asyncIterator]()`
+ * returned, which `Yielded.from` calls once, itself. It must be an object, as
+ * `Iterator.from` checks: anything else throws a `TypeError` when
+ * `Yielded.from` is called, rather than once the pipeline runs (#398).
+ */
+function opened<TIterator>(
+  iterator: TIterator,
+  method: typeof Symbol.iterator | typeof Symbol.asyncIterator,
+): TIterator {
+  if (isObject(iterator)) return iterator;
+  throw new TypeError(
+    `Yielded.from(source): source[${method.description}]() must return an object, but got ${describe(iterator)}`,
+  );
 }
 
 async function* readResolved(promise: Promise<unknown>) {
