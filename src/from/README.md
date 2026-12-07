@@ -142,6 +142,41 @@ await Yielded.from(pages())
 
 When the pipeline stops before the source runs out, with `take`, `first`, an error or an abort, the source's iterator is closed with its `return()`, so a generator's `finally` blocks run ([Stopping early](../../docs/topics/stopping-early.md)). A source that was never read isn't started, so a generator's `finally` doesn't run then, as for any generator closed before its first `next()`.
 
+A sync pipeline is built on `Iterator.from(source)`, and until its first step it has that iterator's methods:
+
+- Over an array, a `Set`, a `Map` or a string, whose iterators have no `return()`, it has none either, and a stop leaves what it didn't read for the next read:
+
+  ```ts
+  const numbers = Yielded.from([1, 2, 3]);
+  numbers.return;
+  // => undefined
+  numbers.find((n) => n === 1);
+  // => 1
+  numbers.toArray();
+  // => [2, 3]
+  ```
+
+- Over a generator, it has the generator's `return()` and `throw()`, so a generator that catches the error goes on:
+
+  ```ts
+  function* retrying() {
+    while (true) {
+      try {
+        yield "ok";
+      } catch (error) {
+        yield `caught ${error}`;
+      }
+    }
+  }
+  const pipeline = Yielded.from(retrying());
+  pipeline.next();
+  // => { value: "ok", done: false }
+  pipeline.throw("x");
+  // => { value: "caught x", done: false }
+  ```
+
+- After a step, it has a native helper's: `next()` and `return()`, and no `throw()`.
+
 ## Errors
 
 - A source that throws, or a `Promise` that rejects, rejects the resolver, or throws from it in the sync flow ([Errors](../../docs/topics/errors.md)):
@@ -153,11 +188,19 @@ When the pipeline stops before the source runs out, with `take`, `first`, an err
   // => "no data"
   ```
 
-- A `source` that isn't an iterable, an async iterable, an iterator or a `Promise`, such as `5`, `{ a: 1 }`, an object whose `next` isn't a function, `null` or `undefined`, throws a `TypeError` when `Yielded.from` is called, naming `Yielded.from` and the value:
+- A `source` that isn't an object or a string, such as `5`, `null` or `undefined`, throws a `TypeError` when `Yielded.from` is called, naming `Yielded.from` and the value:
 
   ```ts
   Yielded.from(5);
   // => TypeError: Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got 5
+  ```
+
+- Any other object is taken as an iterator, as `Iterator.from` takes it, and read when the pipeline runs. One that isn't, such as `{ a: 1 }` or an object whose `next` isn't a function, throws a `TypeError` at its first read:
+
+  ```ts
+  const pipeline = Yielded.from({ a: 1 });
+  pipeline.toArray();
+  // => TypeError: undefined is not a function
   ```
 
 - A `source` whose `[Symbol.iterator]()` or `[Symbol.asyncIterator]()` returns something that isn't an object, such as `5` or `null`, throws a `TypeError` when `Yielded.from` is called too, as `Iterator.from` does, naming the method and what it returned. `Yielded.from` calls the method once:

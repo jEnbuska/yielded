@@ -102,6 +102,18 @@ doubled.toArray();
 
   To read the same items again, call `Yielded.from` again.
 
+- In the sync flow, a resolver that stops early leaves the rest, as `Iterator.from` does: it closes only what it read, and an array's, a Set's, a Map's or a string's iterator has nothing to close ([The source is closed](stopping-early.md#the-source-is-closed)). A generator is closed, and gives nothing more:
+
+  ```ts
+  const numbers = Yielded.from([1, 2, 3]);
+  numbers.find((n) => n === 1);
+  // => 1
+  numbers.toArray();
+  // => [2, 3]
+  ```
+
+  The async and parallel flows' stops still close the source for every later read.
+
 ## Moving between flows
 
 `awaited()` and `parallel(count)` change the flow of the steps after them. The steps before them keep theirs.

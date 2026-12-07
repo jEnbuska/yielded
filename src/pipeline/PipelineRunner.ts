@@ -10,11 +10,12 @@ export function close(iterator: IteratorObject<any> | AsyncIterator<any>) {
 }
 
 /**
- * Runs a pipeline to its end, the base of every resolver: it holds the
- * pipeline's last step and its `IPipelineSignal`, which every step of the
- * pipeline shares, and closes the pipeline once a resolver settles.
- * `SyncPipelineRunner`, `AsyncPipelineRunner` and `ParallelPipelineRunner`
- * run it in their flows.
+ * Runs an async or parallel pipeline to its end, the base of their
+ * resolvers: it holds the pipeline's last step and its `IPipelineSignal`,
+ * which every step of the pipeline shares, and closes the pipeline once a
+ * resolver settles. `AsyncPipelineRunner` and `ParallelPipelineRunner` run
+ * it in their flows. The sync flow has none: it stops as the language does
+ * (`STOPPING.md`).
  */
 export class PipelineRunner<
   T extends IteratorObject<any> | AsyncIteratorObject<any>,

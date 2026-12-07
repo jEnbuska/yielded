@@ -87,7 +87,7 @@
 <rect x="12" y="740" width="1096" height="24" fill="#f6f8fa"/>
 <text x="40" y="756" fill="#8c959f" xml:space="preserve">│   ├── </text>
 <text x="107.2" y="756" fill="#0969da" font-weight="600" xml:space="preserve">sync/</text>
-<text x="460" y="756" fill="#57606a" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5">Yielded, YieldedResolver, SyncPipelineRunner, SyncSource, types.ts</text>
+<text x="460" y="756" fill="#57606a" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5">Yielded, YieldedResolver, SyncSource, withMethodsOf, types.ts</text>
 <text x="40" y="780" fill="#8c959f" xml:space="preserve">│   ├── </text>
 <text x="107.2" y="780" fill="#0969da" font-weight="600" xml:space="preserve">async/</text>
 <text x="460" y="780" fill="#57606a" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5">AsyncYielded, AsyncYieldedResolver, AsyncPipelineRunner, AsyncSource,</text>
