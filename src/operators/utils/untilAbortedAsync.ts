@@ -14,7 +14,7 @@ import { doneResult } from "../../utils/doneResult.ts";
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T>,
   signal: IPipelineSignal,
-): AsyncIterable<T>;
+): AsyncIterableIterator<T, undefined, undefined>;
 export function untilAbortedAsync<T>(
   iterable: AsyncIterable<T> | Iterable<T>,
   signal: IPipelineSignal,

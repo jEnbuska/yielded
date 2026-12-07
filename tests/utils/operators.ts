@@ -1,6 +1,16 @@
 import { parallelToAwaited } from "../../src/operators/awaited/index.ts";
 import { mapAsync, mapParallel } from "../../src/operators/map/index.ts";
 import {
+  filterAsync,
+  filterParallel,
+} from "../../src/operators/filter/index.ts";
+import { dropAsync, dropParallel } from "../../src/operators/drop/index.ts";
+import { takeAsync, takeParallel } from "../../src/operators/take/index.ts";
+import {
+  flatMapAsync,
+  flatMapParallel,
+} from "../../src/operators/flatMap/index.ts";
+import {
   tapSync,
   tapAsync,
   tapParallel,
@@ -93,6 +103,33 @@ export const operators = {
     parallel: (_, mapper: ICallback) => mapParallel(mapper),
     example: { args: [(n: number) => n * 2], expected: [2, 4, 6] },
     callback: (hook) => [(n: number) => after(hook(n), n * 2)],
+  }),
+  filter: operator({
+    sync: (input, _, c: ICallback) => input.filter(c),
+    async: (input, signal, c: ICallback) =>
+      filterAsync(untilAbortedAsync(input, signal), c),
+    parallel: (_, c: ICallback) => filterParallel(c),
+    example: { args: [(n: number) => n !== 2], expected: [1, 3] },
+    callback: (hook) => [(n: number) => after(hook(n), n !== 2)],
+  }),
+  flatMap: operator({
+    sync: (input, _, c: ICallback) => input.flatMap(c),
+    async: (input, signal, c: ICallback) => flatMapAsync(input, signal, c),
+    parallel: (signal, c: ICallback) => flatMapParallel(signal, c),
+    example: { args: [(n: number) => [n, n]], expected: [1, 1, 2, 2, 3, 3] },
+    callback: (hook) => [(n: number) => after(hook(n), [n, n])],
+  }),
+  drop: operator({
+    sync: (input, _, n: number) => input.drop(n),
+    async: (input, _, n: number) => dropAsync(input, n),
+    parallel: (_, n: number) => dropParallel(n),
+    example: { args: [1], expected: [2, 3] },
+  }),
+  take: operator({
+    sync: (input, _, n: number) => input.take(n),
+    async: (input, _, n: number) => takeAsync(input, n),
+    parallel: (signal, n: number) => takeParallel(signal, n),
+    example: { args: [2], expected: [1, 2] },
   }),
   tap: operator({
     sync: (input, _, c: ICallback) => tapSync(input, c),

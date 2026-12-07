@@ -1,7 +1,6 @@
 import type { IYieldedOf, IYieldedFlow } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
-import { closesInput } from "../utils/closesInput.ts";
+import { closesInput, closesInputAsync } from "../utils/closesInput.ts";
 
 export interface IYieldedTap<T, TFlow extends IYieldedFlow> {
   /**
@@ -47,16 +46,16 @@ export const tapSync = closesInput(function* <T>(
   }
 });
 
-export async function* tapAsync<T>(
+export const tapAsync = closesInputAsync(async function* <T>(
   generator: AsyncIterable<T>,
   consumer: (next: T, index: number) => void,
-): IYieldedAsyncGenerator<T> {
+): AsyncGenerator<T, void, void> {
   let index = 0;
   for await (const next of generator) {
     consumer(next, index++);
     yield next;
   }
-}
+});
 
 export function tapParallel<T>(
   consumer: (next: T, index: number) => void,

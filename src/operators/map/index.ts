@@ -4,8 +4,8 @@ import type {
   IYieldedFlow,
   ICallbackResult,
 } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInputAsync } from "../utils/closesInput.ts";
 
 export interface IYieldedMap<T, TFlow extends IYieldedFlow> {
   /**
@@ -25,15 +25,15 @@ export interface IYieldedMap<T, TFlow extends IYieldedFlow> {
     mapper: (next: T, index: number) => ICallbackResult<TOut, TFlow>,
   ): IYieldedOf<TOut, TFlow>;
 }
-export async function* mapAsync<T, TOut>(
+export const mapAsync = closesInputAsync(async function* <T, TOut>(
   generator: AsyncIterable<T>,
   mapper: (next: T, index: number) => IMaybeAsync<TOut>,
-): IYieldedAsyncGenerator<TOut> {
+): AsyncGenerator<TOut, void, void> {
   let index = 0;
   for await (const next of generator) {
     yield mapper(next, index++);
   }
-}
+});
 
 export function mapParallel<T, TOut>(
   mapper: (next: T, index: number) => IMaybeAsync<TOut>,

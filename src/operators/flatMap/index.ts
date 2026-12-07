@@ -6,7 +6,6 @@ import type {
   IYieldedIterableSource,
   ICallbackResult,
 } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { untilAbortedAsync } from "../utils/untilAbortedAsync.ts";
 import {
@@ -14,6 +13,7 @@ import {
   isAsyncIterableProvider,
 } from "../utils/iteration.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInputAsync } from "../utils/closesInput.ts";
 
 /**
  * What flatMap's mapper may return in the given flow: an iterable or an
@@ -106,14 +106,14 @@ function readInner<TOut>(
   );
 }
 
-export async function* flatMapAsync<T, TOut>(
-  generator: IYieldedAsyncGenerator<T>,
+export const flatMapAsync = closesInputAsync(async function* <T, TOut>(
+  generator: AsyncIterable<T>,
   signal: IPipelineSignal,
   callback: (
     next: T,
     index: number,
   ) => IMaybeAsync<IFlatMapSource<TOut, "async">>,
-): IYieldedAsyncGenerator<TOut> {
+): AsyncGenerator<TOut, void, void> {
   let index = 0;
   for await (const next of untilAbortedAsync(generator, signal)) {
     const out = await callback(next, index++);
@@ -121,7 +121,7 @@ export async function* flatMapAsync<T, TOut>(
       yield item;
     }
   }
-}
+});
 
 export function flatMapParallel<T, TOut>(
   signal: IPipelineSignal,

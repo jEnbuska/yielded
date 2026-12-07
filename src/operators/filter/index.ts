@@ -3,8 +3,8 @@ import type {
   IYieldedFlow,
   ICallbackResult,
 } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInputAsync } from "../utils/closesInput.ts";
 
 export interface IYieldedFilter<T, TFlow extends IYieldedFlow> {
   /**
@@ -38,23 +38,15 @@ export interface IYieldedFilter<T, TFlow extends IYieldedFlow> {
   ): IYieldedOf<T, TFlow>;
 }
 
-export function filterAsync<T, TOut extends T = T>(
-  generator: AsyncIterable<T>,
-  predicate: (next: T, index: number) => next is TOut,
-): IYieldedAsyncGenerator<TOut>;
-export function filterAsync<T>(
+export const filterAsync = closesInputAsync(async function* <T>(
   generator: AsyncIterable<T>,
   predicate: (next: T, index: number) => unknown,
-): IYieldedAsyncGenerator<T>;
-export async function* filterAsync(
-  generator: AsyncIterable<unknown>,
-  predicate: (next: unknown, index: number) => unknown,
-): IYieldedAsyncGenerator {
+): AsyncGenerator<T, void, void> {
   let index = 0;
   for await (const next of generator) {
     if (await predicate(next, index++)) yield next;
   }
-}
+});
 
 export function filterParallel<T, TOut extends T = T>(
   predicate: (next: T, index: number) => next is TOut,
