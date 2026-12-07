@@ -51,7 +51,7 @@ export class AsyncYielded<T>
    */
   #nextUntilAborted<TNext, TArgs extends any[]>(
     next: (
-      generator: AsyncIterable<T>,
+      generator: AsyncIterator<T>,
       ...args: TArgs
     ) => IYieldedAsyncGenerator<TNext>,
     ...args: TArgs

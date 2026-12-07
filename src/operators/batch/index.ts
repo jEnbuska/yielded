@@ -4,8 +4,7 @@ import type {
   IYieldedFlow,
   ICallbackResult,
 } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import { closesInput } from "../utils/closesInput.ts";
+import { closesInput, closesInputAsync } from "../utils/closesInput.ts";
 
 export interface IYieldedBatch<
   T,
@@ -72,10 +71,10 @@ export const batchSync = closesInput(function* <T>(
   if (acc.length) yield acc;
 });
 
-export async function* batchAsync<T>(
+export const batchAsync = closesInputAsync(async function* <T>(
   generator: AsyncIterable<T>,
   predicate: (acc: T[], next: T, index: number) => IMaybeAsync<boolean>,
-): IYieldedAsyncGenerator<T[]> {
+): AsyncGenerator<T[], void, void> {
   let index = 0;
   let acc: T[] = [];
   for await (const next of generator) {
@@ -87,4 +86,4 @@ export async function* batchAsync<T>(
     index++;
   }
   if (acc.length) yield acc;
-}
+});

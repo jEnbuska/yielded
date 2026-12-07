@@ -1,6 +1,6 @@
 import type { IYieldedOf, IYieldedFlow } from "../../flows/types.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInputAsync } from "../utils/closesInput.ts";
 
 export interface IYieldedDrop<T, TFlow extends IYieldedFlow> {
   /**
@@ -28,10 +28,10 @@ export interface IYieldedDrop<T, TFlow extends IYieldedFlow> {
   drop(count: number): IYieldedOf<T, TFlow>;
 }
 
-export async function* dropAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+export const dropAsync = closesInputAsync(async function* <T>(
+  generator: AsyncIterable<T>,
   count: number,
-): IYieldedAsyncGenerator<T> {
+): AsyncGenerator<T, void, void> {
   for await (const next of generator) {
     if (count) {
       count--;
@@ -39,7 +39,7 @@ export async function* dropAsync<T>(
     }
     yield next;
   }
-}
+});
 
 export function dropParallel<T>(
   count: number,

@@ -1,7 +1,7 @@
 import type { IYieldedOf, IYieldedFlow } from "../../flows/types.ts";
 import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
-import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInputAsync } from "../utils/closesInput.ts";
 
 export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
   /**
@@ -38,16 +38,16 @@ export interface IYieldedTake<T, TFlow extends IYieldedFlow> {
   take(count: number): IYieldedOf<T, TFlow>;
 }
 
-export async function* takeAsync<T>(
-  generator: IYieldedAsyncGenerator<T>,
+export const takeAsync = closesInputAsync(async function* <T>(
+  generator: AsyncIterable<T>,
   count: number,
-): IYieldedAsyncGenerator<T> {
+): AsyncGenerator<T, void, void> {
   if (count <= 0) return;
   for await (const next of generator) {
     yield next;
     if (!--count) return;
   }
-}
+});
 
 /**
  * The parallel flow's `take`. `signal` is the `IPipelineSignal` of the steps

@@ -1,3 +1,4 @@
+import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 
 /**
@@ -36,6 +37,42 @@ export function closesInput<T, TArgs extends unknown[], TOut>(
         const toClose = unread;
         unread = undefined;
         toClose?.return?.();
+        return result;
+      },
+    });
+  };
+}
+
+/**
+ * {@link closesInput}, for an async step: a generator function that reads
+ * its input with `for await`. Its `return()` closes the input before its
+ * first read, and waits until the input is closed (#409).
+ */
+export function closesInputAsync<T, TArgs extends unknown[], TOut>(
+  step: (
+    input: AsyncIterable<T>,
+    ...args: TArgs
+  ) => AsyncGenerator<TOut, void, void>,
+): (input: AsyncIterator<T>, ...args: TArgs) => IYieldedAsyncGenerator<TOut> {
+  return (input, ...args) => {
+    // The input, until the step reads it or `return()` closes it.
+    let unread: AsyncIterator<T> | undefined = input;
+    const output = step(
+      {
+        [Symbol.asyncIterator]() {
+          unread = undefined;
+          return input;
+        },
+      },
+      ...args,
+    );
+    const close = output.return.bind(output);
+    return Object.assign(output, {
+      async return(value: void) {
+        const result = await close(value);
+        const toClose = unread;
+        unread = undefined;
+        await toClose?.return?.();
         return result;
       },
     });
