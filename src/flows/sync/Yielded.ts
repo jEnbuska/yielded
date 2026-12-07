@@ -11,7 +11,11 @@ import { mapPairwiseSync } from "../../operators/mapPairwise/index.ts";
 import { parallel } from "../../operators/parallel/index.ts";
 import { takeWhileSync } from "../../operators/takeWhile/index.ts";
 import { tapSync } from "../../operators/tap/index.ts";
-import type { IYieldedSyncGenerator, IYielded } from "./types.ts";
+import type {
+  IYieldedSyncGenerator,
+  IYielded,
+  IYieldedFromGenerator,
+} from "./types.ts";
 import { AsyncSource } from "../async/AsyncSource.ts";
 import { syncSource } from "./SyncSource.ts";
 import { PipelineController } from "../../pipeline/PipelineSignal.ts";
@@ -41,8 +45,15 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * resolver or a loop consumes the pipeline, and its resolvers return the
    * value itself. A value that is async iterable too is read through its
    * `[Symbol.iterator]`, and still gives a sync pipeline. A value that isn't
-   * an iterable, an async iterable, an iterator or a `Promise` throws a
-   * `TypeError`.
+   * an object or a string throws a `TypeError`. As `Iterator.from`, it takes
+   * any other object as an iterator, and one that isn't throws a
+   * `TypeError` at its first read.
+   *
+   * It's built on `Iterator.from(iterable)`, and has its methods until the
+   * first step: no `return()` over an array, a `Set`, a `Map` or a string,
+   * whose iterators have none, and a generator's own `return()` and
+   * `throw()`. A stop closes only what it read, so after `find()` over an
+   * array, the next resolver gets the rest.
    *
    * `options.signal` is an `AbortSignal` for the whole pipeline. While the
    * pipeline stays sync, the source reads nothing after the abort, and the
@@ -61,6 +72,11 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    *
    * @see {@link https://github.com/jEnbuska/yielded/blob/main/src/from/README.md | Yielded.from in the docs}
    */
+  static from<T>(
+    generator: Generator<T, unknown, unknown>,
+    options?: IYieldedSignalOptions,
+  ): IYieldedFromGenerator<T>;
+
   static from<T>(
     iterable: Iterable<T, unknown, unknown>,
     options?: IYieldedSignalOptions,

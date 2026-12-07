@@ -166,7 +166,10 @@ describe("dispose", () => {
     test("sync, return() before the first next()", () => {
       const { state, sync } = customSource();
       const yielded = Yielded.from(sync).map((x) => x);
-      expect(yielded.return()).toStrictEqual({ done: true, value: undefined });
+      expect(yielded.return?.()).toStrictEqual({
+        done: true,
+        value: undefined,
+      });
       expect(state.returns).toBe(1);
     });
 
@@ -174,7 +177,10 @@ describe("dispose", () => {
       const { state, sync } = customSource();
       const yielded = Yielded.from(sync).map((x) => x);
       expect(yielded.next()).toStrictEqual({ done: false, value: 1 });
-      expect(yielded.return()).toStrictEqual({ done: true, value: undefined });
+      expect(yielded.return?.()).toStrictEqual({
+        done: true,
+        value: undefined,
+      });
       expect(state.returns).toBe(1);
     });
 

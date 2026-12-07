@@ -30,9 +30,9 @@ export class YieldedResolver<T> implements IYieldedResolver<T> {
   /**
    * The last step's `return()`, where it has one. With no steps over an
    * array, a Set, a Map or a string, it has none, as `Iterator.from` gives
-   * none (#411). The public types say where it may be missing.
+   * none (#411).
    */
-  declare readonly return: (value?: undefined) => IteratorResult<T, INoValue>;
+  declare readonly return?: (value?: undefined) => IteratorResult<T, INoValue>;
 
   /**
    * The last step's `throw()`, where it has one: with no steps over a

@@ -28,7 +28,7 @@ const returnOf: Record<string, () => unknown> = {
   "a sync pipeline": () =>
     Yielded.from([1, 2])
       .map((n) => n)
-      .return(),
+      .return?.(),
   "a pipeline over an async source": () =>
     Yielded.from(asyncValues(1, 2)).return(),
   "the parallel flow's generator": () =>
