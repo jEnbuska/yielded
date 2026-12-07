@@ -21,42 +21,45 @@ describe("a pipeline has no throw()", () => {
   });
 });
 
-// The sync pipeline's iterator is the generator `iterate()` makes, so it has
-// `throw()`. Its `yield*` goes to a last step without `throw()`: it closes the
-// step and throws a `TypeError`, as `yield*` over a native helper does.
-describe("throw() on a sync pipeline's iterator", () => {
-  const error = new Error("thrown in");
+// #406: a sync pipeline is its own iterator, as a native helper is. Its
+// iterator was a generator of its own, with a `throw()`.
+describe("a sync pipeline's iterator", () => {
+  test("is the pipeline itself, as a native helper's is", () => {
+    const native = Iterator.from([1, 2, 3]).map((n) => n * 2);
+    expect(native[Symbol.iterator]()).toBe(native);
 
-  function* native<T>(iterator: Iterable<T>) {
-    yield* iterator;
-  }
+    const pipeline = Yielded.from([1, 2, 3]).map((n) => n * 2);
+    expect(pipeline[Symbol.iterator]()).toBe(pipeline);
+  });
 
-  const iteratorOf = (pipeline: Iterable<number>) =>
-    pipeline[Symbol.iterator]() as Generator<number>;
+  test("has no throw(), as a native helper's has none", () => {
+    const native = Iterator.from([1, 2, 3]).map((n) => n * 2);
+    expect(native[Symbol.iterator]()).not.toHaveProperty("throw");
 
-  const lastSteps = {
-    "the source": (source: Iterable<number>) =>
-      iteratorOf(Yielded.from(source)),
-    "a native helper": (source: Iterable<number>) =>
-      iteratorOf(Yielded.from(source).map((n) => n * 2)),
-  };
+    const pipeline = Yielded.from([1, 2, 3]).map((n) => n * 2);
+    expect(pipeline[Symbol.iterator]()).not.toHaveProperty("throw");
+  });
 
-  test.each(Object.entries(lastSteps))(
-    "after %s, closes the source and throws a TypeError",
-    (_step, iterate) => {
-      const input = tracked([1, 2, 3]);
-      const iterator = iterate(input.sync());
-      iterator.next();
-      expect(() => iterator.throw(error)).toThrow(TypeError);
-      expect(input.log).toEqual({ reads: 1, closed: true });
-    },
-  );
+  // `yield*` passes `throw()` on to the iterator it delegates to, or, when
+  // that has none, closes it and throws a `TypeError`.
+  test("under yield*, throw() closes the source and throws a TypeError, as with a native helper", () => {
+    const error = new Error("thrown in");
+    function* delegate<T>(iterable: Iterable<T>) {
+      yield* iterable;
+    }
 
-  test("like yield* over a native helper", () => {
+    const nativeInput = tracked([1, 2, 3]);
+    const native = delegate(
+      Iterator.from(nativeInput.sync()).map((n) => n * 2),
+    );
+    expect(native.next()).toStrictEqual({ value: 2, done: false });
+    expect(() => native.throw(error)).toThrow(TypeError);
+    expect(nativeInput.log).toEqual({ reads: 1, closed: true });
+
     const input = tracked([1, 2, 3]);
-    const iterator = native(Iterator.from(input.sync()).map((n) => n * 2));
-    iterator.next();
-    expect(() => iterator.throw(error)).toThrow(TypeError);
+    const pipeline = delegate(Yielded.from(input.sync()).map((n) => n * 2));
+    expect(pipeline.next()).toStrictEqual({ value: 2, done: false });
+    expect(() => pipeline.throw(error)).toThrow(TypeError);
     expect(input.log).toEqual({ reads: 1, closed: true });
   });
 });

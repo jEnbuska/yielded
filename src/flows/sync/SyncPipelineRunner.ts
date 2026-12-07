@@ -12,9 +12,9 @@ export class SyncPipelineRunner<T> extends PipelineRunner<
   IYieldedSyncGenerator<T>
 > {
   /**
-   * The pipeline's one iterator, as a native Iterator helper is its own:
-   * `next()`, `return()` and `[Symbol.iterator]()` all use it, so they stop
-   * alike (#383).
+   * What the pipeline reads through: its `next()` and `return()` use it, and
+   * the pipeline is its own iterator (#406), so `for...of` does too, and they
+   * stop alike (#383).
    */
   protected readonly reader: Generator<T, void, undefined> = this.iterate();
 

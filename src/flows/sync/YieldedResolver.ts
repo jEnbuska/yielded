@@ -27,8 +27,14 @@ export class YieldedResolver<T>
     super(generator, signal);
   }
 
-  [Symbol.iterator]() {
-    return this.reader;
+  /**
+   * The pipeline itself, as a native Iterator helper is its own iterator
+   * (#406): `for...of` reads it with `next()` and `return()`, and it has no
+   * `throw()`. It keeps a native helper's type (#386): the pipeline has
+   * every member of one but `[Symbol.toStringTag]`, hence the cast.
+   */
+  [Symbol.iterator](): IteratorObject<T, INoValue, INoValue> {
+    return this as unknown as IteratorObject<T, INoValue, INoValue>;
   }
 
   next(): IteratorResult<T, INoValue> {
