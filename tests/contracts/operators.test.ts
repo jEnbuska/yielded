@@ -31,6 +31,17 @@ describe.each(Object.entries(operators))("%s", (_, spec) => {
       expect(log.closed).toBe(true);
     });
 
+    // As native Iterator helpers do. #409 adds the async flow and #413 the
+    // parallel flow.
+    test.runIf(flow === "sync")(
+      "closes its input when it's returned before its first read",
+      async () => {
+        const { log, output } = runOperator(flow, spec, input, args);
+        await output.return();
+        expect(log.closed).toBe(true);
+      },
+    );
+
     test("passes on the error its input throws", async () => {
       const { output } = runOperator(flow, spec, input, args, {
         throwOnRead: 2,

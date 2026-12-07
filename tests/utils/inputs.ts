@@ -2,7 +2,11 @@
 export interface IInputLog {
   /** How many items were read from it. */
   readonly reads: number;
-  /** Whether it was closed: its generator's `finally` ran. */
+  /**
+   * Whether it was closed: its `return()` was called, or its generator's
+   * `finally` ran. A generator returned before it starts doesn't run its
+   * `finally`, so the call is what shows that it was closed then.
+   */
   readonly closed: boolean;
 }
 
@@ -25,7 +29,7 @@ export function tracked<T>(
   { throwOnRead }: { throwOnRead?: number } = {},
 ) {
   const log = { reads: 0, closed: false };
-  function* sync(): Generator<T, void, undefined> {
+  function* read(): Generator<T, void, undefined> {
     try {
       for (const value of values) {
         if (++log.reads === throwOnRead) throw new Error("input");
@@ -39,8 +43,21 @@ export function tracked<T>(
       log.closed = true;
     }
   }
-  async function* async(): AsyncGenerator<T, void, undefined> {
-    yield* sync();
+  async function* readAsync(): AsyncGenerator<T, void, undefined> {
+    yield* read();
   }
+  function logReturn<TGenerator extends { return(value: void): unknown }>(
+    generator: TGenerator,
+  ): TGenerator {
+    const close = generator.return.bind(generator);
+    return Object.assign(generator, {
+      return(value: void) {
+        log.closed = true;
+        return close(value);
+      },
+    });
+  }
+  const sync = () => logReturn(read());
+  const async = () => logReturn(readAsync());
   return { log: log as IInputLog, sync, async };
 }
