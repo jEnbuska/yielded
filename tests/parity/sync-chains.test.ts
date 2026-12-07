@@ -77,19 +77,16 @@ function knownDifference(
     const noReturn = withoutReturn.has(sourceName) && chainSteps.length === 0;
     return byHand && noReturn ? "#396 proposal A" : undefined;
   }
-  // #357, and #396's proposal A, which takes it in: a resolver or a loop
-  // ends by disposing the whole pipeline and aborting the signal that every
-  // pipeline from one `Yielded.from` shares, so the source gives nothing to
-  // any read after it. Native only calls `return()` on what it read, so a
-  // read after it gets what native left in the source. `return()` by hand
-  // doesn't dispose on `dev` (#383's PR, #390, changes that), so a pipeline
-  // with no steps still gives the rest after it.
+  // #357, and #396's proposal A, which takes it in: a resolver, a loop or
+  // `return()` by hand ends by disposing the whole pipeline and aborting the
+  // signal that every pipeline from one `Yielded.from` shares, so the source
+  // gives nothing to any read after it. Native only calls `return()` on what
+  // it read, so a read after it gets what native left in the source. #411 is
+  // the sync piece of it, and since #383 it covers `return()` by hand too.
   const read = native[aspect];
   const nativeLeftItems = Array.isArray(read?.value) && read.value.length > 0;
-  const returnedByHand = byHand && chainSteps.length === 0;
-  return nativeLeftItems && !returnedByHand
-    ? "#357, #396 proposal A"
-    : undefined;
+  if (!nativeLeftItems) return undefined;
+  return byHand && chainSteps.length === 0 ? "#411" : "#357, #396 proposal A";
 }
 
 describe("sync chains: Yielded.from against Iterator.from", () => {

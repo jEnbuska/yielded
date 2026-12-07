@@ -4,11 +4,20 @@ import { PipelineRunner } from "../../pipeline/PipelineRunner.ts";
 /**
  * Runs a sync pipeline for its resolvers, which throw the signal's reason if it has
  * aborted before they run or by the time they're done. Between the two,
- * only the source checks it: it reads nothing after the abort.
+ * only the source checks it: it reads nothing after the abort. Reading the
+ * pipeline by hand, with `next()`, `return()` or `for...of`, goes through
+ * one iterator, `reader`, which checks the signal the same way.
  */
 export class SyncPipelineRunner<T> extends PipelineRunner<
   IYieldedSyncGenerator<T>
 > {
+  /**
+   * The pipeline's one iterator, as a native Iterator helper is its own:
+   * `next()`, `return()` and `[Symbol.iterator]()` all use it, so they stop
+   * alike (#383).
+   */
+  protected readonly reader: Generator<T, void, undefined> = this.iterate();
+
   [Symbol.dispose](): void {
     this.dispose();
   }
@@ -37,7 +46,7 @@ export class SyncPipelineRunner<T> extends PipelineRunner<
    * signal's reason if it has aborted before the iteration starts or by the
    * time it ends.
    */
-  protected *iterate(): Generator<T, void, undefined> {
+  private *iterate(): Generator<T, void, undefined> {
     try {
       this.signal.throwIfAborted();
       yield* this.generator;

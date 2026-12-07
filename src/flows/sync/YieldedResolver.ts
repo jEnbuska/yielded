@@ -15,7 +15,6 @@ import { toSetSync } from "../../resolvers/toSet/index.ts";
 import { toSortedSync } from "../../resolvers/toSorted/index.ts";
 import { SyncPipelineRunner } from "./SyncPipelineRunner.ts";
 import type { INoValue } from "../types.ts";
-import { doneResult } from "../../utils/doneResult.ts";
 
 export class YieldedResolver<T>
   extends SyncPipelineRunner<T>
@@ -29,15 +28,20 @@ export class YieldedResolver<T>
   }
 
   [Symbol.iterator]() {
-    return this.iterate();
+    return this.reader;
   }
 
   next(): IteratorResult<T, INoValue> {
-    return this.generator.next();
+    return this.reader.next();
   }
 
   return(): IteratorResult<T, INoValue> {
-    return this.generator.return?.() ?? doneResult();
+    try {
+      return this.reader.return();
+    } finally {
+      // A generator that hasn't started doesn't close what it reads.
+      this.dispose();
+    }
   }
 
   forEach(callback: (next: T, index: number) => unknown): void {

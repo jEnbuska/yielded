@@ -195,8 +195,15 @@ function knownDifference(
     // steps; a pipeline has none.
     const forwards = stepsName === "no steps" && generators.has(sourceName);
     // The iterator is a separate generator, with a `throw()` of its own.
+    // Since #383, `next()` on the pipeline reads through that generator too,
+    // which stays done: native's wrapper of an iterator with no steps passes
+    // a `next()` after done on to the source, which reads it again.
+    const readsAfterDone =
+      !onIterator && stepsName === "no steps" && momentName === "after done";
     const needs = [
-      ...(onIterator ? ["#396 proposal D"] : []),
+      ...(onIterator || (readsAfterDone && !forwards)
+        ? ["#396 proposal D"]
+        : []),
       ...(forwards ? ["#404"] : []),
     ];
     return needs.length ? needs.join(" and ") : undefined;

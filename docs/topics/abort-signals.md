@@ -119,7 +119,7 @@ const pages = Yielded.from(urls, { signal: controller.signal })
 
 ## A pipeline that stays sync
 
-In a pipeline that stays sync, the source reads nothing once the signal has aborted, and is closed. Nothing can stop a sync callback that's running, so the resolver, or a `for...of` loop, throws the signal's `reason` once it's done, or before it starts if the signal had already aborted.
+In a pipeline that stays sync, the source reads nothing once the signal has aborted, and is closed. Nothing can stop a sync callback that's running, so the resolver, or a `for...of` loop, throws the signal's `reason` once it's done, or before it starts if the signal had already aborted. `next()` throws it from its first call after the abort.
 
 ```ts
 const controller = new AbortController();
