@@ -5,6 +5,7 @@ import {
   handleExpect,
 } from "../../../../tests/utils/createTestSets.ts";
 import { delay } from "../../../../tests/utils/delay.ts";
+import { tracked } from "../../../../tests/utils/inputs.ts";
 
 describe("flatMap", () => {
   // Like the native Iterator.prototype.flatMap, a mapper that returns
@@ -239,6 +240,56 @@ describe("flatMap", () => {
           .toArray();
         expect(result).toStrictEqual([1]);
         expect(log).toStrictEqual(["inner return 1"]);
+      });
+    });
+  });
+
+  // Like the native flatMap, an inner iterator whose next() threw isn't
+  // closed: the error reaches the caller and the source is closed, but the
+  // inner's return() isn't called (#399). Node 24's `for await` calls it on a
+  // sync iterable whose next() threw, so an inner iterable is tested too.
+  describe("an inner iterator whose next() threw isn't closed", () => {
+    const createInner = (log: string[]): Iterator<number> => ({
+      next() {
+        throw new Error("read");
+      },
+      return() {
+        log.push("inner return");
+        return { done: true, value: undefined };
+      },
+    });
+    const mappers = {
+      iterator: (log: string[]) => () => createInner(log),
+      iterable: (log: string[]) => (): Iterable<number> => ({
+        [Symbol.iterator]: () => createInner(log),
+      }),
+    };
+    type IMapper = () => Iterator<number> | Iterable<number>;
+    const runs = {
+      sync: (source: Iterable<number>, mapper: IMapper) =>
+        Yielded.from(source).flatMap(mapper).toArray(),
+      async: (source: Iterable<number>, mapper: IMapper) =>
+        Yielded.from(source).awaited().flatMap(mapper).toArray(),
+      "parallel(1)": (source: Iterable<number>, mapper: IMapper) =>
+        Yielded.from(source).parallel(1).flatMap(mapper).toArray(),
+      "parallel(2)": (source: Iterable<number>, mapper: IMapper) =>
+        Yielded.from(source).parallel(2).flatMap(mapper).toArray(),
+    };
+    Object.entries(runs).forEach(([flow, run]) => {
+      Object.entries(mappers).forEach(([shape, mapper]) => {
+        test(`${flow}, inner ${shape}`, async () => {
+          const log: string[] = [];
+          const source = tracked([1, 2]);
+          async function apply() {
+            return run(source.sync(), mapper(log));
+          }
+          await expect(apply()).rejects.toThrow("read");
+          await vi.waitFor(() => expect(source.log.closed).toBe(true));
+          // Let the pipeline finish closing before checking nothing closed
+          // the inner iterator.
+          await delay(undefined, 5);
+          expect(log).toStrictEqual([]);
+        });
       });
     });
   });

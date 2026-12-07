@@ -160,6 +160,13 @@ When the pipeline stops before the source runs out, with `take`, `first`, an err
   // => TypeError: Yielded.from(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got 5
   ```
 
+- A `source` whose `[Symbol.iterator]()` or `[Symbol.asyncIterator]()` returns something that isn't an object, such as `5` or `null`, throws a `TypeError` when `Yielded.from` is called too, as `Iterator.from` does, naming the method and what it returned. `Yielded.from` calls the method once:
+
+  ```ts
+  Yielded.from({ [Symbol.iterator]: () => 5 });
+  // => TypeError: Yielded.from(source): source[Symbol.iterator]() must return an object, but got 5
+  ```
+
 - A `Promise` that resolves to anything else, such as `Promise.resolve(5)`, rejects the resolver with that `TypeError` once the pipeline awaits it.
 - An `options.signal` that isn't an `AbortSignal` or `undefined`, such as `{}`, `5` or `null`, throws a `TypeError` when `Yielded.from` is called, with any source, naming `Yielded.from`, `signal` and the value:
 

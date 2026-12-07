@@ -60,14 +60,31 @@ class UntilAbortedAsync<T> implements AsyncIterableIterator<
       this.return().catch(ignoreError);
     });
     if (this.#closed || this.#signal.aborted) return this.return();
-    const result = await this.#iterator.next();
-    if (result.done) {
-      this.#closed = true;
-      this.#stop();
-      return doneResult();
-    }
+    const result = await this.#read();
+    if (result.done) return doneResult();
     if (this.#signal.aborted) return this.return();
     return result;
+  }
+
+  /**
+   * Reads the next item. A read that's done or throws closes it, and it
+   * stops listening for the abort: the native Iterator helpers don't close
+   * an iterator whose `next()` threw (#399).
+   */
+  async #read(): Promise<IteratorResult<T>> {
+    try {
+      const result = await this.#iterator.next();
+      if (result.done) this.#finish();
+      return result;
+    } catch (error) {
+      this.#finish();
+      throw error;
+    }
+  }
+
+  #finish() {
+    this.#closed = true;
+    this.#stop?.();
   }
 
   async return(): Promise<IteratorResult<T, undefined>> {

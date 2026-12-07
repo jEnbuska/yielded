@@ -90,6 +90,22 @@ function assertFlattenable<T>(
   );
 }
 
+// What the async and parallel flows read for an item: the mapper's result,
+// checked as the native flatMap checks it, and read until the pipeline's
+// signal aborts. Like the native flatMap, it doesn't close an inner iterator
+// whose next() threw (#399), also where Node 24's `for await` over a sync
+// iterable would.
+function readInner<TOut>(
+  value: unknown,
+  signal: IPipelineSignal,
+): AsyncIterable<TOut> | Iterable<TOut> {
+  assertFlattenable<TOut>(value);
+  return untilAbortedAsync(
+    asyncIterableProviderToAsyncIterable<TOut>(value),
+    signal,
+  );
+}
+
 export async function* flatMapAsync<T, TOut>(
   generator: IYieldedAsyncGenerator<T>,
   signal: IPipelineSignal,
@@ -101,9 +117,7 @@ export async function* flatMapAsync<T, TOut>(
   let index = 0;
   for await (const next of untilAbortedAsync(generator, signal)) {
     const out = await callback(next, index++);
-    assertFlattenable<TOut>(out);
-    const inner = asyncIterableProviderToAsyncIterable<TOut>(out);
-    for await (const item of untilAbortedAsync(inner, signal)) {
+    for await (const item of readInner<TOut>(out, signal)) {
       yield item;
     }
   }
@@ -122,12 +136,9 @@ export function flatMapParallel<T, TOut>(
     async *onNext(next) {
       const value = await callback(next, index++);
       // The mapper was in progress when the signal aborted: don't read what
-      // it returned. ParallelGenerator checks between the inner items.
+      // it returned.
       if (signal.aborted) return;
-      assertFlattenable<TOut>(value);
-      for await (const item of asyncIterableProviderToAsyncIterable<TOut>(
-        value,
-      )) {
+      for await (const item of readInner<TOut>(value, signal)) {
         yield item;
       }
     },
