@@ -100,7 +100,6 @@ const errorSources: Record<string, ISourceFactory> = {
   "[Symbol.iterator]() throws": () => ({
     [Symbol.iterator]: () => fail("iterator"),
   }),
-  // #398.
   "[Symbol.iterator]() returns a non-object": () => ({
     [Symbol.iterator]: () => 5,
   }),
@@ -142,7 +141,7 @@ const errorSteps: Record<string, IStep[]> = {
         return value;
       }),
   ],
-  // #399: a plain iterator whose `next()` throws, so `return()` isn't due.
+  // A plain iterator whose `next()` throws, so `return()` isn't due.
   "flatMap's inner iterator throws": [
     (chain, log) =>
       chain.flatMap((value: string, i: number) =>
@@ -344,16 +343,13 @@ function originOf(
  * The runs `parallel(2)` settles differently from sync because it reads the
  * second item ahead, and that item throws (#395). They depend on the step:
  * a `map` whose callback throws on the second item settles the first in
- * time, a `filter` or a `flatMap` doesn't.
+ * time, and so does a `flatMap` whose inner iterator throws (since #399).
+ * A `filter` or a `flatMap` callback doesn't.
  */
 const readAheadRuns = new Set(
   [
     ...["generator", "array"].flatMap((sourceName) =>
-      [
-        "filter throws",
-        "flatMap throws",
-        "flatMap's inner iterator throws",
-      ].flatMap((stepsName) =>
+      ["filter throws", "flatMap throws"].flatMap((stepsName) =>
         ["first", "for...of with break"].map((endingName) => [
           sourceName,
           stepsName,
@@ -408,10 +404,6 @@ function knownDifference(
   reference: IOutcome,
 ): string | undefined {
   if (flow === "sync") {
-    // #398: native throws when it's built, the pipeline when it runs.
-    if (sourceName === "[Symbol.iterator]() returns a non-object") {
-      return "#398";
-    }
     if (aspect === "run") return undefined;
     // #357 and #396's proposal A, as in the chain tests: after the error,
     // native leaves the array's other items, the pipeline gives nothing.
@@ -424,13 +416,7 @@ function knownDifference(
       : undefined;
   }
   const origin = originOf(reference, endingName);
-  if (flow === "async") {
-    // #399: the async `flatMap` calls `return()` on an inner iterator whose
-    // `next()` threw.
-    const innerThrew =
-      stepsName === "flatMap's inner iterator throws" && origin === "step";
-    return aspect === "run" && innerThrew ? "#399" : undefined;
-  }
+  if (flow === "async") return undefined;
   const key = [sourceName, stepsName, endingName].join(" › ");
   if (aspect === "run") {
     // #397: the parallel flow loses a falsy error, and resolves.
@@ -461,11 +447,7 @@ function knownDifference(
         (replayed === "close" && stepsName === "take(1)")
       : replayed === "source";
   if (!replays) return undefined;
-  // Fixing #397 flips it, whether #395 reads ahead or not; fixing #398 does
-  // too, since the pipeline then fails when it's built.
-  if (sourceName === "[Symbol.iterator]() returns a non-object") {
-    return "#397 or #398";
-  }
+  // Fixing #397 flips it, whether #395 reads ahead or not.
   return readAhead ? "#397 (read ahead, #395)" : "#397";
 }
 
