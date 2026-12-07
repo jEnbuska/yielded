@@ -5,8 +5,8 @@ import type {
   ICallbackResult,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInput } from "../utils/closesInput.ts";
 
 export interface IYieldedMapPairwise<T, TFlow extends IYieldedFlow> {
   /**
@@ -31,10 +31,10 @@ export interface IYieldedMapPairwise<T, TFlow extends IYieldedFlow> {
     mapper: (previous: T, next: T) => ICallbackResult<TOut, TFlow>,
   ): IYieldedOf<TOut, TFlow>;
 }
-export function* mapPairwiseSync<T, TOut>(
-  generator: IYieldedSyncGenerator<T>,
+export const mapPairwiseSync = closesInput(function* <T, TOut>(
+  generator: Iterable<T>,
   mapper: (previous: T, next: T) => TOut,
-): IYieldedSyncGenerator<TOut> {
+): Generator<TOut, void, void> {
   let previous: { value: T } | undefined = undefined;
   for (const next of generator) {
     if (previous) {
@@ -42,7 +42,7 @@ export function* mapPairwiseSync<T, TOut>(
     }
     previous = { value: next };
   }
-}
+});
 
 export async function* mapPairwiseAsync<T, TOut>(
   generator: AsyncIterable<T>,

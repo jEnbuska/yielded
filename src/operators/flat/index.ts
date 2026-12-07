@@ -4,9 +4,9 @@ import type {
   IYieldedFlow,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import { toFlatDepth } from "../utils/flat.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
+import { closesInput } from "../utils/closesInput.ts";
 
 export interface IYieldedFlat<T, TFlow extends IYieldedFlow> {
   /**
@@ -52,13 +52,16 @@ function nextToFlat<T, const Depth extends number = 1>(
   return next.flat(depth - 1) as any;
 }
 
-export function* flatSync<T, const Depth extends number = 1>(
-  generator: IYieldedSyncGenerator<T>,
+export const flatSync = closesInput(function* <
+  T,
+  const Depth extends number = 1,
+>(
+  generator: Iterable<T>,
   depth?: Depth,
-): IYieldedSyncGenerator<FlatArray<T[], Depth>> {
+): Generator<FlatArray<T[], Depth>, void, void> {
   depth = toFlatDepth(depth);
   for (const next of generator) yield* nextToFlat(next, depth);
-}
+});
 
 export async function* flatAsync<T, const Depth extends number = 1>(
   generator: IYieldedAsyncGenerator<T>,

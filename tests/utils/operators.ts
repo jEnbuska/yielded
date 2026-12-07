@@ -1,5 +1,31 @@
 import { parallelToAwaited } from "../../src/operators/awaited/index.ts";
 import { mapAsync, mapParallel } from "../../src/operators/map/index.ts";
+import {
+  tapSync,
+  tapAsync,
+  tapParallel,
+} from "../../src/operators/tap/index.ts";
+import {
+  takeWhileSync,
+  takeWhileAsync,
+} from "../../src/operators/takeWhile/index.ts";
+import { batchSync, batchAsync } from "../../src/operators/batch/index.ts";
+import {
+  dropLastSync,
+  dropLastAsync,
+  dropLastParallel,
+} from "../../src/operators/dropLast/index.ts";
+import {
+  mapPairwiseSync,
+  mapPairwiseAsync,
+  mapPairwiseParallel,
+} from "../../src/operators/mapPairwise/index.ts";
+import {
+  flatSync,
+  flatAsync,
+  flatParallel,
+} from "../../src/operators/flat/index.ts";
+import { untilAbortedAsync } from "../../src/operators/utils/untilAbortedAsync.ts";
 import type { IYieldedAsyncGenerator } from "../../src/flows/async/types.ts";
 import { ParallelGenerator } from "../../src/flows/parallel/ParallelGenerator.ts";
 import {
@@ -67,6 +93,54 @@ export const operators = {
     parallel: (_, mapper: ICallback) => mapParallel(mapper),
     example: { args: [(n: number) => n * 2], expected: [2, 4, 6] },
     callback: (hook) => [(n: number) => after(hook(n), n * 2)],
+  }),
+  tap: operator({
+    sync: (input, _, c: ICallback) => tapSync(input, c),
+    async: (input, signal, c: ICallback) =>
+      tapAsync(untilAbortedAsync(input, signal), c),
+    parallel: (_, c: ICallback) => tapParallel(c),
+    example: { args: [() => {}], expected: [1, 2, 3] },
+    callback: (hook) => [
+      (n: number) => {
+        hook(n);
+      },
+    ],
+    awaits: [],
+  }),
+  takeWhile: operator({
+    sync: (input, _, c: ICallback) => takeWhileSync(input, c),
+    async: (input, signal, c: ICallback) =>
+      takeWhileAsync(untilAbortedAsync(input, signal), c),
+    example: { args: [(n: number) => n < 3], expected: [1, 2] },
+    callback: (hook) => [(n: number) => after(hook(n), n < 3)],
+  }),
+  batch: operator({
+    sync: (input, _, c: ICallback) => batchSync(input, c),
+    async: (input, signal, c: ICallback) =>
+      batchAsync(untilAbortedAsync(input, signal), c),
+    example: {
+      args: [(acc: number[]) => acc.length < 2],
+      expected: [[1, 2], [3]],
+    },
+  }),
+  dropLast: operator({
+    sync: (input, _, n: number) => dropLastSync(input, n),
+    async: (input, _, n: number) => dropLastAsync(input, n),
+    parallel: (_, n: number) => dropLastParallel(n),
+    example: { args: [1], expected: [1, 2] },
+  }),
+  mapPairwise: operator({
+    sync: (input, _, c: ICallback) => mapPairwiseSync(input, c),
+    async: (input, signal, c: ICallback) =>
+      mapPairwiseAsync(untilAbortedAsync(input, signal), c),
+    parallel: (_, c: ICallback) => mapPairwiseParallel(c),
+    example: { args: [(a: number, b: number) => a + b], expected: [3, 5] },
+  }),
+  flat: operator({
+    sync: (input, _, d?: number) => flatSync(input, d),
+    async: (input, _, d?: number) => flatAsync(input, d),
+    parallel: (_, d?: number) => flatParallel(d),
+    example: { args: [1], expected: [1, 2, 3] },
   }),
 } satisfies Record<string, IOperatorSpec<any>>;
 

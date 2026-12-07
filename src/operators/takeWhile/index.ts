@@ -5,7 +5,7 @@ import type {
   ICallbackResult,
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
-import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
+import { closesInput } from "../utils/closesInput.ts";
 
 export interface IYieldedTakeWhile<
   T,
@@ -40,15 +40,15 @@ export interface IYieldedTakeWhile<
   ): IYieldedOf<T, TFlow>;
 }
 
-export function* takeWhileSync<T>(
-  generator: IYieldedSyncGenerator<T>,
+export const takeWhileSync = closesInput(function* <T>(
+  generator: Iterable<T>,
   predicate: (next: T) => boolean,
-): IYieldedSyncGenerator<T> {
+): Generator<T, void, void> {
   for (const next of generator) {
     if (!predicate(next)) return;
     yield next;
   }
-}
+});
 
 export async function* takeWhileAsync<T>(
   generator: AsyncIterable<T>,
