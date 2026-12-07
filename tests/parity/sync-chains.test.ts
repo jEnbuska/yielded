@@ -67,26 +67,14 @@ function knownDifference(
   chainSteps: string[],
   endingName: string,
   aspect: IAspect,
-  native: IOutcome,
 ): string | undefined {
+  if (aspect !== "run") return undefined;
+  // With no steps, `Iterator.from` gives the source's own iterator, and
+  // those of arrays, Sets and strings have no `return()`. A pipeline
+  // always has one.
   const byHand = endingName === "next() and return()";
-  if (aspect === "run") {
-    // With no steps, `Iterator.from` gives the source's own iterator, and
-    // those of arrays, Sets and strings have no `return()`. A pipeline
-    // always has one.
-    const noReturn = withoutReturn.has(sourceName) && chainSteps.length === 0;
-    return byHand && noReturn ? "#396 proposal A" : undefined;
-  }
-  // #357, and #396's proposal A, which takes it in: a resolver, a loop or
-  // `return()` by hand ends by disposing the whole pipeline and aborting the
-  // signal that every pipeline from one `Yielded.from` shares, so the source
-  // gives nothing to any read after it. Native only calls `return()` on what
-  // it read, so a read after it gets what native left in the source. #411 is
-  // the sync piece of it, and since #383 it covers `return()` by hand too.
-  const read = native[aspect];
-  const nativeLeftItems = Array.isArray(read?.value) && read.value.length > 0;
-  if (!nativeLeftItems) return undefined;
-  return byHand && chainSteps.length === 0 ? "#411" : "#357, #396 proposal A";
+  const noReturn = withoutReturn.has(sourceName) && chainSteps.length === 0;
+  return byHand && noReturn ? "#396 proposal A" : undefined;
 }
 
 describe("sync chains: Yielded.from against Iterator.from", () => {
@@ -94,12 +82,9 @@ describe("sync chains: Yielded.from against Iterator.from", () => {
     for (const chainSteps of chains) {
       for (const endingName of Object.keys(endings)) {
         const args = [sourceName, chainSteps, endingName] as const;
-        // Only to decide which tests are known differences: each test runs
-        // both again.
-        const native = runChain("native", ...args);
         for (const [aspect, title] of Object.entries(aspects)) {
           const key = aspect as IAspect;
-          const reason = knownDifference(...args, key, native);
+          const reason = knownDifference(...args, key);
           const name = `${sourceName} › ${chainName(chainSteps, endingName)} › ${title}`;
           const check = () => {
             const expected = runChain("native", ...args)[key];

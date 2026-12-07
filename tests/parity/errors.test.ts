@@ -382,19 +382,7 @@ function knownDifference(
   aspect: IAspect,
   reference: IOutcome,
 ): string | undefined {
-  if (flow === "sync") {
-    if (aspect === "run") return undefined;
-    // #357 and #396's proposal A, as in the chain tests: after the error,
-    // native leaves the array's other items, the pipeline gives nothing.
-    const read = reference[aspect];
-    const nativeLeftItems = Array.isArray(read?.value) && read.value.length > 0;
-    const returnedByHand =
-      endingName === "next() and return()" && stepsName === "no steps";
-    return nativeLeftItems && !returnedByHand
-      ? "#357, #396 proposal A"
-      : undefined;
-  }
-  if (flow === "async" || aspect !== "run") return undefined;
+  if (flow === "sync" || flow === "async" || aspect !== "run") return undefined;
   const key = [sourceName, stepsName, endingName].join(" › ");
   return flow === "parallel(2)" && readAheadRuns.has(key) ? "#395" : undefined;
 }
