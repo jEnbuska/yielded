@@ -204,12 +204,10 @@ function knownDifference(
     return momentName === "after done" ? "#411" : undefined;
   }
   // `awaited()` and `parallel()` are steps, so these compare only with steps,
-  // where neither flow's pipeline has `throw()`. On the iterator, read to the
-  // end or not started, the flows agree.
-  if (!onIterator || momentName !== "after one read") return undefined;
-  // The sync iterator throws a `TypeError` from `yield*` over a helper with
-  // no `throw()`; the async one throws the error and closes the pipeline.
-  return "#396 proposal D";
+  // where neither flow's pipeline has `throw()`. The sync pipeline is its own
+  // iterator, with no `throw()` (#406); the async and parallel iterators are
+  // generators, with one.
+  return onIterator ? "#396 proposal D" : undefined;
 }
 
 describe("throw() against native, and the flows against sync", () => {
