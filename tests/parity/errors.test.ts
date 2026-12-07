@@ -65,10 +65,14 @@ function returnThrows(log: ISourceLog): Iterator<string> {
 }
 
 /** A generator over `VALUES` whose `read`-th read throws. */
-function* readThrows(log: ISourceLog, read: number) {
+function* readThrows(
+  log: ISourceLog,
+  read: number,
+  error: { thrown: unknown } = { thrown: new Error("source") },
+) {
   try {
     for (const value of VALUES) {
-      if (++log.reads === read) fail("source");
+      if (++log.reads === read) throw error.thrown;
       yield value;
     }
     log.ended = true;
@@ -84,6 +88,8 @@ const errorSources: Record<string, ISourceFactory> = {
   array: sources.array!,
   "next() throws on the first read": (log) => readThrows(log, 1),
   "next() throws on the second read": (log) => readThrows(log, 2),
+  // #397: a falsy error.
+  "next() throws undefined": (log) => readThrows(log, 2, { thrown: undefined }),
   "return() throws": returnThrows,
   "finally throws": (log) => finallyThrows(log),
   "[Symbol.iterator] getter throws": () => ({
@@ -100,7 +106,7 @@ const errorSources: Record<string, ISourceFactory> = {
   }),
 };
 
-type IStep = (chain: IChain) => IChain;
+type IStep = (chain: IChain, log: ISourceLog) => IChain;
 
 const throwsAt = (index: number, i: number, message = "callback") => {
   if (i === index) fail(message);
@@ -126,6 +132,30 @@ const errorSteps: Record<string, IStep[]> = {
   "flatMap throws": [
     (chain) =>
       chain.flatMap((value: string, i: number) => (throwsAt(1, i), [value])),
+  ],
+  // #397: a falsy error.
+  "map throws undefined": [
+    (chain) =>
+      chain.map((value: string, i: number) => {
+        // eslint-disable-next-line no-throw-literal
+        if (i === 1) throw undefined;
+        return value;
+      }),
+  ],
+  // #399: a plain iterator whose `next()` throws, so `return()` isn't due.
+  "flatMap's inner iterator throws": [
+    (chain, log) =>
+      chain.flatMap((value: string, i: number) =>
+        i === 1
+          ? {
+              next: () => fail("inner"),
+              return: () => {
+                log.innerReturns++;
+                return { value: undefined, done: true };
+              },
+            }
+          : [value],
+      ),
   ],
   "flatMap's inner throws": [
     (chain) =>
@@ -194,7 +224,13 @@ const scenarios: Record<
       "filter throws",
       "flatMap throws",
       "flatMap's inner throws",
+      "flatMap's inner iterator throws",
     ],
+    endings: standardEndings,
+  },
+  "a falsy error is thrown": {
+    sources: ["generator", "next() throws undefined"],
+    steps: ["map throws undefined", "no steps"],
     endings: standardEndings,
   },
   "a resolver's callback throws": {
@@ -258,7 +294,10 @@ async function runError(
   let chain: IChain;
   const build = await attemptAsync(() => {
     base = flows[flow](errorSources[sourceName]!(log));
-    chain = errorSteps[stepsName]!.reduce((built, step) => step(built), base);
+    chain = errorSteps[stepsName]!.reduce(
+      (built, step) => step(built, log),
+      base,
+    );
     return "built";
   });
   const end = errorEndings[endingName]!;
@@ -281,10 +320,11 @@ const withoutReturn = new Set(["array"]);
 function originOf(
   outcome: IOutcome,
   endingName: string,
-): "source" | "step" | "resolver" | "close" | undefined {
+): "source" | "step" | "resolver" | "close" | "falsy" | undefined {
   const run = outcome.run.run as { error?: string } | undefined;
   const message = run?.error;
   if (!message) return undefined;
+  if (message.startsWith("thrown ")) return "falsy";
   if (/source|not a function/.test(message)) return "source";
   if (/callback/.test(message)) {
     return callbackEndings.includes(endingName) ? "resolver" : "step";
@@ -305,7 +345,11 @@ function originOf(
 const readAheadRuns = new Set(
   [
     ...["generator", "array"].flatMap((sourceName) =>
-      ["filter throws", "flatMap throws"].flatMap((stepsName) =>
+      [
+        "filter throws",
+        "flatMap throws",
+        "flatMap's inner iterator throws",
+      ].flatMap((stepsName) =>
         ["first", "for...of with break"].map((endingName) => [
           sourceName,
           stepsName,
@@ -344,6 +388,7 @@ const secondItemSteps = new Set([
   "map throws twice",
   "filter throws",
   "flatMap throws",
+  "flatMap's inner iterator throws",
 ]);
 
 /**
@@ -374,9 +419,18 @@ function knownDifference(
       ? "#357, #396 proposal A"
       : undefined;
   }
-  if (flow === "async") return undefined;
+  const origin = originOf(reference, endingName);
+  if (flow === "async") {
+    // #399: the async `flatMap` calls `return()` on an inner iterator whose
+    // `next()` threw.
+    const innerThrew =
+      stepsName === "flatMap's inner iterator throws" && origin === "step";
+    return aspect === "run" && innerThrew ? "#399" : undefined;
+  }
   const key = [sourceName, stepsName, endingName].join(" › ");
   if (aspect === "run") {
+    // #397: the parallel flow loses a falsy error, and resolves.
+    if (origin === "falsy") return "#397";
     return flow === "parallel(2)" && readAheadRuns.has(key)
       ? "#395"
       : undefined;
@@ -384,23 +438,24 @@ function knownDifference(
   // #397: a later read rejects again with an error the run went through: one
   // from the source, or from a step, or from closing the source that a
   // parallel `take` awaited. `parallel(2)` also reads the second item ahead,
-  // so it goes through that item's error even when sync stops before it.
-  let origin = originOf(reference, endingName);
+  // so it goes through that item's error even when sync stops before it. A
+  // falsy error isn't kept, so it isn't given again either.
+  let replayed = origin;
   const readAhead =
     flow === "parallel(2)" &&
     (origin === undefined || origin === "close") &&
     (secondItemSteps.has(stepsName) ||
       sourceName === "next() throws on the second read");
   if (readAhead) {
-    origin =
+    replayed =
       sourceName === "next() throws on the second read" ? "source" : "step";
   }
   const replays =
     aspect === "chain"
-      ? origin === "source" ||
-        origin === "step" ||
-        (origin === "close" && stepsName === "take(1)")
-      : origin === "source";
+      ? replayed === "source" ||
+        replayed === "step" ||
+        (replayed === "close" && stepsName === "take(1)")
+      : replayed === "source";
   if (!replays) return undefined;
   const reasons = ["#397"];
   if (readAhead) reasons.push("#395");

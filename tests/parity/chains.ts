@@ -13,10 +13,18 @@ export interface ISourceLog {
   finally: boolean;
   /** Whether it gave `done`: it ended without being closed. */
   ended: boolean;
+  /** How many times `return()` was called on a `flatMap`'s inner iterator. */
+  innerReturns: number;
 }
 
 export function newLog(): ISourceLog {
-  return { reads: 0, returns: 0, finally: false, ended: false };
+  return {
+    reads: 0,
+    returns: 0,
+    finally: false,
+    ended: false,
+    innerReturns: 0,
+  };
 }
 
 /** Every source is an iterator: arrays, Sets and strings give theirs. */
