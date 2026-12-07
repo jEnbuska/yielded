@@ -100,10 +100,10 @@ export function runResolver<TArgs extends unknown[]>(
   args: TArgs,
   {
     parallel = defaultParallel,
-    throwOnRead,
-  }: { parallel?: number; throwOnRead?: number } = {},
+    ...thrown
+  }: { parallel?: number; throwOnRead?: number; error?: unknown } = {},
 ): { log: IInputLog; call(): unknown; result(): Promise<unknown> } {
-  const input = tracked(values, { throwOnRead });
+  const input = tracked(values, thrown);
   const signal = new PipelineController(undefined, () => {});
   const call = () => {
     switch (flow) {

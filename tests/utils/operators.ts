@@ -92,10 +92,10 @@ export function runOperator<TArgs extends unknown[]>(
   args: TArgs,
   {
     parallel = defaultParallel,
-    throwOnRead,
-  }: { parallel?: number; throwOnRead?: number } = {},
+    ...thrown
+  }: { parallel?: number; throwOnRead?: number; error?: unknown } = {},
 ): { log: IInputLog; output: IOutput } {
-  const input = tracked(values, { throwOnRead });
+  const input = tracked(values, thrown);
   const signal = new PipelineController(undefined, () => {});
   if (flow === "sync") {
     const iterator = spec.sync!(input.sync(), signal, ...args)[

@@ -12,7 +12,9 @@ export interface IInputLog {
  * makes a new generator that shares the one log.
  *
  * @param options.throwOnRead The read, counting from 1, that throws
- * `Error("input")` instead of giving an item.
+ * `options.error` instead of giving an item.
+ * @param options.error What that read throws, `undefined` included: by
+ * default, when it's left out, `Error("input")`.
  * @example
  * ```ts
  * const input = tracked([1, 2, 3]);
@@ -22,18 +24,21 @@ export interface IInputLog {
  */
 export function tracked<T>(
   values: Iterable<T>,
-  { throwOnRead }: { throwOnRead?: number } = {},
+  options: { throwOnRead?: number; error?: unknown } = {},
 ) {
+  const { throwOnRead } = options;
+  // Not a default value, which an `error` of `undefined` would get.
+  const error = "error" in options ? options.error : new Error("input");
   const log = { reads: 0, closed: false };
   function* sync(): Generator<T, void, undefined> {
     try {
       for (const value of values) {
-        if (++log.reads === throwOnRead) throw new Error("input");
+        if (++log.reads === throwOnRead) throw error;
         yield value;
       }
       if (log.reads + 1 === throwOnRead) {
         log.reads++;
-        throw new Error("input");
+        throw error;
       }
     } finally {
       log.closed = true;
