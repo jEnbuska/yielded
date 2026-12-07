@@ -1,3 +1,4 @@
+import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import type {
   IMaybeAsync,
   IYieldedOf,
@@ -6,7 +7,6 @@ import type {
 } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
-import { closesInput } from "../utils/closesInput.ts";
 
 export interface IYieldedMapPairwise<T, TFlow extends IYieldedFlow> {
   /**
@@ -31,18 +31,24 @@ export interface IYieldedMapPairwise<T, TFlow extends IYieldedFlow> {
     mapper: (previous: T, next: T) => ICallbackResult<TOut, TFlow>,
   ): IYieldedOf<TOut, TFlow>;
 }
-export const mapPairwiseSync = closesInput(function* <T, TOut>(
-  generator: Iterable<T>,
+/**
+ * The native `map`, which calls `mapper` with the item before it, then
+ * `drop(1)`, which skips the first item's result: it has no item before it
+ * (#411).
+ */
+export function mapPairwiseSync<T, TOut>(
+  generator: IYieldedSyncGenerator<T>,
   mapper: (previous: T, next: T) => TOut,
-): Generator<TOut, void, void> {
-  let previous: { value: T } | undefined = undefined;
-  for (const next of generator) {
-    if (previous) {
-      yield mapper(previous.value, next);
-    }
-    previous = { value: next };
-  }
-});
+): IYieldedSyncGenerator<TOut> {
+  let previous: T;
+  return generator
+    .map((next, index) => {
+      const mapped = index === 0 ? undefined : mapper(previous, next);
+      previous = next;
+      return mapped as TOut;
+    })
+    .drop(1);
+}
 
 export async function* mapPairwiseAsync<T, TOut>(
   generator: AsyncIterable<T>,

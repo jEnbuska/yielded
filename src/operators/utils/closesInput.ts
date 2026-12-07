@@ -29,15 +29,17 @@ export function closesInput<T, TArgs extends unknown[], TOut>(
       },
       ...args,
     );
-    const close = output.return.bind(output);
-    return Object.assign(output, {
+    // Handed out through `Iterator.from`'s wrapper, the step has `next()` and
+    // `return()` only, as a native helper has (#411).
+    return Iterator.from({
+      next: output.next.bind(output),
       return(value: void) {
-        const result = close(value);
+        const result = output.return(value);
         const toClose = unread;
         unread = undefined;
         toClose?.return?.();
         return result;
       },
-    });
+    }) as IYieldedSyncGenerator<TOut>;
   };
 }

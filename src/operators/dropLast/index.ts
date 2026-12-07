@@ -1,7 +1,7 @@
+import type { IYieldedSyncGenerator } from "../../flows/sync/types.ts";
 import type { IYieldedOf, IYieldedFlow } from "../../flows/types.ts";
 import type { IYieldedAsyncGenerator } from "../../flows/async/types.ts";
 import type { IParallelGeneratorSubConfig } from "../../flows/parallel/ParallelGenerator.ts";
-import { closesInput } from "../utils/closesInput.ts";
 
 export interface IYieldedDropLast<T, TFlow extends IYieldedFlow> {
   /**
@@ -36,21 +36,23 @@ export interface IYieldedDropLast<T, TFlow extends IYieldedFlow> {
   dropLast(count: number): IYieldedOf<T, TFlow>;
 }
 
-export const dropLastSync = closesInput(function* <T>(
-  generator: Iterable<T>,
+/**
+ * The native `map`, which holds each item back until `count` more came after
+ * it, then `drop(count)`, which skips the results of the first `count`, when
+ * nothing was held back long enough yet (#411).
+ */
+export function dropLastSync<T>(
+  generator: IYieldedSyncGenerator<T>,
   count: number,
-): Generator<T, void, void> {
-  const buffer: T[] = [];
-  let skipped = 0;
-  for (const next of generator) {
-    buffer.push(next);
-    if (skipped < count) {
-      skipped++;
-      continue;
-    }
-    yield buffer.shift()!;
-  }
-});
+): IYieldedSyncGenerator<T> {
+  const held: T[] = [];
+  return generator
+    .map((next) => {
+      held.push(next);
+      return (held.length > count ? held.shift() : undefined) as T;
+    })
+    .drop(count);
+}
 
 export async function* dropLastAsync<T>(
   generator: IYieldedAsyncGenerator<T>,

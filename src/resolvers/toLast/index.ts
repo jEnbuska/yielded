@@ -35,7 +35,11 @@ export function toLastSync<T>(
   generator: IYieldedSyncGenerator<T>,
   count: number,
 ): T[] {
-  if (count <= 0) return [];
+  // Reading nothing, it closes its input, as the native `take(0)` does.
+  if (count <= 0) {
+    generator.return?.();
+    return [];
+  }
   const last = lastItems<T>(count);
   for (const next of generator) last.push(next);
   return last.toArray();

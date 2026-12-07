@@ -1,6 +1,5 @@
 import { toCount } from "../../utils/count.ts";
 import type { IYieldedSyncGenerator, IYieldedResolver } from "./types.ts";
-import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import { consumeSync } from "../../resolvers/consume/index.ts";
 import { countSync } from "../../resolvers/count/index.ts";
 import { firstSync } from "../../resolvers/first/index.ts";
@@ -13,41 +12,80 @@ import { toLastSync } from "../../resolvers/toLast/index.ts";
 import { toReversedSync } from "../../resolvers/toReversed/index.ts";
 import { toSetSync } from "../../resolvers/toSet/index.ts";
 import { toSortedSync } from "../../resolvers/toSorted/index.ts";
-import { SyncPipelineRunner } from "./SyncPipelineRunner.ts";
 import type { INoValue } from "../types.ts";
+import { withMethodsOf } from "./withMethodsOf.ts";
 
-export class YieldedResolver<T>
-  extends SyncPipelineRunner<T>
-  implements IYieldedResolver<T>, Iterable<T>
-{
+/**
+ * A sync pipeline's resolvers, and its iterator protocol, which is its last
+ * step's (#411): with no steps, that's `Iterator.from(source)`. A resolver
+ * runs on the last step, which closes what it stops early as the native
+ * helpers do, and throws the user's signal's reason if it has aborted by the
+ * time it's done. A read after the abort throws it from the source.
+ */
+export class YieldedResolver<T> implements IYieldedResolver<T> {
+  protected readonly generator: IYieldedSyncGenerator<T>;
+
+  protected readonly abortSignal: AbortSignal | undefined;
+
+  /**
+   * The last step's `return()`, where it has one. With no steps over an
+   * array, a Set, a Map or a string, it has none, as `Iterator.from` gives
+   * none (#411). The public types say where it may be missing.
+   */
+  declare readonly return: (value?: undefined) => IteratorResult<T, INoValue>;
+
+  /**
+   * The last step's `throw()`, where it has one: with no steps over a
+   * generator, the generator's own (#404). After a step there's none, as a
+   * helper has none.
+   */
+  declare readonly throw?: (error?: unknown) => IteratorResult<T, INoValue>;
+
   protected constructor(
     generator: IYieldedSyncGenerator<T>,
-    signal: IPipelineSignal,
+    abortSignal: AbortSignal | undefined,
   ) {
-    super(generator, signal);
+    this.generator = generator;
+    this.abortSignal = abortSignal;
+    withMethodsOf(this, generator);
   }
 
   /**
    * The pipeline itself, as a native Iterator helper is its own iterator
-   * (#406): `for...of` reads it with `next()` and `return()`, and it has no
-   * `throw()`. It keeps a native helper's type (#386): the pipeline has
-   * every member of one but `[Symbol.toStringTag]`, hence the cast.
+   * (#406). It keeps a native helper's type (#386): the pipeline has every
+   * member of one but `[Symbol.toStringTag]`, hence the cast.
    */
   [Symbol.iterator](): IteratorObject<T, INoValue, INoValue> {
     return this as unknown as IteratorObject<T, INoValue, INoValue>;
   }
 
-  next(): IteratorResult<T, INoValue> {
-    return this.reader.next();
+  /** Calls `return()` if there is one, as `Iterator.prototype[Symbol.dispose]` does. */
+  [Symbol.dispose](): void {
+    this.return?.();
   }
 
-  return(): IteratorResult<T, INoValue> {
-    try {
-      return this.reader.return();
-    } finally {
-      // A generator that hasn't started doesn't close what it reads.
-      this.dispose();
-    }
+  /**
+   * The last step's `next()`, read when it's asked for, as a consumer reads
+   * an iterator's: a `for...of` reads it once, `next()` by hand on each call.
+   */
+  get next(): (value?: undefined) => IteratorResult<T, INoValue> {
+    const { generator } = this;
+    return generator.next.bind(generator) as (
+      value?: undefined,
+    ) => IteratorResult<T, INoValue>;
+  }
+
+  /**
+   * Runs `resolver` on the last step, and throws the user's signal's reason
+   * if it has aborted by the time `resolver` is done.
+   */
+  protected resolve<TArgs extends any[], TReturn>(
+    resolver: (generator: IYieldedSyncGenerator<T>, ...args: TArgs) => TReturn,
+    ...args: TArgs
+  ): TReturn {
+    const result = resolver(this.generator, ...args);
+    this.abortSignal?.throwIfAborted();
+    return result;
   }
 
   forEach(callback: (next: T, index: number) => unknown): void {

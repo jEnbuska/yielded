@@ -382,7 +382,15 @@ function knownDifference(
   aspect: IAspect,
   reference: IOutcome,
 ): string | undefined {
-  if (flow === "sync" || flow === "async" || aspect !== "run") return undefined;
+  if (flow === "sync") return undefined;
+  if (aspect !== "run") {
+    // Since #411, a sync stop leaves the source what it didn't read, as
+    // native does. The async and parallel flows' stops still empty it.
+    const read = reference[aspect];
+    const leftItems = Array.isArray(read?.value) && read.value.length > 0;
+    return leftItems ? (flow === "async" ? "#412" : "#395") : undefined;
+  }
+  if (flow === "async") return undefined;
   const key = [sourceName, stepsName, endingName].join(" › ");
   return flow === "parallel(2)" && readAheadRuns.has(key) ? "#395" : undefined;
 }

@@ -1,56 +1,48 @@
-import type { IPipelineSignal } from "../../pipeline/PipelineSignal.ts";
 import type { IYieldedSyncGenerator } from "./types.ts";
-import { doneResult } from "../../utils/doneResult.ts";
+import { withMethodsOf } from "./withMethodsOf.ts";
 
 /**
- * A pipeline's source, which only `Yielded.from` makes and knows: the steps
- * after it see a generator, and the pipeline's `IPipelineSignal`, whose `abort()`
- * closes it.
+ * The sync flow's source: `Iterator.from(source)`, where a native chain
+ * starts (#411). It returns an iterator that inherits from
+ * `Iterator.prototype` (an array's, a Set's, a string's, a generator) as it
+ * is, and wraps any other in an iterator with `next()` and `return()`, which
+ * read the source's `next` once. The steps after it are native helpers or
+ * shaped like them, so a stop calls `return()` down the chain, on what it
+ * read, as natively.
  *
- * Once the `IPipelineSignal` has aborted, it stops: it closes the source's
- * iterator and ends, so nothing is read from the source after the abort. It
- * doesn't throw: the resolver does. The async source also drops an item
- * whose read was in progress when the signal aborted.
- *
- * It isn't a generator, because a generator that hasn't started doesn't
- * close what it wraps when it's returned. `return()` closes the source's
- * iterator even when nothing was read, and only once: not again after the
- * source ended or threw.
+ * With the user's `abortSignal`, the source stops at the abort: its next read
+ * closes it and throws the signal's reason, so every read of the pipeline
+ * after the abort throws it. That's the one thing the sync flow adds to the
+ * language.
  */
-export class SyncSource<T>
-  extends Iterator<T, void, void>
-  implements IYieldedSyncGenerator<T>
-{
-  readonly #iterator: Iterator<T>;
+export function syncSource<T>(
+  source: Iterable<T> | Iterator<T>,
+  abortSignal: AbortSignal | undefined,
+): IYieldedSyncGenerator<T> {
+  const iterator = Iterator.from(source) as IYieldedSyncGenerator<T>;
+  return abortSignal ? stopsAtAbort(iterator, abortSignal) : iterator;
+}
 
-  /** The pipeline's `IPipelineSignal`, from `Yielded.from`. */
-  readonly #signal: IPipelineSignal;
-
-  #closed = false;
-
-  constructor(iterable: Iterable<T>, signal: IPipelineSignal) {
-    super();
-    this.#iterator = iterable[Symbol.iterator]();
-    this.#signal = signal;
-  }
-
-  next(): IteratorResult<T, void> {
-    if (this.#signal.aborted) return this.return();
-    try {
-      const result = this.#iterator.next();
-      if (result.done) this.#closed = true;
-      return result;
-    } catch (error) {
-      this.#closed = true;
-      throw error;
-    }
-  }
-
-  override return(): IteratorResult<T, void> {
-    if (!this.#closed) {
-      this.#closed = true;
-      this.#iterator.return?.();
-    }
-    return doneResult();
-  }
+/**
+ * `iterator`, whose next read once `abortSignal` has aborted closes it and
+ * throws the reason. It reads `iterator.next` once, as `Iterator.from` does,
+ * and has `iterator`'s `return()` and `throw()` where it has them.
+ */
+function stopsAtAbort<T>(
+  iterator: IYieldedSyncGenerator<T>,
+  abortSignal: AbortSignal,
+): IYieldedSyncGenerator<T> {
+  const next = iterator.next;
+  const stopping = Object.create(Iterator.prototype, {
+    next: {
+      value() {
+        if (abortSignal.aborted) {
+          iterator.return?.();
+          abortSignal.throwIfAborted();
+        }
+        return next.call(iterator);
+      },
+    },
+  });
+  return withMethodsOf(stopping, iterator);
 }

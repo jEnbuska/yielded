@@ -13,11 +13,8 @@ import { takeWhileSync } from "../../operators/takeWhile/index.ts";
 import { tapSync } from "../../operators/tap/index.ts";
 import type { IYieldedSyncGenerator, IYielded } from "./types.ts";
 import { AsyncSource } from "../async/AsyncSource.ts";
-import { SyncSource } from "./SyncSource.ts";
-import {
-  PipelineController,
-  type IPipelineSignal,
-} from "../../pipeline/PipelineSignal.ts";
+import { syncSource } from "./SyncSource.ts";
+import { PipelineController } from "../../pipeline/PipelineSignal.ts";
 import { toCount, toParallelCount } from "../../utils/count.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
@@ -33,9 +30,9 @@ import type { IYieldedSignalOptions } from "../../from/index.ts";
 export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
   private constructor(
     generator: IYieldedSyncGenerator<T>,
-    signal: IPipelineSignal,
+    abortSignal: AbortSignal | undefined,
   ) {
-    super(generator, signal);
+    super(generator, abortSignal);
   }
 
   /**
@@ -157,14 +154,10 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
       const asyncSource = new AsyncSource(iterable, controller);
       return new AsyncYielded(asyncSource, controller) as any;
     }
-    // Before the controller, which listens to `abortSignal`: a source that isn't
-    // one throws without leaving a listener behind.
-    const iterable = toIterable(source);
-    const controller = new PipelineController(abortSignal, () =>
-      syncSource.return(),
-    );
-    const syncSource = new SyncSource(iterable, controller);
-    return new Yielded(syncSource, controller) as any;
+    return new Yielded(
+      syncSource(toIterable(source), abortSignal),
+      abortSignal,
+    ) as any;
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -174,7 +167,7 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     ) => IYieldedSyncGenerator<TNext>,
     ...args: TArgs
   ): IYielded<TNext> {
-    return new Yielded<TNext>(next(this.generator, ...args), this.signal);
+    return new Yielded<TNext>(next(this.generator, ...args), this.abortSignal);
   }
 
   filter<TOut extends T>(
@@ -226,19 +219,33 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     return this.#next(tapSync, ...args);
   }
 
-  awaited(): IAsyncYielded<Awaited<T>> {
-    return new AsyncYielded<Awaited<T>>(
-      syncToAwaited(untilAborted(this.generator, this.signal)),
-      this.signal,
+  /**
+   * The sync steps, for the async or parallel flow after them: that flow's
+   * own `IPipelineSignal`, over the user's `AbortSignal`, and the steps read
+   * through `untilAborted`, which that signal's abort closes once. The sync
+   * flow has no `IPipelineSignal` (#411), and the other flows' abort at the
+   * end of a run doesn't reach the sync pipeline they're built from.
+   */
+  #toFlow() {
+    const signal = new PipelineController(this.abortSignal, () =>
+      input.return?.(),
     );
+    const input = untilAborted(this.generator, signal);
+    return { input, signal };
+  }
+
+  awaited(): IAsyncYielded<Awaited<T>> {
+    const { input, signal } = this.#toFlow();
+    return new AsyncYielded<Awaited<T>>(syncToAwaited(input), signal);
   }
 
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
     parallelCount = toParallelCount(parallelCount);
+    const { input, signal } = this.#toFlow();
     return new ParallelYielded<Awaited<T>>(
-      parallel(this.generator, this.signal, parallelCount),
+      parallel(input, signal, parallelCount),
       parallelCount,
-      this.signal,
+      signal,
     );
   }
 
