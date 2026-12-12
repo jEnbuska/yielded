@@ -6,11 +6,11 @@
 // ---- protocol ----
 
 /** Given to an operator that asked for it (`end: true`) when the source ends. */
-export const END = Symbol("end");
+const END = Symbol("end");
 export type End = typeof END;
 
 /** What an operator yields to the runner. It gets the next item back. */
-export type HandleNext<TAwaited extends boolean, TOut> = {
+type HandleNext<TAwaited extends boolean, TOut> = {
   /**
    * true: read the next item from the source and give it to me.
    * false: take my output and resume me without reading.
@@ -28,11 +28,11 @@ export type HandleNext<TAwaited extends boolean, TOut> = {
  * Every operator is a sync generator. `TOut` is what it gives as it is. It is
  * finished when it returns.
  */
-export type YieldedOperator<
-  TIn,
-  TAwaited extends boolean,
-  TOut,
-> = Generator<HandleNext<TAwaited, TOut>, void, TIn>;
+export type YieldedOperator<TIn, TAwaited extends boolean, TOut> = Generator<
+  HandleNext<TAwaited, TOut>,
+  void,
+  TIn
+>;
 
 const ready = { more: true, awaited: false } as const;
 
@@ -251,13 +251,13 @@ function syncStage(
   };
   return {
     next() {
-      while (!done) {
+      while (true) {
+        if (done) return over;
         const action = step.read();
         if (action === "done") return close();
         if (action === "read") step.give(source.next());
         else return { done: false, value: action.value };
       }
-      return over;
     },
     return: close,
   };
@@ -281,7 +281,8 @@ function asyncStage(
     // Written by hand: an async generator would await every item it yields,
     // and only `await`'s output is to be awaited.
     async next() {
-      while (!done) {
+      while (true) {
+        if (done) return over;
         const action = step.read();
         if (action === "done") return close();
         if (action === "read") step.give(await source.next());
@@ -290,7 +291,6 @@ function asyncStage(
           return { done: false, value };
         }
       }
-      return over;
     },
     return: close,
     [Symbol.asyncIterator]() {
