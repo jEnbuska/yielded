@@ -141,9 +141,12 @@ const operators = {
    * and gives each on as it settles, so not in the source's order.
    */
   parallel: parallel as IYieldedParallel,
-  /** What an operator that yielded `end: true` gets when the source ends. */
-  END,
 };
+
+const constants: {
+  /** What an operator that yielded `end: true` gets when the source ends. */
+  readonly END: typeof END;
+} = { END };
 
 /**
  * `Yielded(source, …operators, options?)` runs `source` through the operators
@@ -170,7 +173,5 @@ const operators = {
  * ).toArray();
  * ```
  */
-export const Yielded: IYieldedPipe & typeof operators = Object.assign(
-  run as IYieldedPipe,
-  operators,
-);
+export const Yielded: IYieldedPipe & typeof operators & typeof constants =
+  Object.assign(run as IYieldedPipe, operators, constants);

@@ -1,0 +1,57 @@
+import { describe, expect, test } from "vitest";
+import { Yielded } from "../../src/index.ts";
+
+// Large inputs through a whole pipeline (`pnpm test:perf`).
+
+function* naturals(count: number) {
+  for (let n = 1; n <= count; n++) yield n;
+}
+
+describe("large datasets", () => {
+  test("a million items through a sync pipeline", () => {
+    const result = Yielded(
+      naturals(1_000_000),
+      Yielded.map((n) => n * 2),
+      Yielded.filter((n) => n % 3 === 0),
+      Yielded.flatMap((n) => [n, n]),
+      Yielded.batch((acc) => acc.length < 100),
+      Yielded.map((group) => group.length),
+    ).sumBy((size) => size);
+    expect(result).toBe(666_666);
+  });
+
+  test("a hundred thousand items through an async pipeline", async () => {
+    const result = await Yielded(
+      naturals(100_000),
+      Yielded.map((n) => Promise.resolve(n)),
+      Yielded.await(),
+      Yielded.filter((n) => n % 2 === 0),
+    ).count();
+    expect(result).toBe(50_000);
+  });
+
+  test("fifty thousand items through a parallel block", async () => {
+    const result = await Yielded(
+      naturals(50_000),
+      Yielded.parallel(
+        10,
+        Yielded.map((n) => Promise.resolve(n)),
+        Yielded.await(),
+      ),
+    ).sumBy((n) => n);
+    expect(result).toBe((50_000 * 50_001) / 2);
+  });
+
+  test("a deep pipeline of thirty operators", () => {
+    const increment = () => Yielded.map((n: number) => n + 1);
+    const pipeline = Yielded as unknown as (...args: unknown[]) => {
+      toArray(): number[];
+    };
+    const result = pipeline(
+      naturals(10_000),
+      ...Array.from({ length: 30 }, increment),
+    ).toArray();
+    expect(result.at(0)).toBe(31);
+    expect(result.at(-1)).toBe(10_030);
+  });
+});

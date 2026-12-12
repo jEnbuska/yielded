@@ -1,0 +1,117 @@
+import { describe, expect, test } from "vitest";
+import { Yielded } from "../src/index.ts";
+import { later, tracked, trackedAsync } from "./utils.ts";
+
+// The `signal` option: Yielded(source, …operators, { signal }).
+
+describe("a sync pipeline", () => {
+  test("throws the signal's reason at the read after the abort, and closes the source", () => {
+    const controller = new AbortController();
+    const { source, log } = tracked();
+    const seen: number[] = [];
+    const pipeline = Yielded(
+      source,
+      Yielded.tap((n) => {
+        seen.push(n);
+        if (n === 2) controller.abort();
+      }),
+      { signal: controller.signal },
+    );
+    expect(() => pipeline.toArray()).toThrow(controller.signal.reason);
+    expect(seen).toEqual([1, 2]);
+    expect(log).toEqual({ reads: 2, closed: true });
+  });
+
+  test("reads nothing when the signal is aborted already", () => {
+    const reason = new Error("stop");
+    const { source, log } = tracked();
+    const pipeline = Yielded(source, { signal: AbortSignal.abort(reason) });
+    expect(() => pipeline.toArray()).toThrow(reason);
+    expect(log.reads).toBe(0);
+  });
+});
+
+describe("an async pipeline", () => {
+  test("rejects with the signal's reason right away, without waiting for what is running", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked();
+    const started = performance.now();
+    const result = Yielded(
+      source,
+      Yielded.map((n) => later(n, n === 2 ? 500 : 1)),
+      Yielded.await(),
+      { signal: controller.signal },
+    ).toArray();
+    setTimeout(() => controller.abort(), 20);
+    const error = await result.catch((reason: unknown) => reason);
+    expect(error).toBe(controller.signal.reason);
+    expect(error).toHaveProperty("name", "AbortError");
+    expect(performance.now() - started).toBeLessThan(300);
+    expect(log.closed).toBe(true);
+  });
+
+  test("stops reading an async source", async () => {
+    const controller = new AbortController();
+    const { source, log } = trackedAsync();
+    const result = Yielded(
+      source,
+      Yielded.tap((n) => {
+        if (n === 3) controller.abort("enough");
+      }),
+      { signal: controller.signal },
+    ).consume();
+    await expect(result).rejects.toBe("enough");
+    expect(log).toEqual({ reads: 3, closed: true });
+  });
+
+  test("stops a parallel block", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked();
+    const result = Yielded(
+      source,
+      Yielded.parallel(
+        2,
+        Yielded.map((n) => later(n, 10)),
+        Yielded.await(),
+      ),
+      { signal: controller.signal },
+    ).consume();
+    setTimeout(() => controller.abort(), 35);
+    const error = await result.catch((reason: unknown) => reason);
+    expect(error).toBe(controller.signal.reason);
+    const readsAtAbort = log.reads;
+    await later(undefined, 40);
+    expect(log.reads).toBe(readsAtAbort);
+    expect(log.closed).toBe(true);
+  });
+
+  test("rejects without reading when the signal is aborted already", async () => {
+    const { source, log } = trackedAsync();
+    const result = Yielded(source, { signal: AbortSignal.abort() }).toArray();
+    await expect(result).rejects.toHaveProperty("name", "AbortError");
+    expect(log.reads).toBe(0);
+  });
+});
+
+describe("the option", () => {
+  test("no signal, or undefined, gives a pipeline nothing aborts", () => {
+    expect(Yielded([1], {}).toArray()).toEqual([1]);
+    expect(Yielded([1], { signal: undefined }).toArray()).toEqual([1]);
+    expect(Yielded([1], Yielded.take(1), undefined).toArray()).toEqual([1]);
+  });
+
+  test("a signal that isn't an AbortSignal throws a TypeError when Yielded is called", () => {
+    const signal = {} as AbortSignal;
+    expect(() => Yielded([1], { signal })).toThrow(TypeError);
+    expect(() => Yielded([1], { signal })).toThrow("signal must be");
+  });
+
+  test("a pipeline that finished doesn't hear a later abort", async () => {
+    const controller = new AbortController();
+    const result = await Yielded([1, 2], Yielded.await(), {
+      signal: controller.signal,
+    }).toArray();
+    controller.abort();
+    expect(result).toEqual([1, 2]);
+  });
+});

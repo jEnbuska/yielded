@@ -40,15 +40,13 @@ type IResolved<TResult, TAsync extends boolean> = TAsync extends true
  * pipeline and as a `Promise` in an async one. Their callbacks are sync in
  * both: a `Promise` a callback returns is not awaited.
  */
-export interface IYieldedResolvers<T, TAsync extends boolean> {
+interface IYieldedResolvers<T, TAsync extends boolean> {
   /** Every item, in an array. */
   toArray(): IResolved<T[], TAsync>;
   /** Every distinct item, in a `Set`. */
   toSet(): IResolved<Set<T>, TAsync>;
   /** Every item, sorted as `Array.prototype.sort` sorts once all are read. */
-  toSorted(
-    compare?: (previous: T, next: T) => number,
-  ): IResolved<T[], TAsync>;
+  toSorted(compare?: (previous: T, next: T) => number): IResolved<T[], TAsync>;
   /** Every item, kept sorted as each arrives. */
   toSortedIncrementally(
     compare?: (previous: T, next: T) => number,
@@ -72,10 +70,9 @@ export interface IYieldedResolvers<T, TAsync extends boolean> {
     predicate: (next: T, index: number) => unknown,
   ): IResolved<T | undefined, TAsync>;
   /** Whether `predicate` is truthy for any item; the source is closed there. */
-  some(predicate: (next: T, index: number) => unknown): IResolved<
-    boolean,
-    TAsync
-  >;
+  some(
+    predicate: (next: T, index: number) => unknown,
+  ): IResolved<boolean, TAsync>;
   /** Whether `predicate` is truthy for every item; it stops at the first not. */
   every(
     predicate: (next: T, index: number) => unknown,
@@ -84,10 +81,9 @@ export interface IYieldedResolvers<T, TAsync extends boolean> {
   /** How many items there are. */
   count(): IResolved<number, TAsync>;
   /** The sum of what `selector` gives for each item. */
-  sumBy(selector: (next: T, index: number) => number): IResolved<
-    number,
-    TAsync
-  >;
+  sumBy(
+    selector: (next: T, index: number) => number,
+  ): IResolved<number, TAsync>;
   /**
    * The item `selector` gives the smallest number for. Without a default
    * value, an empty pipeline throws a `TypeError`.
@@ -128,9 +124,7 @@ export interface IYieldedResolvers<T, TAsync extends boolean> {
     reducer: (acc: TOut, next: T, index: number) => TOut,
     initialValue: TOut,
   ): IResolved<TOut, TAsync>;
-  reduce(
-    reducer: (acc: T, next: T, index: number) => T,
-  ): IResolved<T, TAsync>;
+  reduce(reducer: (acc: T, next: T, index: number) => T): IResolved<T, TAsync>;
 
   /** Calls `callback` with each item. */
   forEach(

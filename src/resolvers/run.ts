@@ -12,5 +12,6 @@ export function* forEach<T>(
 
 /** Reads the pipeline to its end and gives nothing. */
 export function* consume<T>(): IYieldedResolver<T, void> {
-  for (let next = yield; next !== END; next = yield);
+  let next = yield;
+  while (next !== END) next = yield;
 }

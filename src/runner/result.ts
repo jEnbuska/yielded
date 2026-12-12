@@ -50,15 +50,20 @@ type ICreateResolver = (...args: any[]) => IYieldedResolver<any, unknown>;
 
 /** Each resolver as a method that runs it over the holder's stream. */
 function methodsOf<TStream>(
-  resolve: (stream: TStream, resolver: IYieldedResolver<any, unknown>) => unknown,
+  resolve: (
+    stream: TStream,
+    resolver: IYieldedResolver<any, unknown>,
+  ) => unknown,
 ) {
   return Object.fromEntries(
-    Object.entries(resolvers).map(([name, create]: [string, ICreateResolver]) => [
-      name,
-      function (this: IHolder<TStream>, ...args: unknown[]) {
-        return resolve(this[STREAM], create(...args));
-      },
-    ]),
+    Object.entries(resolvers).map(
+      ([name, create]: [string, ICreateResolver]) => [
+        name,
+        function (this: IHolder<TStream>, ...args: unknown[]) {
+          return resolve(this[STREAM], create(...args));
+        },
+      ],
+    ),
   );
 }
 
