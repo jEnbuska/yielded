@@ -7,14 +7,13 @@ function App() {
 
   const handleIncrement = () => {
     // Use Yielded to derive the new count and a list of numbers up to it
-    const next = Yielded.from([count + 1]).first(count + 1);
-    const newItems = Yielded.from(
+    const next = Yielded([count + 1]).first(count + 1);
+    const newItems = Yielded(
       (function* () {
         for (let i = 1; i <= next; i++) yield i;
       })(),
-    )
-      .map((n) => n * 2)
-      .toArray();
+      Yielded.map((n) => n * 2),
+    ).toArray();
 
     setCount(next);
     setItems(newItems);

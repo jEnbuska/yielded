@@ -42,7 +42,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm chang
 
 ## How the code is organised
 
-[`src/CLAUDE.md`](src/CLAUDE.md) describes the three flows (sync, async and parallel), where each operator and resolver lives, and the rules they follow: the same behaviour in every flow, lazy evaluation, closing the source when stopping early, and calling the native Iterator helpers directly, without polyfills. It's written for Claude Code sessions, and it's the reference for people too.
+[`src/CLAUDE.md`](src/CLAUDE.md) describes the runner, where each operator and resolver lives, and the rules they follow: every operator is a sync generator, only `Yielded.await()` awaits, lazy evaluation, and closing the source when stopping early. It's written for Claude Code sessions, and it's the reference for people too.
 
 ## The rules
 

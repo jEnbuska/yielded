@@ -1,5 +1,12 @@
-export { Yielded } from "./flows/sync/Yielded.ts";
+export { Yielded } from "./Yielded.ts";
 
-export type { IYielded } from "./flows/sync/types.ts";
-export type { IAsyncYielded } from "./flows/async/types.ts";
-export type { IParallelYielded } from "./flows/parallel/types.ts";
+export type {
+  IAsyncYielded,
+  IYielded,
+  IYieldedOptions,
+  IYieldedSource,
+} from "./types.ts";
+export type {
+  IYieldedHandleNext,
+  IYieldedOperator,
+} from "./runner/protocol.ts";

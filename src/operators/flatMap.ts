@@ -1,0 +1,35 @@
+import { toCallback } from "../utils/callback.ts";
+import { describe } from "../utils/describe.ts";
+import { READ, give, type IYieldedOperator } from "../runner/protocol.ts";
+import { isIterable, isIterator } from "../runner/source.ts";
+
+/** What a `flatMap` mapper returns: an iterable or an iterator, not a string. */
+export type IFlatMapResult<T> = (Iterable<T> | Iterator<T>) & {
+  readonly charAt?: never;
+};
+
+function toIterable<T>(value: IFlatMapResult<T>): Iterable<T> {
+  if (typeof value !== "string") {
+    if (isIterable(value)) return value as Iterable<T>;
+    if (isIterator(value)) return Iterator.from(value);
+  }
+  throw new TypeError(
+    `flatMap(mapper): mapper must return an iterable or an iterator, but got ${describe(value)}`,
+  );
+}
+
+/**
+ * Gives each item of what `mapper` returns, one at a time, so a step after it
+ * that stops early leaves the rest unread, and closes what was being read.
+ */
+export function* flatMap<TIn, TOut>(
+  mapper: (next: TIn, index: number) => IFlatMapResult<TOut>,
+): IYieldedOperator<TIn, TOut> {
+  toCallback("flatMap", "mapper", mapper);
+  let index = 0;
+  let next = yield READ;
+  while (true) {
+    for (const value of toIterable(mapper(next, index++))) yield give(value);
+    next = yield READ;
+  }
+}
