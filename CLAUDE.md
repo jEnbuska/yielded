@@ -1,13 +1,13 @@
 # CLAUDE.md
 
-`@jenbuska/yielded` is a TypeScript library, published to npm, for lazy pipelines over iterables: `Yielded.from(source)` gives a sync pipeline, `.awaited()` an async one and `.parallel(n)` one that runs up to `n` items concurrently. See [README.md](README.md) for what it does and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR and release rules and their reasons.
+`@jenbuska/yielded` is a TypeScript library, published to npm, for lazy pipelines over iterables: `Yielded(source, …operators)` runs a source through sync generator operators, `Yielded.await()` is the one operator that awaits, and `Yielded.parallel(n, …)` keeps up to `n` awaits in flight. See [README.md](README.md) for what it does and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR and release rules and their reasons.
 
 ## Where the rules are
 
 This file holds the rules that apply whatever the task. Each area's own rules are in a `CLAUDE.md` in its folder, which Claude Code loads once it reads, writes or edits a file there:
 
-- [`src/CLAUDE.md`](src/CLAUDE.md): the library's code, its public API and its docs.
-- [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests, the operator and resolver tables, and the shared tests they drive. Its rules also cover the tests in `src/`, beside the code they test, and `src/CLAUDE.md` points to it.
+- [`src/CLAUDE.md`](src/CLAUDE.md): the library's code, the runner's design, its public API and its docs.
+- [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests and their helpers.
 - [`.github/CLAUDE.md`](.github/CLAUDE.md): CI, workflows and repository settings.
 
 Before opening, updating, rebasing or marking ready a PR, or answering its comments or CI failures, use the `pull-requests` skill (`.claude/skills/pull-requests`). It has the steps and commands; the rules it follows are all in this file.
