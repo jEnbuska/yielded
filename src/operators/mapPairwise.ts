@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import {
   READ,
   giveAndRead,
@@ -12,7 +12,7 @@ import {
 export function* mapPairwise<T, TOut>(
   mapper: (previous: T, next: T) => TOut,
 ): IYieldedOperator<T, TOut> {
-  toCallback("mapPairwise", "mapper", mapper);
+  assertIsCallback("mapPairwise", "mapper", mapper);
   let previous = yield READ;
   let next = yield READ;
   while (true) {

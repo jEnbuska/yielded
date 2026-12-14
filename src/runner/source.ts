@@ -1,8 +1,9 @@
 // How Yielded reads its source and its `signal` option.
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
-import type { IAnyIterator } from "./stages.ts";
-import { over } from "./step.ts";
+import { over, type IAsyncPulled, type ISyncPulled } from "./step.ts";
+
+type IAnyIterator = Iterator<unknown> | AsyncIterator<unknown>;
 
 function isObject(value: unknown): value is object {
   return (
@@ -42,7 +43,7 @@ export function isAsyncSource(source: unknown): boolean {
   );
 }
 
-export function openSync(source: unknown): Iterator<unknown> {
+function openSync(source: unknown): Iterator<unknown> {
   if (isIterable(source)) return source[Symbol.iterator]();
   if (isIterator(source)) return source;
   throw new TypeError(
@@ -68,7 +69,7 @@ function openResolved(promise: Promise<unknown>): AsyncIterator<unknown> {
   };
 }
 
-export function openAsync(source: unknown): AsyncIterator<unknown> {
+function openAsync(source: unknown): AsyncIterator<unknown> {
   if (isAsyncIterable(source)) return source[Symbol.asyncIterator]();
   return openResolved(source as Promise<unknown>);
 }
@@ -85,7 +86,7 @@ export function toAbortSignal(signal: unknown): AbortSignal | undefined {
 }
 
 /** A sync source that closes and throws the signal's reason once it's aborted. */
-export function guardSync(
+function guardSync(
   source: Iterator<unknown>,
   signal: AbortSignal,
 ): Iterator<unknown> {
@@ -100,7 +101,7 @@ export function guardSync(
 }
 
 /** The async counterpart of `guardSync`, so no step reads past an abort. */
-export function guardAsync(
+function guardAsync(
   source: AsyncIterator<unknown>,
   signal: AbortSignal,
 ): AsyncIterator<unknown> {
@@ -115,12 +116,77 @@ export function guardAsync(
 }
 
 /**
- * The last stage of an async pipeline, as its caller reads it: one `next()`
- * at a time, however they are called, and an abort rejects the read that is
- * waiting right away, without waiting for what is still running.
+ * A sync pipeline's input: the opened source, which the pipeline closes
+ * unless the source has ended or thrown, and so is finished already.
+ */
+export function syncInput(
+  source: unknown,
+  signal: AbortSignal | undefined,
+): ISyncPulled {
+  const opened = openSync(source);
+  const iterator = signal ? guardSync(opened, signal) : opened;
+  let isOpen = true;
+  return {
+    next() {
+      isOpen = false;
+      const result = iterator.next();
+      isOpen = !result.done;
+      return result;
+    },
+    close() {
+      if (!isOpen) return;
+      isOpen = false;
+      iterator.return?.();
+    },
+  };
+}
+
+/** The async counterpart of `syncInput`. */
+export function asyncInput(
+  source: unknown,
+  signal: AbortSignal | undefined,
+): IAsyncPulled {
+  const opened = openAsync(source);
+  const iterator = signal ? guardAsync(opened, signal) : opened;
+  let isOpen = true;
+  return {
+    async next() {
+      try {
+        const result = await iterator.next();
+        if (result.done) isOpen = false;
+        return result;
+      } catch (error) {
+        isOpen = false;
+        throw error;
+      }
+    },
+    // It is closed even while a read is running: an abort doesn't wait.
+    async close() {
+      if (!isOpen) return;
+      isOpen = false;
+      await iterator.return?.();
+    },
+  };
+}
+
+/** A sync pipeline as the iterator its caller reads. */
+export function syncOutput(pipeline: ISyncPulled): Iterator<unknown> {
+  return {
+    next: pipeline.next,
+    return() {
+      pipeline.close();
+      return over;
+    },
+  };
+}
+
+/**
+ * An async pipeline as its caller reads it: one `next()` at a time, however
+ * they are called, and an abort rejects the read that is waiting right away,
+ * without waiting for what is still running.
  */
 export function asyncOutput(
-  stream: IAnyIterator,
+  pipeline: IAsyncPulled,
   signal: AbortSignal | undefined,
 ): AsyncIterator<unknown> {
   let last: Promise<unknown> = Promise.resolve();
@@ -139,7 +205,7 @@ export function asyncOutput(
 
   const read = async (): Promise<IteratorResult<unknown>> => {
     try {
-      const reading = Promise.resolve(stream.next());
+      const reading = Promise.resolve(pipeline.next());
       const result = await (aborted
         ? Promise.race([reading, aborted])
         : reading);
@@ -147,10 +213,10 @@ export function asyncOutput(
       return result;
     } catch (error) {
       stopListening();
-      // After an abort the stream may still be running: close it, and let
+      // After an abort the pipeline may still be running: close it, and let
       // whatever it does from here on fail silently.
       if (signal?.aborted) {
-        Promise.resolve(stream.return?.()).catch(ignoreError);
+        Promise.resolve(pipeline.close()).catch(ignoreError);
       }
       throw error;
     }
@@ -163,7 +229,7 @@ export function asyncOutput(
     },
     async return() {
       stopListening();
-      await stream.return?.();
+      await pipeline.close();
       return over;
     },
   };

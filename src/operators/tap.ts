@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import {
   READ,
   giveAndRead,
@@ -9,7 +9,7 @@ import {
 export function* tap<T>(
   callback: (next: T, index: number) => unknown,
 ): IYieldedOperator<T> {
-  toCallback("tap", "callback", callback);
+  assertIsCallback("tap", "callback", callback);
   let index = 0;
   let next = yield READ;
   while (true) {

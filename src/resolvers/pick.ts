@@ -1,6 +1,6 @@
 // The resolvers that answer with one item or a yes or no. Those that can
 // answer before the end return early, which closes the source.
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import { END, type IYieldedResolver } from "../runner/protocol.ts";
 
 /** The first item, or `defaultValue` (`undefined` without one) if there is none. */
@@ -23,7 +23,7 @@ export function* last<T, TDefault = undefined>(
 export function* find<T>(
   predicate: (next: T, index: number) => unknown,
 ): IYieldedResolver<T, T | undefined> {
-  toCallback("find", "predicate", predicate);
+  assertIsCallback("find", "predicate", predicate);
   let index = 0;
   for (let next = yield; next !== END; next = yield) {
     if (predicate(next, index++)) return next;
@@ -34,7 +34,7 @@ export function* find<T>(
 export function* some<T>(
   predicate: (next: T, index: number) => unknown,
 ): IYieldedResolver<T, boolean> {
-  toCallback("some", "predicate", predicate);
+  assertIsCallback("some", "predicate", predicate);
   let index = 0;
   for (let next = yield; next !== END; next = yield) {
     if (predicate(next, index++)) return true;
@@ -45,7 +45,7 @@ export function* some<T>(
 export function* every<T>(
   predicate: (next: T, index: number) => unknown,
 ): IYieldedResolver<T, boolean> {
-  toCallback("every", "predicate", predicate);
+  assertIsCallback("every", "predicate", predicate);
   let index = 0;
   for (let next = yield; next !== END; next = yield) {
     if (!predicate(next, index++)) return false;

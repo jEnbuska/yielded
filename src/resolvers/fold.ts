@@ -1,5 +1,5 @@
 // The resolvers that fold every item into one value.
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import { END, type IYieldedResolver } from "../runner/protocol.ts";
 
 export function* count<T>(): IYieldedResolver<T, number> {
@@ -11,7 +11,7 @@ export function* count<T>(): IYieldedResolver<T, number> {
 export function* sumBy<T>(
   selector: (next: T, index: number) => number,
 ): IYieldedResolver<T, number> {
-  toCallback("sumBy", "selector", selector);
+  assertIsCallback("sumBy", "selector", selector);
   let index = 0;
   let total = 0;
   for (let next = yield; next !== END; next = yield) {
@@ -33,7 +33,7 @@ function* bestBy<T, TDefault>(
   selector: (next: T, index: number) => number,
   rest: [] | [TDefault],
 ): IYieldedResolver<T, T | TDefault> {
-  toCallback(method, "selector", selector);
+  assertIsCallback(method, "selector", selector);
   let index = 0;
   let found: { item: T; score: number } | undefined;
   for (let next = yield; next !== END; next = yield) {
@@ -70,7 +70,7 @@ export function* groupBy<T, TKey extends PropertyKey>(
   keySelector: (next: T, index: number) => TKey,
   groups: readonly PropertyKey[] = [],
 ): IYieldedResolver<T, Record<PropertyKey, T[]>> {
-  toCallback("groupBy", "keySelector", keySelector);
+  assertIsCallback("groupBy", "keySelector", keySelector);
   const result: Record<PropertyKey, T[]> = Object.create(null);
   for (const group of groups) result[group] = [];
   let index = 0;
@@ -89,7 +89,7 @@ export function* reduce<T, TOut>(
   reducer: (acc: TOut, next: T, index: number) => TOut,
   ...rest: [] | [TOut]
 ): IYieldedResolver<T, TOut> {
-  toCallback("reduce", "reducer", reducer);
+  assertIsCallback("reduce", "reducer", reducer);
   let index = 0;
   let acc: TOut;
   if (rest.length > 0) acc = rest[0] as TOut;

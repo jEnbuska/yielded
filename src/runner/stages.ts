@@ -1,107 +1,29 @@
+// How one operator pulls in an async pipeline: one item at a time, or
+// several inside `Yielded.parallel(count, …)`. A sync pipeline needs neither:
+// `runner/pipeline.ts` reads its operators itself.
 import { ignoreError } from "../utils/ignoreError.ts";
-import {
-  createStep,
-  over,
-  type IAnyOperator,
-  type IOperatorState,
-} from "./step.ts";
-
-export type IAnyIterator = Iterator<unknown> | AsyncIterator<unknown>;
-
-/** Runs a cleanup whose own error must not replace the one being thrown. */
-function quietly(cleanup: () => unknown) {
-  try {
-    cleanup();
-  } catch (error) {
-    ignoreError(error);
-  }
-}
-
-/** An operator in a sync pipeline. */
-export function syncStage(
-  source: Iterator<unknown>,
-  operator: IAnyOperator,
-  first: IOperatorState,
-): Iterator<unknown> {
-  const step = createStep(operator, first);
-  let done = false;
-  const close = () => {
-    if (!done) {
-      done = true;
-      if (step.close()) source.return?.();
-    }
-    return over;
-  };
-  return {
-    next() {
-      // A source that throws is finished: only the operator is closed then.
-      let reading = false;
-      try {
-        while (true) {
-          if (done) return over;
-          const action = step.read();
-          if (action === "done") return close();
-          if (action !== "read") return { done: false, value: action.value };
-          reading = true;
-          const result = source.next();
-          reading = false;
-          step.give(result);
-        }
-      } catch (error) {
-        if (reading) {
-          done = true;
-          quietly(step.close);
-        } else quietly(close);
-        throw error;
-      }
-    },
-    return: close,
-  };
-}
+import { over, type IAsyncPulled, type IResult, type IStep } from "./step.ts";
 
 /** An operator in an async pipeline: one item at a time, in order. */
-export function asyncStage(
-  source: IAnyIterator,
-  operator: IAnyOperator,
-  first: IOperatorState,
-): AsyncIterator<unknown> {
-  const step = createStep(operator, first);
-  let done = false;
-  const close = async () => {
-    if (!done) {
-      done = true;
-      if (step.close()) await source.return?.();
-    }
-    return over;
-  };
+export function asyncStage(step: IStep, before: IAsyncPulled): IAsyncPulled {
   return {
     // Written by hand: an async generator would await every item it yields,
     // and only an output marked `awaited` is to be awaited.
     async next() {
-      let reading = false;
-      try {
-        while (true) {
-          if (done) return over;
-          const action = step.read();
-          if (action === "done") return await close();
-          if (action !== "read") {
-            const value = action.awaited ? await action.value : action.value;
-            return { done: false, value };
-          }
-          reading = true;
-          const result = await source.next();
-          reading = false;
-          step.give(result);
+      while (true) {
+        const action = step.read();
+        if (action === "done") {
+          if (step.close()) await before.close();
+          return over;
         }
-      } catch (error) {
-        if (reading) {
-          done = true;
-          quietly(step.close);
-        } else await close().catch(ignoreError);
-        throw error;
+        if (action !== "read") {
+          const value = action.awaited ? await action.value : action.value;
+          return { done: false, value };
+        }
+        step.give(await before.next());
       }
     },
-    return: close,
+    close: step.close,
   };
 }
 
@@ -113,21 +35,18 @@ type ISettled = {
 };
 
 /**
- * An operator inside `Yielded.parallel(count, …)` whose output is awaited: up
- * to `count` outputs are in flight at once, and each is given on as it
- * settles. The source is read one item at a time, up to `count` ahead.
+ * An awaited operator inside `Yielded.parallel(count, …)`: up to `count` of
+ * its outputs are in flight at once, and each is given on as it settles. It
+ * pulls one item at a time, up to `count` ahead.
  */
 export function parallelStage(
-  source: IAnyIterator,
-  operator: IAnyOperator,
-  first: IOperatorState,
+  step: IStep,
+  before: IAsyncPulled,
   count: number,
-): AsyncIterator<unknown> {
-  const step = createStep(operator, first);
+): IAsyncPulled {
   const pending = new Set<Promise<ISettled>>();
-  let reading: Promise<"read"> | undefined;
-  let sourceFailed = false;
-  let done = false;
+  let pulling: Promise<"pulled"> | undefined;
+  let failure: { error: unknown } | undefined;
 
   const track = (value: unknown) => {
     const promise: Promise<ISettled> = Promise.resolve(value).then(
@@ -136,61 +55,56 @@ export function parallelStage(
     );
     pending.add(promise);
   };
-  const startRead = () => {
-    reading = new Promise<IteratorResult<unknown>>((resolve) =>
-      resolve(source.next()),
-    ).then(
-      (result) => {
-        reading = undefined;
-        step.give(result);
-        return "read";
-      },
-      (error: unknown) => {
-        reading = undefined;
-        sourceFailed = true;
-        throw error;
-      },
-    );
-  };
-  const close = async () => {
-    if (!done) {
-      done = true;
-      const closeSource = step.close();
-      if (reading) await reading.catch(ignoreError);
-      if (closeSource && !sourceFailed) await source.return?.();
-    }
-    return over;
+  // Never rejects: an error is kept for the next read, so it isn't left
+  // unhandled when nothing is waiting for this pull.
+  const startPull = () => {
+    pulling = new Promise<IResult>((resolve) => resolve(before.next()))
+      .then(step.give)
+      .catch((error: unknown) => {
+        failure = { error };
+      })
+      .then(() => {
+        pulling = undefined;
+        return "pulled" as const;
+      });
   };
 
   return {
     async next() {
-      try {
-        while (true) {
-          if (done) return over;
-          if (!reading && pending.size < count) {
-            const action = step.read();
-            if (action === "read") startRead();
-            else if (action !== "done") {
-              if (!action.awaited) return { done: false, value: action.value };
-              track(action.value);
-              continue;
-            }
-          }
-          // Nothing in flight and nothing being read: the operator is done.
-          if (pending.size === 0 && !reading) return await close();
-          const racing: Promise<ISettled | "read">[] = [...pending];
-          if (reading) racing.push(reading);
-          const settled = await Promise.race(racing);
-          if (settled === "read") continue;
-          pending.delete(settled.promise);
-          if (settled.failed) throw settled.error;
-          return { done: false, value: settled.value };
+      while (true) {
+        if (failure) {
+          const { error } = failure;
+          failure = undefined;
+          throw error;
         }
-      } catch (error) {
-        await close().catch(ignoreError);
-        throw error;
+        if (!pulling && pending.size < count) {
+          const action = step.read();
+          if (action === "read") startPull();
+          else if (action !== "done") {
+            if (!action.awaited) return { done: false, value: action.value };
+            track(action.value);
+            continue;
+          }
+        }
+        // Nothing in flight and nothing being pulled: the operator is done.
+        if (pending.size === 0 && !pulling) {
+          if (step.close()) await before.close();
+          return over;
+        }
+        const racing: Promise<ISettled | "pulled">[] = [...pending];
+        if (pulling) racing.push(pulling);
+        const settled = await Promise.race(racing);
+        if (settled === "pulled") continue;
+        pending.delete(settled.promise);
+        if (settled.failed) throw settled.error;
+        return { done: false, value: settled.value };
       }
     },
-    return: close,
+    /** Waits for the pull in flight, so what it pulls from can be closed. */
+    async close() {
+      step.close();
+      pending.clear();
+      await pulling?.catch(ignoreError);
+    },
   };
 }

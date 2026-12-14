@@ -1,4 +1,4 @@
-// What `Yielded(…)` returns: the pipeline's last stage as an iterator, with
+// What `Yielded(…)` returns: the pipeline as an iterator, with
 // the resolvers as its methods.
 import {
   toArray,

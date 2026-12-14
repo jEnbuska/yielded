@@ -57,7 +57,7 @@ npm install @jenbuska/yielded
 Yielded(source, ...operators, options?).resolver()
 ```
 
-- **`source`:** an iterable or an iterator gives a sync pipeline. An async iterable, or a `Promise` of any of them, gives an async one.
+- **`source`:** an iterable or an iterator gives a sync pipeline. An async iterable, or a `Promise` of any of them, gives an async one, and so does a `Yielded.await()` or a `Yielded.parallel(count, …)` among the operators.
 - **`operators`:** up to 30, each made by a function on `Yielded`, such as `Yielded.map(mapper)`. An operator works in one pipeline only: call `Yielded.map(mapper)` again for the next one.
 - **`options`:** optional, and always last: `{ signal }`.
 - **A resolver** reads the pipeline and returns a value: the value itself in a sync pipeline, a `Promise` of it in an async one.
@@ -141,7 +141,8 @@ await Yielded([30, 10, 20], Yielded.map(wait), Yielded.await()).toArray();
 // => [30, 10, 20]
 ```
 
-- The block awaits nothing by itself: the awaits inside it are what run concurrently, and every other operator in it runs as it would outside.
+- The block is one operator made of its own. It makes the pipeline async, with or without an await inside it.
+- The awaits inside it are what run concurrently: every other operator in it runs as it would outside.
 - Each `Yielded.await()` in a block has its own `count`, and the source is read up to `count` items ahead.
 - When an item rejects, the resolver rejects with that error, the source is closed and no further item is started.
 

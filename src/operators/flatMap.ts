@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import { describe } from "../utils/describe.ts";
 import { READ, give, type IYieldedOperator } from "../runner/protocol.ts";
 import { isIterable, isIterator } from "../runner/source.ts";
@@ -25,7 +25,7 @@ function toIterable<T>(value: IFlatMapResult<T>): Iterable<T> {
 export function* flatMap<TIn, TOut>(
   mapper: (next: TIn, index: number) => IFlatMapResult<TOut>,
 ): IYieldedOperator<TIn, TOut> {
-  toCallback("flatMap", "mapper", mapper);
+  assertIsCallback("flatMap", "mapper", mapper);
   let index = 0;
   let next = yield READ;
   while (true) {

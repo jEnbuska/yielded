@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import {
   READ,
   giveAndRead,
@@ -12,7 +12,7 @@ import {
 export function* takeWhile<T>(
   predicate: (next: T, index: number) => unknown,
 ): IYieldedOperator<T> {
-  toCallback("takeWhile", "predicate", predicate);
+  assertIsCallback("takeWhile", "predicate", predicate);
   let index = 0;
   let next = yield READ;
   while (predicate(next, index++)) next = yield giveAndRead(next);

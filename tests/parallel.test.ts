@@ -134,7 +134,7 @@ describe("an await inside parallel", () => {
 });
 
 describe("a parallel block", () => {
-  test("awaits nothing by itself: without an await it's sync", () => {
+  test("makes the pipeline async, with or without an await inside it", async () => {
     const result = Yielded(
       [1, 2],
       Yielded.parallel(
@@ -142,8 +142,34 @@ describe("a parallel block", () => {
         Yielded.map((n) => n * 2),
       ),
     ).toArray();
-    expect(result).toEqual([2, 4]);
-    expect(Yielded([1, 2], Yielded.parallel(3)).toArray()).toEqual([1, 2]);
+    expect(result).toBeInstanceOf(Promise);
+    expect(await result).toEqual([2, 4]);
+    expect(await Yielded([1, 2], Yielded.parallel(3)).toArray()).toEqual([
+      1, 2,
+    ]);
+  });
+
+  test("is one operator: the ones before it stay sync and are pulled by it", async () => {
+    const { source, log } = tracked();
+    const result = Yielded(
+      source,
+      Yielded.map((n) => n * 10),
+      Yielded.parallel(2, Yielded.map(later), Yielded.await()),
+      Yielded.take(3),
+    ).toArray();
+    expect((await result).toSorted((a, b) => a - b)).toEqual([10, 20, 30]);
+    expect(log.closed).toBe(true);
+  });
+
+  test("with take(0) after it, nothing is pulled from the source", async () => {
+    const { source, log } = tracked();
+    const result = Yielded(
+      source,
+      Yielded.parallel(3, Yielded.map(later), Yielded.await()),
+      Yielded.take(0),
+    ).toArray();
+    expect(await result).toEqual([]);
+    expect(log.reads).toBe(0);
   });
 
   test.each([0, -1, 1.5, 51, NaN])(
@@ -185,6 +211,30 @@ describe("an error inside parallel", () => {
     expect(log.closed).toBe(true);
     await later(undefined, 40);
     expect(started).toEqual([1, 2]);
+  });
+
+  test("a source that fails while nothing is read fails the next read", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const pipeline = Yielded(
+        (async function* () {
+          yield 1;
+          await later(undefined, 5);
+          throw error;
+        })(),
+        Yielded.parallel(2, Yielded.await()),
+      );
+      expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+      // The block has pulled ahead, and the source fails with nobody reading.
+      await later(undefined, 20);
+      expect(unhandled).toEqual([]);
+      await expect(pipeline.next()).rejects.toBe(error);
+      expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 
   test("leaves no rejection unhandled when several fail", async () => {

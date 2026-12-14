@@ -17,13 +17,15 @@ export function readParallelBlock(block: IParallelBlock) {
 }
 
 /**
- * `Yielded.parallel(count, …operators)`: its operators run as they would
- * outside it, except that each `Yielded.await()` among them has up to `count`
- * items in flight at once and gives each on as it settles, so not in the
- * source's order. The block awaits nothing by itself.
+ * `Yielded.parallel(count, …operators)`: one operator made of its own. They
+ * run as they would outside it, except that each `Yielded.await()` among
+ * them has up to `count` items in flight at once and gives each on as it
+ * settles, so not in the source's order. It makes the pipeline async, with or
+ * without an await inside it.
  *
- * Its type is the operator it stands for (`IYieldedParallel` in `types.ts`);
- * the runner reads the operators out of it.
+ * Its type is the operator it stands for (`IYieldedParallel` in
+ * `overloads.ts`). The runner starts its operators and runs them as a
+ * pipeline of their own (`runner/pipeline.ts`).
  */
 export function parallel(
   parallelCount: number,

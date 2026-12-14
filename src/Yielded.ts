@@ -16,55 +16,56 @@ import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
 import type { IYieldedParallel, IYieldedPipe } from "./overloads.ts";
+import {
+  asyncPipeline,
+  syncPipeline,
+  type IAsyncStep,
+} from "./runner/pipeline.ts";
 import { END } from "./runner/protocol.ts";
 import { createAsyncResult, createSyncResult } from "./runner/result.ts";
 import {
+  asyncInput,
   asyncOutput,
-  guardAsync,
-  guardSync,
   isAsyncSource,
   isIterator,
-  openAsync,
-  openSync,
+  syncInput,
+  syncOutput,
   toAbortSignal,
 } from "./runner/source.ts";
-import {
-  asyncStage,
-  parallelStage,
-  syncStage,
-  type IAnyIterator,
-} from "./runner/stages.ts";
-import type { IAnyOperator } from "./runner/step.ts";
+import { createStep, type IAnyOperator, type IStep } from "./runner/step.ts";
 import type { IYieldedOptions } from "./types.ts";
 import { describe } from "./utils/describe.ts";
 import { ignoreError } from "./utils/ignoreError.ts";
 
-type IPlacedOperator = { operator: IAnyOperator; parallelCount: number };
-
 // An operator is a generator object, so it can run in one pipeline only.
 const used = new WeakSet<object>();
 
-/** The operators in the order they run, each with its block's `count`. */
-function placed(operators: unknown[], parallelCount = 1): IPlacedOperator[] {
-  return operators.flatMap((operator, index): IPlacedOperator[] => {
-    if (isParallelBlock(operator)) {
-      const block = readParallelBlock(operator);
-      return placed(block.operators, block.count);
-    }
-    if (!isIterator(operator)) {
-      throw new TypeError(
-        `Yielded(source, …operators): operator ${index + 1} must be an operator, such as Yielded.map(mapper), but got ${describe(operator)}`,
-      );
-    }
-    if (used.has(operator)) {
-      throw new TypeError(
-        `Yielded(source, …operators): operator ${index + 1} is already in a pipeline. An operator works in one pipeline only: call Yielded.map(mapper) again for the next one`,
-      );
-    }
-    used.add(operator);
-    return [{ operator: operator as IAnyOperator, parallelCount }];
-  });
+/**
+ * Starts an operator up to its first `yield`, which reads no item and calls
+ * no callback: it checks the operator's arguments, and says whether it is a
+ * `Yielded.await()`. A parallel block is one operator, with its own started.
+ */
+function start(operator: unknown, index: number): IAsyncStep {
+  if (isParallelBlock(operator)) {
+    const { count, operators } = readParallelBlock(operator);
+    return { parallelCount: count, steps: operators.map(start) };
+  }
+  if (!isIterator(operator)) {
+    throw new TypeError(
+      `Yielded(source, …operators): operator ${index + 1} must be an operator, such as Yielded.map(mapper), but got ${describe(operator)}`,
+    );
+  }
+  if (used.has(operator)) {
+    throw new TypeError(
+      `Yielded(source, …operators): operator ${index + 1} is already in a pipeline. An operator works in one pipeline only: call Yielded.map(mapper) again for the next one`,
+    );
+  }
+  used.add(operator);
+  return createStep(operator as IAnyOperator);
 }
+
+/** A `Yielded.await()` or a `Yielded.parallel(count, …)`. */
+const isAsyncStep = (step: IAsyncStep) => "steps" in step || step.isAwaited;
 
 /** The options are the last argument, when it isn't an operator. */
 function split(rest: unknown[]) {
@@ -78,43 +79,42 @@ function split(rest: unknown[]) {
 }
 
 /**
- * The runner. It opens the source, then starts every operator up to its first
- * `yield`, which reads no item and calls no callback. Each becomes a stage
- * that reads from the one before it, so the last operator is asked first and
- * nothing is read that it doesn't need. A stage is sync until the source or an
- * operator is async, and async from there on.
+ * The runner's entry. It decides first whether the pipeline is sync or async:
+ * async when the source is, or when an operator is a `Yielded.await()` or a
+ * `Yielded.parallel(count, …)`. Nothing is read here: the pipeline pulls
+ * from its last operator once it is read (`runner/pipeline.ts`).
  */
 function run(source: unknown, ...rest: unknown[]): unknown {
   const { operators, options } = split(rest);
   const signal = toAbortSignal(options?.signal);
-  const steps = placed(operators);
-
-  let isAsync = isAsyncSource(source);
-  let stream: IAnyIterator = isAsync ? openAsync(source) : openSync(source);
-  if (signal) {
-    stream = isAsync
-      ? guardAsync(stream as AsyncIterator<unknown>, signal)
-      : guardSync(stream as Iterator<unknown>, signal);
+  if (isAsyncSource(source)) {
+    const input = asyncInput(source, signal);
+    const steps = started(operators, input);
+    return createAsyncResult(
+      asyncOutput(asyncPipeline(input, steps, 1), signal),
+    );
   }
+  const input = syncInput(source, signal);
+  const steps = started(operators, input);
+  const firstAsync = steps.findIndex(isAsyncStep);
+  if (firstAsync < 0) {
+    return createSyncResult(syncOutput(syncPipeline(input, steps as IStep[])));
+  }
+  // The operators before the first await are a sync pipeline of their own,
+  // which the async one pulls from.
+  const before = syncPipeline(input, steps.slice(0, firstAsync) as IStep[]);
+  const pipeline = asyncPipeline(before, steps.slice(firstAsync), 1);
+  return createAsyncResult(asyncOutput(pipeline, signal));
+}
+
+/** Every operator started. One that refuses its arguments closes the input. */
+function started(operators: unknown[], input: { close(): unknown }) {
   try {
-    for (const { operator, parallelCount } of steps) {
-      const first = operator.next();
-      const isAwaited = !first.done && first.value.awaited;
-      isAsync ||= isAwaited;
-      if (!isAsync) {
-        stream = syncStage(stream as Iterator<unknown>, operator, first);
-      } else if (isAwaited && parallelCount > 1) {
-        stream = parallelStage(stream, operator, first, parallelCount);
-      } else stream = asyncStage(stream, operator, first);
-    }
+    return operators.map(start);
   } catch (error) {
-    // An operator refused its arguments: nothing will read the source.
-    new Promise((resolve) => resolve(stream.return?.())).catch(ignoreError);
+    new Promise((resolve) => resolve(input.close())).catch(ignoreError);
     throw error;
   }
-  return isAsync
-    ? createAsyncResult(asyncOutput(stream, signal))
-    : createSyncResult(stream as Iterator<unknown>);
 }
 
 const operators = {
@@ -136,9 +136,10 @@ const operators = {
    */
   await: awaited,
   /**
-   * Its operators run as they would outside it, except that each
-   * `Yielded.await()` among them has up to `count` items in flight at once
-   * and gives each on as it settles, so not in the source's order.
+   * One operator made of its own: they run as they would outside it, except
+   * that each `Yielded.await()` among them has up to `count` items in flight
+   * at once and gives each on as it settles, so not in the source's order.
+   * It makes the pipeline async, with or without an await inside it.
    */
   parallel: parallel as IYieldedParallel,
 };

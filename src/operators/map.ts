@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import {
   READ,
   giveAndRead,
@@ -12,7 +12,7 @@ import {
 export function* map<TIn, TOut>(
   mapper: (next: TIn, index: number) => TOut,
 ): IYieldedOperator<TIn, TOut> {
-  toCallback("map", "mapper", mapper);
+  assertIsCallback("map", "mapper", mapper);
   let index = 0;
   let next = yield READ;
   while (true) next = yield giveAndRead(mapper(next, index++));

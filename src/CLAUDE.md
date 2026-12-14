@@ -13,17 +13,18 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 - **Every operator is a sync generator** (`operators/<name>.ts`). It yields an `IYieldedHandleNext` message that says what it needs next, and gets the next item back (`runner/protocol.ts`). It is finished when it returns, and its first `yield` comes before any item is read.
 - **Only `Yielded.await()` awaits.** No operator and no resolver awaits its callback: a `Promise` a callback returns is an item like any other. An operator's output is awaited only when its message says `awaited: true`, which `operators/awaited.ts` alone does.
-- **The runner reads from the last operator back.** Each operator becomes a stage that reads from the one before it (`runner/stages.ts`), so nothing is read that the last one doesn't need. A stage is sync until the source or an operator is async, and async from there on.
-- **`Yielded.parallel(count, …)` changes only the awaits inside it**: each has up to `count` outputs in flight, given on as they settle (`parallelStage`). The block awaits nothing by itself.
+- **Sync or async is decided first**, when `Yielded(…)` is called: a pipeline is async when its source is, or when an operator is a `Yielded.await()` or a `Yielded.parallel(count, …)`. `run` in `Yielded.ts` makes that split, and nothing after it asks again.
+- **The runner pulls** (`runner/pipeline.ts`). Reading a pipeline asks its last operator for an item, and an operator that needs one pulls from the operator before it, back to the source. Nothing is read from the top down, so an operator that needs nothing, such as `take(0)`, never reads the source.
+- **`Yielded.parallel(count, …)` is one operator to the runner**, never flattened into the operators around it: a pipeline of its own that pulls from the operator before the block. Each `Yielded.await()` in it has up to `count` outputs in flight, given on as they settle (`parallelStage`).
 - **A resolver is a generator too** (`resolvers/*.ts`): each `yield` asks for an item, `END` says there are no more, and its return value is the result. `runner/resolve.ts` drives it over a sync or an async pipeline, so a resolver is written once.
 - **The same operators and resolvers as before the runner, not the same behaviour.** A difference from the native Iterator helpers is not a bug by itself.
 
 Where things are:
 
-- `Yielded.ts`: the runner's entry: it opens the source, starts every operator up to its first `yield`, and builds the stages.
+- `Yielded.ts`: the runner's entry: it opens the source, starts every operator up to its first `yield`, and decides between a sync and an async pipeline.
 - `overloads.ts`: the typed signatures, for up to 30 operators. Its header says why they are overloads and why the longest comes first.
 - `types.ts`: the public types of the source, the options and the pipeline with its resolvers.
-- `runner/`: the protocol, the stages, the source and `signal` handling, and what `Yielded(…)` returns.
+- `runner/`: the protocol, the sync and the async pipeline (`pipeline.ts`), how one operator pulls in an async one (`stages.ts`), the source and `signal` handling, and what `Yielded(…)` returns.
 - `operators/`, `resolvers/`: one generator per operator, and the resolvers grouped by what they do.
 
 Rules:
@@ -36,8 +37,8 @@ Rules:
 ## Code style
 
 - **Functional by default.** Prefer small composable functions and closures to classes, imperative state machines or a check added for one bug.
-- **Each thing is done in one place.** Before adding logic, check that no other layer already does it. The one place that branches on sync or async is the stages and `runner/resolve.ts`: operators and resolvers never do.
-- **The same thing has the same name.** `signal` is the user's `AbortSignal`, `parallelCount` the number of awaits in flight, `source` only the pipeline's source, `stream` a stage's iterator.
+- **Each thing is done in one place.** Before adding logic, check that no other layer already does it. Sync and async are told apart once, in `run`, and each has its own pipeline in `runner/pipeline.ts` and its own half of `runner/resolve.ts`: operators and resolvers never branch on it.
+- **The same thing has the same name.** `signal` is the user's `AbortSignal`, `parallelCount` the number of awaits in flight, `source` only the pipeline's source, `input` what a pipeline pulls from, `before` what one operator pulls from.
 - **No inline empty functions.** Catch a rejection that has nowhere to go with `ignoreError` (`utils/ignoreError.ts`), not `() => {}`.
 
 ## Runtimes

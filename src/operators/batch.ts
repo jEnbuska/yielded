@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import {
   END,
   give,
@@ -36,7 +36,7 @@ function* batches<T>(
 export function batch<T>(
   predicate: (acc: T[], next: T, index: number) => unknown,
 ): IYieldedOperator<T, T[]> {
-  toCallback("batch", "predicate", predicate);
+  assertIsCallback("batch", "predicate", predicate);
   // The generator also takes `END`, which the runner gives it, not a caller.
   return batches(predicate) as IYieldedOperator<T, T[]>;
 }

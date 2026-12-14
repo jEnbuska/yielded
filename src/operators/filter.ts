@@ -1,4 +1,4 @@
-import { toCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import {
   READ,
   giveAndRead,
@@ -18,7 +18,7 @@ export function filter<T>(
 export function* filter<T>(
   predicate: (next: T, index: number) => unknown,
 ): IYieldedOperator<T> {
-  toCallback("filter", "predicate", predicate);
+  assertIsCallback("filter", "predicate", predicate);
   let index = 0;
   let next = yield READ;
   while (true) {

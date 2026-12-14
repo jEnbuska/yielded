@@ -194,7 +194,7 @@ describe("parallel", () => {
     expectTypeOf(result).toEqualTypeOf<IAsyncYielded<number>>();
   });
 
-  test("a block without an await leaves the pipeline sync", () => {
+  test("a block makes the pipeline async, with or without an await", () => {
     const result = Yielded(
       [1],
       Yielded.parallel(
@@ -202,9 +202,9 @@ describe("parallel", () => {
         Yielded.map((n) => String(n)),
       ),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IAsyncYielded<string>>();
     expectTypeOf(Yielded([1], Yielded.parallel(2))).toEqualTypeOf<
-      IYielded<number>
+      IAsyncYielded<number>
     >();
   });
 });
