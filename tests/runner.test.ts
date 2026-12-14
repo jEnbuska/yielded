@@ -326,6 +326,37 @@ describe("an operator", () => {
     const operator = twiceThenCount() as IYieldedOperator<number>;
     expect(Yielded([7, 8], operator).toArray()).toEqual([7, 7, 8, 8, 2]);
   });
+
+  test("can wait for a Promise, and gets back what it resolves to", async () => {
+    const waited: unknown[] = [];
+    /** Gives each item on once the Promise it waits for has resolved. */
+    function* paused(): Generator<
+      IYieldedHandleNext<number, true>,
+      void,
+      unknown
+    > {
+      let next = yield { more: true, awaited: true };
+      while (true) {
+        const wait = later(`waited for ${next}`);
+        waited.push(yield { more: false, awaited: true, wait });
+        const value = next as number;
+        next = yield { more: true, awaited: true, output: { value } };
+      }
+    }
+    const operator = paused() as IYieldedOperator<number, number, true>;
+    const result = Yielded([1, 2], operator).toArray();
+    expect(result).toBeInstanceOf(Promise);
+    expect(await result).toEqual([1, 2]);
+    expect(waited).toEqual(["waited for 1", "waited for 2"]);
+  });
+
+  test("that waits without saying awaited: true throws a TypeError", () => {
+    function* waits(): IYieldedOperator<number> {
+      yield { more: false, awaited: false, wait: later(1) };
+    }
+    const pipeline = Yielded([1], waits());
+    expect(() => pipeline.toArray()).toThrow(TypeError);
+  });
 });
 
 describe("a sync pipeline is its own iterator", () => {

@@ -1,9 +1,16 @@
-// The runner: a pipeline pulls. Reading it asks its last operator for an
-// item, which pulls from the operator before it when it needs one, back to
-// the input. So an operator that needs nothing, such as `take(0)`, pulls
-// nothing, and the input is never read.
+// The runner: one loop, in a sync and an async form. It makes no iterator per
+// operator. Reading a pipeline starts at its last operator and reads what
+// that operator wants next:
+//
+// - an item: the loop steps back to the operator before it, and asks that
+//   one, down to the input;
+// - to give an item on: the loop steps forward and hands it to the next
+//   operator, and out of the pipeline after the last;
+// - nothing more: what is before it is closed, and the next one is told.
+//
+// So an operator that wants nothing, such as `take(0)`, never reaches the
+// input.
 import { ignoreError } from "../utils/ignoreError.ts";
-import { asyncStage, parallelStage } from "./stages.ts";
 import {
   over,
   type IAsyncPulled,
@@ -12,45 +19,40 @@ import {
   type ISyncPulled,
 } from "./step.ts";
 
-/** One operator of an async pipeline. A parallel block is one of them. */
-export type IAsyncStep = IStep | IParallelSteps;
-/** `Yielded.parallel(count, …operators)`, its operators started. */
-type IParallelSteps = { parallelCount: number; steps: IAsyncStep[] };
-
-/**
- * A pipeline with no async input, `Yielded.await()` or `Yielded.parallel`.
- * The runner reads each operator's message itself, from the last one back.
- */
+/** A pipeline with no async source and no operator the runner awaits for. */
 export function syncPipeline(input: ISyncPulled, steps: IStep[]): ISyncPulled {
-  /** Closes what operator `index` pulls from, the nearest first. */
+  const last = steps.length - 1;
+  /** Closes what operator `index` reads from, the nearest first. */
   const closeBefore = (index: number) => {
-    for (let at = index - 1; at >= 0; at--) steps[at]?.close();
+    for (let at = index - 1; at >= 0; at--) steps[at]!.close();
     input.close();
   };
-  /**
-   * The next item out of operator `index`. When the operator asks for an
-   * item, it is pulled from the operator before it, and for the first one
-   * from the input.
-   */
-  const pull = (index: number): IResult => {
-    // Checked first: reading an array at -1 is slow.
-    const step = index < 0 ? undefined : steps[index];
-    if (!step) return input.next();
+  const next = (): IResult => {
+    if (last < 0) return input.next();
+    let index = last;
     while (true) {
+      const step = steps[index]!;
       const action = step.read();
-      if (action === "done") {
+      if (action === "read") {
+        if (index > 0) index--;
+        else {
+          const result = input.next();
+          if (result.done) step.end();
+          else step.give(result.value);
+        }
+      } else if (action === "done") {
         if (step.close()) closeBefore(index);
-        return over;
-      }
-      if (action !== "read") return { done: false, value: action.value };
-      step.give(pull(index - 1));
+        if (index === last) return over;
+        steps[++index]!.end();
+      } else if (index === last) return { done: false, value: action.value };
+      else steps[++index]!.give(action.value);
     }
   };
   const close = () => closeBefore(steps.length);
   return {
     next() {
       try {
-        return pull(steps.length - 1);
+        return next();
       } catch (error) {
         try {
           close();
@@ -65,39 +67,48 @@ export function syncPipeline(input: ISyncPulled, steps: IStep[]): ISyncPulled {
 }
 
 /**
- * A pipeline that is async. A `Yielded.await()` has one item in flight, or
- * up to `parallelCount` inside a parallel block. A parallel block is one
- * operator here: a pipeline of its own, which pulls from the operator before
- * the block.
+ * The same loop for an async pipeline. It awaits in three places: the input,
+ * a value an operator marked `awaited`, and what an operator waits for.
  */
 export function asyncPipeline(
   input: IAsyncPulled,
-  steps: IAsyncStep[],
-  parallelCount: number,
+  steps: IStep[],
 ): IAsyncPulled {
-  const pull = (index: number): IResult | Promise<IResult> =>
-    ((index < 0 ? undefined : stages[index]) ?? input).next();
+  const last = steps.length - 1;
   const closeBefore = async (index: number) => {
-    for (let at = index - 1; at >= 0; at--) await stages[at]?.close();
+    for (let at = index - 1; at >= 0; at--) steps[at]!.close();
     await input.close();
   };
-  const stages: IAsyncPulled[] = steps.map((step, index) => {
-    const before = {
-      next: () => pull(index - 1),
-      close: () => closeBefore(index),
-    };
-    if ("steps" in step) {
-      return asyncPipeline(before, step.steps, step.parallelCount);
+  const next = async (): Promise<IResult> => {
+    if (last < 0) return input.next();
+    let index = last;
+    while (true) {
+      const step = steps[index]!;
+      const action = step.read();
+      if (action === "read") {
+        if (index > 0) index--;
+        else {
+          const result = await input.next();
+          if (result.done) step.end();
+          else step.give(result.value);
+        }
+      } else if (action === "done") {
+        if (step.close()) await closeBefore(index);
+        if (index === last) return over;
+        steps[++index]!.end();
+      } else {
+        const value = action.awaited ? await action.value : action.value;
+        if (action.wait) step.give(value);
+        else if (index === last) return { done: false, value };
+        else steps[++index]!.give(value);
+      }
     }
-    return step.isAwaited && parallelCount > 1
-      ? parallelStage(step, before, parallelCount)
-      : asyncStage(step, before);
-  });
-  const close = () => closeBefore(stages.length);
+  };
+  const close = () => closeBefore(steps.length);
   return {
     async next() {
       try {
-        return await pull(stages.length - 1);
+        return await next();
       } catch (error) {
         await close().catch(ignoreError);
         throw error;

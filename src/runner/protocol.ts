@@ -11,12 +11,21 @@ export type IYieldedHandleNext<TOut, TAwaited extends boolean = false> = {
    * `false`: take my output and resume me without reading.
    */
   more: boolean;
-  /** `true`: await my output before giving it on. Only `await` sets it. */
+  /**
+   * `true`: await my output before giving it on. In an operator's first
+   * message it also makes the pipeline async. `await` and `parallel` set it.
+   */
   awaited: TAwaited;
   /** One item for the next operator. */
   output?: { value: TOut };
   /** Give me `Yielded.END` when the source ends, instead of closing me. */
   end?: true;
+  /**
+   * Await this, and resume me with what it resolves to. Nothing is read and
+   * nothing is given on. Only an operator that says `awaited: true` from its
+   * first message may wait: `parallel` does, for what it has in flight.
+   */
+  wait?: PromiseLike<unknown>;
 };
 
 /**

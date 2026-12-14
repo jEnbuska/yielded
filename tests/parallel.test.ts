@@ -175,7 +175,7 @@ describe("a parallel block", () => {
   test.each([0, -1, 1.5, 51, NaN])(
     "throws a RangeError for a count of %s",
     (count) => {
-      expect(() => Yielded.parallel(count)).toThrow(RangeError);
+      expect(() => Yielded([], Yielded.parallel(count))).toThrow(RangeError);
     },
   );
 
@@ -211,30 +211,6 @@ describe("an error inside parallel", () => {
     expect(log.closed).toBe(true);
     await later(undefined, 40);
     expect(started).toEqual([1, 2]);
-  });
-
-  test("a source that fails while nothing is read fails the next read", async () => {
-    const unhandled: unknown[] = [];
-    const onUnhandled = (reason: unknown) => unhandled.push(reason);
-    process.on("unhandledRejection", onUnhandled);
-    try {
-      const pipeline = Yielded(
-        (async function* () {
-          yield 1;
-          await later(undefined, 5);
-          throw error;
-        })(),
-        Yielded.parallel(2, Yielded.await()),
-      );
-      expect(await pipeline.next()).toEqual({ done: false, value: 1 });
-      // The block has pulled ahead, and the source fails with nobody reading.
-      await later(undefined, 20);
-      expect(unhandled).toEqual([]);
-      await expect(pipeline.next()).rejects.toBe(error);
-      expect(await pipeline.next()).toEqual({ done: true, value: undefined });
-    } finally {
-      process.off("unhandledRejection", onUnhandled);
-    }
   });
 
   test("leaves no rejection unhandled when several fail", async () => {

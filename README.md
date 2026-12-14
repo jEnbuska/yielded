@@ -143,6 +143,7 @@ await Yielded([30, 10, 20], Yielded.map(wait), Yielded.await()).toArray();
 
 - The block is one operator made of its own. It makes the pipeline async, with or without an await inside it.
 - The awaits inside it are what run concurrently: every other operator in it runs as it would outside.
+- The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
 - Each `Yielded.await()` in a block has its own `count`, and the source is read up to `count` items ahead.
 - When an item rejects, the resolver rejects with that error, the source is closed and no further item is started.
 
@@ -261,13 +262,14 @@ An error a callback or a source throws, or a `Promise` rejects with at `Yielded.
 
 An operator is a sync generator. It yields a message that says what it needs next, and gets the next item back:
 
-| Field           | Meaning                                                           |
-| --------------- | ----------------------------------------------------------------- |
-| `more: true`    | read the next item from the source and give it to me              |
-| `more: false`   | take my `output` and resume me without reading                    |
-| `output`        | `{ value }`: one item for the next operator                       |
-| `awaited: true` | await my `output` before giving it on                             |
-| `end: true`     | give me `Yielded.END` when the source ends, instead of closing me |
+| Field           | Meaning                                                                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `more: true`    | read the next item from the source and give it to me                                                                                                       |
+| `more: false`   | take my `output` and resume me without reading                                                                                                             |
+| `output`        | `{ value }`: one item for the next operator                                                                                                                |
+| `awaited: true` | await my `output` before giving it on. In the first message it also makes the pipeline async                                                               |
+| `end: true`     | give me `Yielded.END` when the source ends, instead of closing me                                                                                          |
+| `wait`          | a `Promise`: await it and resume me with what it resolves to, reading and giving on nothing. Only for an operator whose first message says `awaited: true` |
 
 It is finished when it returns, and its first `yield` comes before any item is read.
 
