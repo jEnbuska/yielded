@@ -1,5 +1,5 @@
-// What `Yielded(…)` returns: the pipeline as an iterator, with
-// the resolvers as its methods.
+// What `Yielded(…)` returns: the pipeline, which is an iterator, with the
+// resolvers as its methods.
 import {
   toArray,
   toLast,
@@ -20,7 +20,7 @@ import { every, find, first, last, some } from "../resolvers/pick.ts";
 import { consume, forEach } from "../resolvers/run.ts";
 import type { IYieldedResolver } from "./protocol.ts";
 import { resolveAsync, resolveSync } from "./resolve.ts";
-import { over } from "./step.ts";
+import type { asyncPipeline, syncPipeline } from "./pipeline.ts";
 
 const resolvers = {
   toArray,
@@ -44,14 +44,12 @@ const resolvers = {
   consume,
 };
 
-const STREAM = Symbol("Yielded.stream");
-type IHolder<TStream> = { [STREAM]: TStream };
 type ICreateResolver = (...args: any[]) => IYieldedResolver<any, unknown>;
 
-/** Each resolver as a method that runs it over the holder's stream. */
-function methodsOf<TStream>(
+/** Each resolver as a method that runs it over the pipeline it is called on. */
+function methodsOf<TPipeline>(
   resolve: (
-    stream: TStream,
+    pipeline: TPipeline,
     resolver: IYieldedResolver<any, unknown>,
   ) => unknown,
 ) {
@@ -59,8 +57,8 @@ function methodsOf<TStream>(
     Object.entries(resolvers).map(
       ([name, create]: [string, ICreateResolver]) => [
         name,
-        function (this: IHolder<TStream>, ...args: unknown[]) {
-          return resolve(this[STREAM], create(...args));
+        function (this: TPipeline, ...args: unknown[]) {
+          return resolve(this, create(...args));
         },
       ],
     ),
@@ -70,42 +68,28 @@ function methodsOf<TStream>(
 // Extends the language's Iterator, so a sync pipeline is an iterator like any
 // other: `Iterator.from` gives it back as it is, and `for…of` reads it.
 const syncPrototype: object = Object.assign(Object.create(Iterator.prototype), {
-  next(this: IHolder<Iterator<unknown>>) {
-    return this[STREAM].next();
-  },
-  return(this: IHolder<Iterator<unknown>>) {
-    return this[STREAM].return?.() ?? over;
-  },
-  [Symbol.dispose](this: IHolder<Iterator<unknown>>) {
-    this[STREAM].return?.();
+  [Symbol.dispose](this: ISyncPipeline) {
+    this.return();
   },
   ...methodsOf(resolveSync),
 });
 
 const asyncPrototype: object = {
-  next(this: IHolder<AsyncIterator<unknown>>) {
-    return this[STREAM].next();
-  },
-  async return(this: IHolder<AsyncIterator<unknown>>) {
-    return (await this[STREAM].return?.()) ?? over;
-  },
   [Symbol.asyncIterator]() {
     return this;
   },
-  async [Symbol.asyncDispose](this: IHolder<AsyncIterator<unknown>>) {
-    await this[STREAM].return?.();
+  async [Symbol.asyncDispose](this: IAsyncPipeline) {
+    await this.return();
   },
   ...methodsOf(resolveAsync),
 };
 
-function createResult<TStream>(prototype: object, stream: TStream): unknown {
-  const result: IHolder<TStream> = Object.create(prototype);
-  result[STREAM] = stream;
-  return result;
-}
+type ISyncPipeline = ReturnType<typeof syncPipeline>;
+type IAsyncPipeline = ReturnType<typeof asyncPipeline>;
 
-export const createSyncResult = (stream: Iterator<unknown>) =>
-  createResult(syncPrototype, stream);
+// The pipeline's own `next` and `return` are the result's: nothing wraps it.
+export const createSyncResult = (pipeline: ISyncPipeline): unknown =>
+  Object.assign(Object.create(syncPrototype), pipeline);
 
-export const createAsyncResult = (stream: AsyncIterator<unknown>) =>
-  createResult(asyncPrototype, stream);
+export const createAsyncResult = (pipeline: IAsyncPipeline): unknown =>
+  Object.assign(Object.create(asyncPrototype), pipeline);

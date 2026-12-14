@@ -13,13 +13,6 @@ type IOperatorState = IteratorResult<
 
 export type IResult = IteratorResult<unknown>;
 
-/** What a pipeline reads from, and a pipeline itself: `close` closes all of it. */
-export type ISyncPulled = { next(): IResult; close(): void };
-export type IAsyncPulled = {
-  next(): IResult | Promise<IResult>;
-  close(): unknown;
-};
-
 /**
  * What an operator wants next: to be given an item (`"read"`), nothing more
  * (`"done"`), or to hand over a value. `wait` says the value goes back to the

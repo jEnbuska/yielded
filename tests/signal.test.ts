@@ -32,22 +32,51 @@ describe("a sync pipeline", () => {
 });
 
 describe("an async pipeline", () => {
-  test("rejects with the signal's reason right away, without waiting for what is running", async () => {
+  test("rejects with the signal's reason once what is running has settled", async () => {
     const controller = new AbortController();
     const { source, log } = tracked();
-    const started = performance.now();
+    const settled: number[] = [];
     const result = Yielded(
       source,
-      Yielded.map((n) => later(n, n === 2 ? 500 : 1)),
+      Yielded.map((n) => later(n, n === 2 ? 60 : 1)),
       Yielded.await(),
+      Yielded.tap((n) => settled.push(n)),
       { signal: controller.signal },
     ).toArray();
     setTimeout(() => controller.abort(), 20);
     const error = await result.catch((reason: unknown) => reason);
     expect(error).toBe(controller.signal.reason);
     expect(error).toHaveProperty("name", "AbortError");
-    expect(performance.now() - started).toBeLessThan(300);
-    expect(log.closed).toBe(true);
+    // Item 2 was running at the abort: it is waited for, and then dropped.
+    expect(settled).toEqual([1]);
+    expect(log).toEqual({ reads: 2, closed: true });
+  });
+
+  test("an abort while a sync operator has items left stops them", async () => {
+    const controller = new AbortController();
+    const seen: number[] = [];
+    const result = Yielded(
+      [[1, 2, 3]],
+      Yielded.await(),
+      Yielded.flat(),
+      Yielded.tap((n) => {
+        seen.push(n);
+        if (n === 2) controller.abort("enough");
+      }),
+      { signal: controller.signal },
+    ).toArray();
+    await expect(result).rejects.toBe("enough");
+    expect(seen).toEqual([1, 2]);
+  });
+
+  test("return() waits for the read that is running, then closes the source", async () => {
+    const { source, log } = trackedAsync();
+    const pipeline = Yielded(source, Yielded.drop(0));
+    const reading = pipeline.next();
+    const closing = pipeline.return();
+    expect(await reading).toEqual({ done: false, value: 1 });
+    expect(await closing).toEqual({ done: true, value: undefined });
+    expect(log).toEqual({ reads: 1, closed: true });
   });
 
   test("stops reading an async source", async () => {

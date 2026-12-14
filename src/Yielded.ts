@@ -16,34 +16,40 @@ import { asyncPipeline, syncPipeline } from "./runner/pipeline.ts";
 import { END } from "./runner/protocol.ts";
 import { createAsyncResult, createSyncResult } from "./runner/result.ts";
 import {
-  asyncInput,
-  asyncOutput,
+  assertIsAbortSignal,
   isAsyncSource,
   isIterator,
-  syncInput,
-  syncOutput,
-  toAbortSignal,
 } from "./runner/source.ts";
 import { startSteps } from "./runner/step.ts";
 import type { IYieldedOptions } from "./types.ts";
 import { ignoreError } from "./utils/ignoreError.ts";
 
+/** Never aborted, so the loop checks a signal whether or not one was given. */
+const defaultSignal = new AbortController().signal;
+
 /** The options are the last argument, when it isn't an operator. */
 function split(rest: unknown[]) {
   const last = rest.at(-1);
   const hasOptions = rest.length > 0 && !isIterator(last);
-  return {
-    operators: hasOptions ? rest.slice(0, -1) : rest,
-    options: (hasOptions ? last : undefined) as IYieldedOptions | undefined,
-  };
+  const options = (hasOptions ? last : undefined) as
+    | IYieldedOptions
+    | undefined;
+  const signal = options?.signal === undefined ? defaultSignal : options.signal;
+  assertIsAbortSignal(signal);
+  return { operators: hasOptions ? rest.slice(0, -1) : rest, signal };
 }
 
-/** The operators started. One that refuses its arguments closes the input. */
-function started(operators: unknown[], input: { close(): unknown }) {
+/**
+ * The operators started. If one refuses its arguments, a source that is an
+ * iterator, and so open already, is closed.
+ */
+function started(operators: unknown[], source: unknown) {
   try {
     return startSteps("Yielded(source, …operators)", operators);
   } catch (error) {
-    new Promise((resolve) => resolve(input.close())).catch(ignoreError);
+    if (isIterator(source)) {
+      new Promise((resolve) => resolve(source.return?.())).catch(ignoreError);
+    }
     throw error;
   }
 }
@@ -57,18 +63,11 @@ function started(operators: unknown[], input: { close(): unknown }) {
  * Nothing is read here.
  */
 function run(source: unknown, ...rest: unknown[]): unknown {
-  const { operators, options } = split(rest);
-  const signal = toAbortSignal(options?.signal);
-  if (isAsyncSource(source)) {
-    const input = asyncInput(source, signal);
-    const steps = started(operators, input);
-    return createAsyncResult(asyncOutput(asyncPipeline(input, steps), signal));
-  }
-  const input = syncInput(source, signal);
-  const steps = started(operators, input);
-  return steps.some((step) => step.isAwaited)
-    ? createAsyncResult(asyncOutput(asyncPipeline(input, steps), signal))
-    : createSyncResult(syncOutput(syncPipeline(input, steps)));
+  const { operators, signal } = split(rest);
+  const steps = started(operators, source);
+  return isAsyncSource(source) || steps.some((step) => step.isAwaited)
+    ? createAsyncResult(asyncPipeline(source, steps, signal))
+    : createSyncResult(syncPipeline(source, steps, signal));
 }
 
 const operators = {

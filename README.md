@@ -174,7 +174,7 @@ try {
 }
 ```
 
-- An async pipeline rejects with the signal's `reason` right away, without waiting for what is still running, and closes its source.
+- An async pipeline rejects with the signal's `reason` once what it is awaiting has settled, and closes its source. It doesn't interrupt an item that is running, and gives nothing on after the abort. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
 - A sync pipeline throws the `reason` at its next read, and closes its source.
 - A signal that is aborted already stops the pipeline before it reads anything.
 
@@ -192,7 +192,7 @@ for await (const n of Yielded([1, 2], Yielded.await())) {
 }
 ```
 
-Both also have `next()`, `return()`, and `[Symbol.dispose]` or `[Symbol.asyncDispose]` for `using`.
+Both also have `next()`, `return()`, and `[Symbol.dispose]` or `[Symbol.asyncDispose]` for `using`. An async pipeline runs one call at a time, in the order they were made, so a `return()` waits for the `next()` that is running.
 
 ## Operators
 
