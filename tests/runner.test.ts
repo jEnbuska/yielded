@@ -54,9 +54,10 @@ describe("the source", () => {
 
   test("an argument that isn't an operator throws a TypeError", () => {
     const pipeline = Yielded as unknown as (...args: unknown[]) => unknown;
-    expect(() => pipeline([1], () => 1, Yielded.take(1))).toThrow(
-      "operator 1 must be an operator",
+    expect(() => pipeline([1], "no", Yielded.take(1))).toThrow(
+      "operator is not a function",
     );
+    expect(() => pipeline([1], () => 1)).toThrow(TypeError);
   });
 });
 
@@ -284,10 +285,8 @@ describe("an operator", () => {
   test("passed already called throws a TypeError, also as the last argument", () => {
     const pipeline = Yielded as unknown as (...args: unknown[]) => unknown;
     const called = Yielded.map((n: number) => n)();
-    expect(() => pipeline([1], called)).toThrow("operator 1 must be");
-    expect(() => pipeline([1], called, Yielded.take(1))).toThrow(
-      "operator 1 must be",
-    );
+    expect(() => pipeline([1], called)).toThrow(TypeError);
+    expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);
   });
 
   test("can be one of the caller's own: it reads and writes", async () => {
@@ -395,9 +394,8 @@ describe("an operator", () => {
     await expect(
       Yielded([1], Yielded.parallel(2, wrong)).toArray(),
     ).rejects.toThrow(message);
-    await expect(
-      Yielded([1], Yielded.resolve(wrong)).toArray(),
-    ).rejects.toThrow(message);
+    // `resolve` runs it up to its first message at the start.
+    expect(() => Yielded([1], Yielded.resolve(wrong))).toThrow(message);
   });
 });
 

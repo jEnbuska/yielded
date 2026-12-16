@@ -1,4 +1,6 @@
 // What an operator says to the runner, and what it gets back for it.
+import { describe } from "../utils/describe.ts";
+import { ignoreError } from "../utils/ignoreError.ts";
 
 /** Read the next item for me. I get it back. */
 type ReadOperator = { type: "READ" };
@@ -43,3 +45,32 @@ export type ICreateOperator<TIn, TOut = TIn> = () => IYieldedOperator<
   TIn,
   TOut
 >;
+
+export type IAnyOperator = IYieldedOperator<any, unknown>;
+/** What an operator's generator gave last, or `undefined` if it has to go on. */
+export type IOperatorResult = ReturnType<IAnyOperator["next"]> | undefined;
+
+/** Stops an operator, and drops what it still has to give. */
+export function close(operator: IAnyOperator) {
+  // One that yields in a `finally` block takes more than one return.
+  while (!operator.return().done);
+}
+
+/** Stops an operator because the pipeline failed. */
+export function fail(operator: IAnyOperator, error: unknown) {
+  try {
+    operator.throw(error);
+    close(operator);
+  } catch (closeError) {
+    // Most rethrow `error`, which is being reported already.
+    ignoreError(closeError);
+  }
+}
+
+/** For a message that isn't one of the protocol's. */
+export function unexpectedMessage(message: never): TypeError {
+  const { type } = message as { type?: unknown };
+  return new TypeError(
+    `An operator must yield a READ, WRITE, TAP or RESOLVE message, but got ${describe(type)} as its type`,
+  );
+}

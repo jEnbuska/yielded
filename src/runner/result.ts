@@ -19,7 +19,6 @@ import {
 import { every, find, first, last, some } from "../resolvers/pick.ts";
 import { consume, forEach } from "../resolvers/run.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
-import type { IPipeline } from "./pipeline.ts";
 
 const resolvers = {
   toArray,
@@ -43,6 +42,11 @@ const resolvers = {
   consume,
 };
 
+/** The pipeline itself, as `run` makes it. */
+type IPipeline = {
+  next(): Promise<IteratorResult<unknown, undefined>>;
+  return(): Promise<IteratorResult<unknown, undefined>>;
+};
 type IReadable = IPipeline & AsyncIterable<unknown>;
 type IResolver = (
   items: AsyncIterable<unknown>,

@@ -12,12 +12,12 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 `Yielded(source, …operators, options?)` is a runner (#421). The maintainer decided its shape, and a change that goes against one of these needs their OK:
 
 - **Every operator is a sync generator** (`operators/<name>.ts`) that yields one of four messages (`runner/protocol.ts`): `READ` an item, `WRITE` one to the next operator, `TAP` what a callback returned, `RESOLVE` a `Promise`. The protocol is meant to stay this simple and still do all that operators and the pipeline need: a new message or field needs the maintainer's OK.
-- **`Yielded.map(mapper)` returns a function that starts the generator** (`ICreateOperator`), not a running one, so that `parallel` can start several. It checks its arguments at once, and everything it remembers is inside the generator.
+- **An operator is a plain `function*`** that returns an `IYieldedOperator`, with no function around it and none inside. It checks its arguments before its first `yield`. The first `.next()` of each generator is called at the start, so they throw when `Yielded(…)` is called. Only `startable`, beside the list of operators in `Yielded.ts`, makes `Yielded.map(mapper)` a function that starts one, because `parallel` needs several.
 - **The output is always a `Promise`.** There is one pipeline, an async one, over sync and async sources alike, and no sync counterpart of anything. The library is for async work.
 - **Only `Yielded.resolve(operator)` awaits an item.** It wraps one operator and turns its `TAP`s and `WRITE`s of a `Promise` into `RESOLVE`s. Without it a `Promise` is an item, or an answer, like any other. So an operator whose callback gives an answer passes it through `TAP` (`filter`, `takeWhile`, `batch`, `tap`), and never branches on `Promise`s itself. A resolver's callback is never awaited.
 - **The end of the source is a `return()` at the operator's `READ`.** Its `finally` block is where it gives what it holds, by returning a last `WRITE` or by yielding. A failure, an abort included, is thrown at its `yield` instead, so an operator made of others can tell the two apart. One that returns from `finally` drops what it holds in a `catch` first, or it would hide the error (`batch`).
 - **To the runner there is a source, the options, and operators.** `Yielded.parallel(count, …)` is an operator like any other, a generator in the same protocol, and `run` never looks inside it or treats it apart.
-- **The runner is one simple loop, and it pulls** (`runner/pipeline.ts`). It starts at the last operator: one that reads sends the loop back to the operator before it, down to the source, and one that writes sends it forward. It makes no iterator, stage or wrapper per operator, and none around the source or the finished pipeline: the loop reads the source itself, at index `-1`, and what `Yielded(…)` returns has the loop's own `next` and `return`. Nothing is read from the top down, so an operator that wants nothing, such as `take(0)`, never reads the source.
+- **The runner is one simple `while` loop at the top level, in `run`** (`Yielded.ts`), over the generators themselves. It starts at the last one, and a READ sends it back to the one before, down to the source, and a WRITE forward, so it pulls: an operator that wants nothing, such as `take(0)`, never reads the source. Nothing stands between the loop and what it reads: no object, iterator or stage around an operator, the source or the finished pipeline.
 - **The loop checks the signal itself**, with a plain `signal.aborted`, at every step and after each await: there is no abort listener and no race. So an abort doesn't interrupt what the pipeline is awaiting: it is seen once that has settled. Without the `signal` option the loop checks a signal that is never aborted.
 - **Anything can run in `Yielded.parallel(count, …)`** (`operators/parallel.ts`), and it's up to the user not to put in it what gives a surprising result there (the maintainer's decision). It runs up to `count` copies of its operators, each with one item at a time, and starts a copy only when the others are all waiting or finished. So nothing is shared between copies: `take`, `batch` or an `index` counts per copy, and no operator gets special handling to hide that. It is never flattened into the operators around it.
 - **The time an item takes in the runner itself doesn't matter** (the maintainer's decision): keep the code simple rather than fast. The work is in what is awaited.
@@ -26,10 +26,10 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 Where things are:
 
-- `Yielded.ts`: the runner's entry: it reads the options, starts every operator up to its first `yield`, and makes the pipeline.
+- `Yielded.ts`: the runner, with its loop, and the list of operators.
 - `overloads.ts`: the typed signatures, for up to 30 operators. Its header says why they are overloads and why the longest comes first.
 - `types.ts`: the public types of the source, the options and the pipeline with its resolvers.
-- `runner/`: the protocol, the loop (`pipeline.ts`), an operator as the loop reads it (`step.ts`), what counts as a source and as a `signal` (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
+- `runner/`: the protocol, with how an operator is stopped (`protocol.ts`), what counts as a source and as a `signal` (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
 - `operators/`, `resolvers/`: one generator per operator, and the resolvers grouped by what they do.
 
 Rules:
@@ -37,13 +37,13 @@ Rules:
 - Operators are lazy: nothing runs until the pipeline is read. An operator that has to hold items back, such as `dropLast`, says so in its JSDoc.
 - Stopping early (`take`, `takeWhile`, `first`, `find`, `some`, `every`, an error, an abort) closes the source: its generator's `finally` blocks run.
 - Errors thrown by a callback or a source, and rejections in a `Yielded.resolve(…)`, reach the caller from the resolver, and no rejection is left unhandled.
-- Invalid arguments throw a `RangeError` or `TypeError` with a message that names the method and the value. An operator checks its arguments before it returns its generator function, so they throw where it is made.
+- Invalid arguments throw a `RangeError` or `TypeError` with a message that names the method and the value. An operator checks its arguments before its first `yield`, so they throw when `Yielded(…)` is called.
 
 ## Code style
 
 - **Functional by default.** Prefer small composable functions and closures to classes, imperative state machines or a check added for one bug.
 - **Each thing is done in one place.** Before adding logic, check that no other layer already does it. Only the loop knows whether the source is sync or async: operators and resolvers never branch on it.
-- **The same thing has the same name.** `signal` is the user's `AbortSignal`, `parallelCount` the number of awaits in flight, `source` only the pipeline's source, `iterator` that source opened, `step` an operator as the runner reads it.
+- **The same thing has the same name.** `signal` is the user's `AbortSignal`, `parallelCount` the number of awaits in flight, `source` only the pipeline's source, `iterator` that source opened, `generator` an operator that was started.
 - **No inline empty functions.** Catch a rejection that has nowhere to go with `ignoreError` (`utils/ignoreError.ts`), not `() => {}`.
 
 ## Runtimes

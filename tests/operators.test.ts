@@ -311,17 +311,19 @@ describe("an operator's arguments", () => {
     },
   );
 
-  test("a refused argument throws where the operator is made", () => {
-    expect(() => Yielded.take(-1)).toThrow(RangeError);
-  });
-
-  test("an argument that isn't an operator closes the source it was given", () => {
-    const pipeline = Yielded as unknown as (...args: unknown[]) => unknown;
-    const { source, log } = tracked([1, 2]);
-    source.next();
-    expect(() => pipeline(source, "no", Yielded.take(1))).toThrow(TypeError);
-    expect(log.closed).toBe(true);
-  });
+  test.each([
+    ["on its own", () => Yielded.take(-1)],
+    ["in a resolve", () => Yielded.resolve(Yielded.take(-1))],
+    ["in a block", () => Yielded.parallel(2, Yielded.take(-1))],
+  ])(
+    "a refused argument %s closes the source it was given",
+    (_where, create) => {
+      const { source, log } = tracked([1, 2]);
+      source.next();
+      expect(() => Yielded(source, create())).toThrow(RangeError);
+      expect(log.closed).toBe(true);
+    },
+  );
 
   test("flatMap rejects with a TypeError for a mapper that returns a string or a plain value", async () => {
     const text = Yielded(

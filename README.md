@@ -224,7 +224,7 @@ It also has `next()`, `return()`, and `[Symbol.asyncDispose]` for `await using`.
 
 Every one is a function on `Yielded`: `Yielded.map(mapper)`, `Yielded.take(count)`.
 
-- A count that isn't a number from 0 up throws a `RangeError`, and a callback that isn't a function a `TypeError`, where the operator is made.
+- A count that isn't a number from 0 up throws a `RangeError`, and a callback that isn't a function a `TypeError`, when `Yielded(…)` is called.
 - `flatMap`'s mapper must return an iterable or an iterator. A string or a plain value rejects with a `TypeError`.
 
 ## Resolvers
@@ -266,7 +266,7 @@ await Yielded([1, 3]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"), ["even"]);
 
 ## Errors
 
-An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument to `Yielded(…)` or to an operator throws at once.
+An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument to `Yielded(…)` or to an operator throws at once, when `Yielded(…)` is called.
 
 ## Writing an operator
 
@@ -296,23 +296,21 @@ await Yielded(["a", "b", "c", "d", "e"], everyOther).toArray();
 // => ["a", "c", "e"]
 ```
 
-Pass the function itself, not a call of it. One that takes arguments returns the generator function, typed as an `ICreateOperator`:
+Pass the function itself, not a call of it. One that takes arguments goes in a function that calls it:
 
 ```ts
-import type { ICreateOperator, IYieldedOperator } from "@jenbuska/yielded";
-
-function repeat<T>(times: number): ICreateOperator<T> {
-  return function* (): IYieldedOperator<T> {
-    while (true) {
-      const data = yield { type: "READ" };
-      for (let n = 0; n < times; n++) yield { type: "WRITE", data };
-    }
-  };
+function* repeat<T>(times: number): IYieldedOperator<T> {
+  while (true) {
+    const data = yield { type: "READ" };
+    for (let n = 0; n < times; n++) yield { type: "WRITE", data };
+  }
 }
 
-await Yielded(["a", "b"], repeat(2)).toArray();
+await Yielded(["a", "b"], () => repeat(2)).toArray();
 // => ["a", "a", "b", "b"]
 ```
+
+Its code up to the first `yield` runs when `Yielded(…)` is called, so that's the place to check its arguments.
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
 

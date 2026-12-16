@@ -1,40 +1,35 @@
-import type { ICreateOperator, IYieldedOperator } from "../runner/protocol.ts";
-import { started, startSteps, unknownMessage } from "../runner/step.ts";
+import {
+  fail,
+  unexpectedMessage,
+  type IAnyOperator,
+  type ICreateOperator,
+  type IYieldedOperator,
+} from "../runner/protocol.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 
-function* resolving(operator: unknown): IYieldedOperator<any, any> {
-  const [step] = startSteps("Yielded.resolve(operator)", [operator]);
-  function* run(): IYieldedOperator<any, any> {
-    let message;
-    while ((message = step!.read())) {
-      switch (message.type) {
-        case "READ":
-        case "RESOLVE":
-          step!.resume(yield message);
-          break;
-        case "WRITE":
-        case "TAP": {
-          let data: unknown = message.data;
-          if (isPromiseLike(data)) data = yield { type: "RESOLVE", data };
-          if (message.type === "TAP") step!.resume(data);
-          else yield { type: "WRITE", data };
-          break;
-        }
-        default:
-          throw unknownMessage(message);
+/** Runs `generator` on from `result`, and awaits each `Promise` it gives. */
+function* resolving(
+  generator: IAnyOperator,
+  result: ReturnType<IAnyOperator["next"]>,
+): IYieldedOperator<any, any> {
+  while (result.value) {
+    const message = result.value;
+    switch (message.type) {
+      case "READ":
+      case "RESOLVE":
+        result = generator.next(yield message);
+        break;
+      case "WRITE":
+      case "TAP": {
+        let data: unknown = message.data;
+        if (isPromiseLike(data)) data = yield { type: "RESOLVE", data };
+        if (message.type === "WRITE") yield { type: "WRITE", data };
+        result = generator.next(data);
+        break;
       }
+      default:
+        throw unexpectedMessage(message);
     }
-  }
-  try {
-    yield started;
-    yield* run();
-  } catch (error) {
-    step!.fail(error);
-    throw error;
-  } finally {
-    // The source ended at a READ: the operator may hold something to give.
-    step!.end();
-    yield* run();
   }
 }
 
@@ -45,8 +40,17 @@ function* resolving(operator: unknown): IYieldedOperator<any, any> {
  * item. One is awaited at a time, in order, unless it's inside
  * `Yielded.parallel(count, …)`.
  */
-export function resolve<TIn, TOut = TIn>(
+export function* resolve<TIn, TOut = TIn>(
   operator: ICreateOperator<TIn, TOut>,
-): ICreateOperator<TIn, Awaited<TOut>> {
-  return () => resolving(operator);
+): IYieldedOperator<TIn, Awaited<TOut>> {
+  const generator = operator();
+  try {
+    yield* resolving(generator, generator.next());
+  } catch (error) {
+    fail(generator, error);
+    throw error;
+  } finally {
+    // The source ended at a READ: the operator may hold something to give.
+    yield* resolving(generator, generator.return());
+  }
 }
