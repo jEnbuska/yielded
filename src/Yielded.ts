@@ -39,7 +39,6 @@ import { ignoreError } from "./utils/ignoreError.ts";
 const defaultSignal = new AbortController().signal;
 
 type IResult = IteratorResult<unknown, undefined>;
-const finished = { done: true, value: undefined } as const;
 
 /**
  * The options are the last argument, when it isn't an operator. A generator
@@ -64,28 +63,32 @@ function split(rest: unknown[]) {
  * The runner. To it there is a source, a signal, and operators:
  * `Yielded.parallel(count, …)` is one like any other.
  *
- * The loop in `read` starts at the last operator and does what its message
- * says, so it pulls, and one that wants nothing, such as `take(0)`, never
- * reaches the source:
+ * One value is in the pipeline at a time: `data`, at the operator `index`. The
+ * loop in `read` gives it to that operator, and the message it gets back says
+ * where to go next:
  *
- * - READ: go back to the operator before it. Before the first is the source;
- * - WRITE: go on to the next operator with the item, and out after the last;
- * - TAP: give it its data back;
- * - RESOLVE: await its data, and give it what that resolves to;
- * - nothing more: close what is before it, and tell the next one.
+ * - READ: to the operator before it, or to the source before the first;
+ * - WRITE: to the next operator with the item, or out after the last;
+ * - TAP: to the same one, with its data as it is;
+ * - RESOLVE: to the same one, with what its data resolves to;
+ * - no message: it has finished. What is before it is closed, and the next
+ *   operator is told that there is nothing more.
+ *
+ * It starts at the last operator, so one that wants nothing, such as
+ * `take(0)`, never reaches the source.
  */
 function run(source: unknown, ...rest: unknown[]): unknown {
   const { operators, signal } = split(rest);
   if (operators.length === 0) operators.push(() => map((item) => item));
   const generators: IAnyOperator[] = [];
-  /** The message each generator gave last, or `undefined` if it has to go on. */
-  const results: IOperatorResult[] = [];
+  /** The first message of each, until the loop gets to it. */
+  const started: IOperatorResult[] = [];
   try {
     for (const operator of operators) {
       const generator = operator();
       generators.push(generator);
-      // The first message. One that refuses its arguments throws here.
-      results.push(generator.next());
+      // One that refuses its arguments throws here.
+      started.push(generator.next());
     }
   } catch (error) {
     // A source that is an iterator is open already.
@@ -107,23 +110,29 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   };
   /** Closes what operator `index` reads from, the nearest first. */
   const closeBefore = async (index: number) => {
-    for (let at = index - 1; at >= 0; at--) {
-      results[at] = finished;
-      close(generators[at]!);
+    for (const generator of generators.slice(0, index).reverse()) {
+      close(generator);
     }
     await closeSource();
   };
 
   const read = async (): Promise<IResult> => {
     let index = last;
+    let data: unknown;
+    let isEnded = false;
     while (true) {
       if (signal.aborted) throw signal.reason;
-      const { value: message } = (results[index] ??= generators[index]!.next());
+      const generator = generators[index]!;
+      const { value: message } =
+        started[index] ?? (isEnded ? generator.return() : generator.next(data));
+      started[index] = undefined;
+      data = undefined;
+      isEnded = false;
       if (!message) {
         await closeBefore(index);
-        if (index === last) return finished;
+        if (index === last) return { done: true, value: undefined };
         index++;
-        results[index] = generators[index]!.return();
+        isEnded = true;
         continue;
       }
       switch (message.type) {
@@ -135,28 +144,22 @@ function run(source: unknown, ...rest: unknown[]): unknown {
           isSourceOpen = false;
           iterator ??= open(await source);
           const item = await iterator.next();
-          isSourceOpen = !item.done;
-          if (signal.aborted) throw signal.reason;
-          results[0] = item.done
-            ? generators[0]!.return()
-            : generators[0]!.next(item.value);
+          isEnded = item.done === true;
+          isSourceOpen = !isEnded;
+          data = item.value;
           break;
         }
         case "WRITE":
-          results[index] = undefined;
           if (index === last) return { done: false, value: message.data };
           index++;
-          results[index] = generators[index]!.next(message.data);
+          data = message.data;
           break;
         case "TAP":
-          results[index] = generators[index]!.next(message.data);
+          data = message.data;
           break;
-        case "RESOLVE": {
-          const data: unknown = await message.data;
-          if (signal.aborted) throw signal.reason;
-          results[index] = generators[index]!.next(data);
+        case "RESOLVE":
+          data = await message.data;
           break;
-        }
         default:
           throw unexpectedMessage(message);
       }
@@ -177,7 +180,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
         try {
           return await read();
         } catch (error) {
-          results.fill(finished);
+          started.length = 0;
           for (const generator of generators.toReversed())
             fail(generator, error);
           await closeSource().catch(ignoreError);
@@ -186,8 +189,9 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       }),
     return: () =>
       inTurn(async () => {
+        started.length = 0;
         await closeBefore(generators.length);
-        return finished;
+        return { done: true, value: undefined };
       }),
   });
 }

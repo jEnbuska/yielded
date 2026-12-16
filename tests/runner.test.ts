@@ -87,6 +87,76 @@ describe("the runner reads only what the last operator needs", () => {
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
+  test("one value goes down the pipeline at a time", async () => {
+    const { source, log } = tracked();
+    const trace: string[] = [];
+    /** `operator`, with each message it gives the runner written down. */
+    const traced = <TIn, TOut>(
+      name: string,
+      operator: ICreateOperator<TIn, TOut>,
+    ) =>
+      function* (): IYieldedOperator<TIn, TOut> {
+        const generator = operator();
+        let result = generator.next();
+        while (!result.done) {
+          trace.push(`${name} ${result.value.type}`);
+          result = generator.next(yield result.value);
+        }
+        trace.push(`${name} DONE`);
+      };
+    const pipeline = Yielded(
+      source,
+      traced(
+        "map",
+        Yielded.map((n: number) => n * 10),
+      ),
+      traced("resolve", Yielded.resolve(Yielded.map((n: number) => later(n)))),
+      traced(
+        "filter",
+        Yielded.filter((n: number) => n === 20),
+      ),
+      traced("take", Yielded.take<number>(1)),
+    );
+    // The first message of each is asked for when `Yielded(…)` is called.
+    expect(trace.splice(0)).toEqual([
+      "map READ",
+      "resolve READ",
+      "filter READ",
+      "take READ",
+    ]);
+    expect(await pipeline.toArray()).toEqual([20]);
+    expect(trace).toEqual([
+      // 1, which the filter leaves out
+      "map WRITE",
+      "resolve RESOLVE",
+      "resolve WRITE",
+      "filter TAP",
+      "filter READ",
+      "resolve READ",
+      "map READ",
+      // 2, which it gives on
+      "map WRITE",
+      "resolve RESOLVE",
+      "resolve WRITE",
+      "filter TAP",
+      "filter WRITE",
+      "take WRITE",
+      "take DONE",
+    ]);
+    expect(log).toEqual({ reads: 2, closed: true });
+  });
+
+  test("after return() nothing is read", async () => {
+    const { source, log } = tracked();
+    const pipeline = Yielded(
+      source,
+      Yielded.map((n) => n),
+    );
+    await pipeline.return();
+    expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+    expect(log.reads).toBe(0);
+  });
+
   test("takeWhile reads up to the item that stops it and closes the source", async () => {
     const { source, log } = tracked();
     const result = await Yielded(
