@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
 import { later, tracked } from "./utils.ts";
 
-// Yielded.parallel(count, …operators): each Yielded.resolve(operator) inside it
-// has up to `count` items in flight at once and gives each on as it settles.
+// Yielded.parallel(count, …operators) runs up to `count` copies of its operators,
+// each with one item at a time, and gives each item on as it's ready.
 
 /** A mapper that takes `ms(n)` milliseconds and records how many run at once. */
 function slow(ms: (n: number) => number = () => 10) {
@@ -70,21 +70,37 @@ describe("a resolve inside parallel", () => {
     expect(log).toEqual({ reads: 3, closed: true });
   });
 
-  test("every resolve in the block has its own `count`", async () => {
-    const first = slow();
-    const second = slow((n) => 20 - n);
+  test("`count` is for the block, however many resolves are in it", async () => {
+    const { mapper, log } = slow((n) => 5 + n);
     const result = Yielded(
       [1, 2, 3, 4, 5, 6],
       Yielded.parallel(
         2,
-        Yielded.resolve(Yielded.map(first.mapper)),
+        Yielded.resolve(Yielded.map(mapper)),
         Yielded.filter((n) => n !== 3),
-        Yielded.resolve(Yielded.map(second.mapper)),
+        Yielded.resolve(Yielded.map(mapper)),
       ),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 4, 5, 6]);
-    expect(first.log.most).toBe(2);
-    expect(second.log.most).toBe(2);
+    expect(log.most).toBe(2);
+  });
+
+  test("an item goes through the whole block without waiting for the others", async () => {
+    const order: string[] = [];
+    const step = (name: string) => async (n: number) => {
+      await later(undefined, n);
+      order.push(`${name} ${n}`);
+      return n;
+    };
+    await Yielded(
+      [40, 5],
+      Yielded.parallel(
+        2,
+        Yielded.resolve(Yielded.map(step("first"))),
+        Yielded.resolve(Yielded.map(step("second"))),
+      ),
+    ).consume();
+    expect(order).toEqual(["first 5", "second 5", "first 40", "second 40"]);
   });
 
   test("a resolve after the block is one at a time again", async () => {
@@ -100,17 +116,18 @@ describe("a resolve inside parallel", () => {
     expect(after.log.most).toBe(1);
   });
 
-  test("a block inside a block uses its own count", async () => {
+  test("each copy of a block inside a block has its own count", async () => {
     const { mapper, log } = slow();
+    const numbers = Array.from({ length: 12 }, (_, index) => index);
     const result = Yielded(
-      [1, 2, 3, 4, 5, 6],
+      numbers,
       Yielded.parallel(
-        5,
+        3,
         Yielded.parallel(2, Yielded.resolve(Yielded.map(mapper))),
       ),
     ).toArray();
-    expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(log.most).toBe(2);
+    expect((await result).toSorted((a, b) => a - b)).toEqual(numbers);
+    expect(log.most).toBe(6);
   });
 
   test("works over an async source", async () => {
@@ -149,37 +166,48 @@ describe("a parallel block", () => {
     expect(promises).toEqual([expect.any(Promise), expect.any(Promise)]);
   });
 
-  test("gives what its operators hold when the source ends", async () => {
-    const { mapper, log } = slow((n) => n);
+  test("gives what each copy holds when the source ends", async () => {
+    const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
       Yielded.parallel(
         3,
         Yielded.resolve(Yielded.map(mapper)),
-        Yielded.batch((group) => group.length < 2),
-        Yielded.map((group) => group.join("+")),
+        Yielded.batch(() => true),
       ),
     ).toArray();
-    expect(await result).toEqual(["10+20", "30"]);
-    expect(log.most).toBe(3);
+    expect((await result).toSorted()).toEqual([[10], [20], [30]]);
   });
 
-  test("asks a predicate in a resolve for one answer at a time", async () => {
-    const { mapper, log } = slow();
+  test.each([
+    ["filter", Yielded.filter],
+    ["tap", Yielded.tap],
+    ["takeWhile", Yielded.takeWhile],
+  ] as const)(
+    "runs the callback of a resolved %s concurrently",
+    async (_name, create) => {
+      const { mapper, log } = slow();
+      const result = Yielded(
+        [1, 2, 3, 4, 5, 6],
+        Yielded.parallel(3, Yielded.resolve(create(mapper))),
+      ).toArray();
+      expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(log.most).toBe(3);
+    },
+  );
+
+  test("gives the items an async filter keeps, as it answers", async () => {
     const result = Yielded(
-      [1, 2, 3, 4],
+      [40, 15, 20, 5],
       Yielded.parallel(
-        3,
-        Yielded.resolve(
-          Yielded.filter(async (n) => (await mapper(n)) % 2 === 0),
-        ),
+        4,
+        Yielded.resolve(Yielded.filter((n) => later(n !== 20, n))),
       ),
     ).toArray();
-    expect(await result).toEqual([2, 4]);
-    expect(log.most).toBe(1);
+    expect(await result).toEqual([5, 15, 40]);
   });
 
-  test("closes the source once its own take has what it needs", async () => {
+  test("each copy has its own take, and the source is closed after the last", async () => {
     const { source, log } = tracked();
     const { mapper } = slow();
     const result = Yielded(
@@ -190,8 +218,19 @@ describe("a parallel block", () => {
         Yielded.take(2),
       ),
     ).toArray();
-    expect(await result).toHaveLength(2);
-    expect(log.closed).toBe(true);
+    expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(log).toEqual({ reads: 6, closed: true });
+  });
+
+  test("with nothing to await runs every item through one copy", async () => {
+    const result = Yielded(
+      ["a", "b", "c"],
+      Yielded.parallel(
+        3,
+        Yielded.map((text, index) => `${index}:${text}`),
+      ),
+    ).toArray();
+    expect(await result).toEqual(["0:a", "1:b", "2:c"]);
   });
 
   test("is one operator, which pulls the ones before it", async () => {

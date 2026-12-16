@@ -9,7 +9,7 @@
 // The longest overload comes first. With the options as an optional last
 // parameter, a shorter overload first would take the last operator for the
 // options, and that operator's callback would lose its types.
-import type { IYieldedOperator } from "./runner/protocol.ts";
+import type { ICreateOperator } from "./runner/protocol.ts";
 import type {
   ISourceItem,
   IYielded,
@@ -20,7 +20,7 @@ import type {
 type Src = IYieldedSource;
 type Opt = IYieldedOptions;
 type T0<S extends Src> = ISourceItem<S>;
-type Op<TIn, TOut> = IYieldedOperator<TIn, TOut>;
+type Op<TIn, TOut> = ICreateOperator<TIn, TOut>;
 
 // prettier-ignore
 export interface IYieldedPipe {

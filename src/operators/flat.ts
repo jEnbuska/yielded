@@ -1,4 +1,4 @@
-import { type IYieldedOperator } from "../runner/protocol.ts";
+import type { ICreateOperator, IYieldedOperator } from "../runner/protocol.ts";
 
 /** `depth` as `Array.prototype.flat` reads it: 1 by default, `NaN` as 0. */
 function toFlatDepth(depth: number | undefined): number {
@@ -11,17 +11,18 @@ function toFlatDepth(depth: number | undefined): number {
  * Flattens the items that are arrays, `depth` levels deep, as
  * `Array.prototype.flat` does. Other iterables are given as they are.
  */
-export function* flat<T, const Depth extends number = 1>(
+export function flat<T, const Depth extends number = 1>(
   depth?: Depth,
-): IYieldedOperator<T, FlatArray<T[], Depth>> {
+): ICreateOperator<T, FlatArray<T[], Depth>> {
   const flatDepth = toFlatDepth(depth);
-
-  while (true) {
-    const next = yield { type: "READ" };
-    const items: FlatArray<T[], Depth>[] =
-      Array.isArray(next) && flatDepth > 0
-        ? next.flat(flatDepth - 1)
-        : [next as FlatArray<T[], Depth>];
-    for (const data of items) yield { type: "WRITE", data };
-  }
+  return function* (): IYieldedOperator<T, FlatArray<T[], Depth>> {
+    while (true) {
+      const next = yield { type: "READ" };
+      const items: FlatArray<T[], Depth>[] =
+        Array.isArray(next) && flatDepth > 0
+          ? next.flat(flatDepth - 1)
+          : [next as FlatArray<T[], Depth>];
+      for (const data of items) yield { type: "WRITE", data };
+    }
+  };
 }

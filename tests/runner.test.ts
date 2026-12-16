@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { Yielded, type IYieldedOperator } from "../src/index.ts";
+import {
+  Yielded,
+  type ICreateOperator,
+  type IYieldedOperator,
+} from "../src/index.ts";
 import { later, tracked, trackedAsync } from "./utils.ts";
 
 // What the runner itself decides: what it reads, awaits and closes, what its
@@ -246,7 +250,7 @@ describe("errors reach the caller, and the source is closed", () => {
       yield 1;
       throw error;
     })();
-    await expect(Yielded(failing, closing()).toArray()).rejects.toBe(error);
+    await expect(Yielded(failing, closing).toArray()).rejects.toBe(error);
     expect(operator.closed).toBe(true);
   });
 
@@ -268,13 +272,21 @@ describe("errors reach the caller, and the source is closed", () => {
 });
 
 describe("an operator", () => {
-  test("works in one pipeline only", async () => {
-    const double = Yielded.map((n: number) => n * 2);
-    expect(await Yielded([1, 2], double).toArray()).toEqual([2, 4]);
-    expect(() => Yielded([1, 2], double)).toThrow(TypeError);
-    expect(() => Yielded([1, 2], double)).toThrow("one pipeline only");
-    expect(() => Yielded([1, 2], Yielded.resolve(double))).toThrow(
-      "one pipeline only",
+  test("can run in more than one pipeline, each from the start", async () => {
+    const firstTwo = Yielded.take<number>(2);
+    expect(await Yielded([1, 2, 3], firstTwo).toArray()).toEqual([1, 2]);
+    expect(await Yielded([4, 5, 6], firstTwo).toArray()).toEqual([4, 5]);
+    expect(await Yielded([7, 8, 9], firstTwo, firstTwo).toArray()).toEqual([
+      7, 8,
+    ]);
+  });
+
+  test("passed already called throws a TypeError, also as the last argument", () => {
+    const pipeline = Yielded as unknown as (...args: unknown[]) => unknown;
+    const called = Yielded.map((n: number) => n)();
+    expect(() => pipeline([1], called)).toThrow("operator 1 must be");
+    expect(() => pipeline([1], called, Yielded.take(1))).toThrow(
+      "operator 1 must be",
     );
   });
 
@@ -286,7 +298,7 @@ describe("an operator", () => {
         yield { type: "WRITE", data };
       }
     }
-    expect(await Yielded([7, 8], twice()).toArray()).toEqual([7, 7, 8, 8]);
+    expect(await Yielded([7, 8], twice).toArray()).toEqual([7, 7, 8, 8]);
   });
 
   test("gives what it holds when the source ends, returned or yielded", async () => {
@@ -308,12 +320,10 @@ describe("an operator", () => {
       }
     }
     const plusOne = () => Yielded.map((n: number) => n + 1);
-    expect(await Yielded([1, 2], returned(), plusOne()).toArray()).toEqual([4]);
-    expect(await Yielded([1, 2], yielded(), plusOne()).toArray()).toEqual([
-      3, 2,
-    ]);
+    expect(await Yielded([1, 2], returned, plusOne()).toArray()).toEqual([4]);
+    expect(await Yielded([1, 2], yielded, plusOne()).toArray()).toEqual([3, 2]);
     expect(
-      await Yielded([1, 2], Yielded.resolve(yielded()), plusOne()).toArray(),
+      await Yielded([1, 2], Yielded.resolve(yielded), plusOne()).toArray(),
     ).toEqual([3, 2]);
   });
 
@@ -329,7 +339,7 @@ describe("an operator", () => {
         log.closed = true;
       }
     }
-    const stopped = Yielded([1, 2, 3], holding(), Yielded.take(1));
+    const stopped = Yielded([1, 2, 3], holding, Yielded.take(1));
     expect(await stopped.toArray()).toEqual([1]);
     // The generator is returned at that last WRITE, so it goes no further.
     expect(log.closed).toBe(false);
@@ -344,7 +354,7 @@ describe("an operator", () => {
         yield { type: "WRITE", data };
       }
     }
-    expect(await Yielded([1, 2], paused()).toArray()).toEqual([1, 2]);
+    expect(await Yielded([1, 2], paused).toArray()).toEqual([1, 2]);
     expect(waited).toEqual(["for 1", "for 2"]);
   });
 
@@ -355,8 +365,8 @@ describe("an operator", () => {
       tapped.push(yield { type: "TAP", data: later("answer") });
       yield { type: "WRITE", data };
     }
-    await Yielded([1], tapping()).consume();
-    await Yielded([1], Yielded.resolve(tapping())).consume();
+    await Yielded([1], tapping).consume();
+    await Yielded([1], Yielded.resolve(tapping)).consume();
     expect(tapped).toEqual([expect.any(Promise), "answer"]);
   });
 
@@ -369,7 +379,7 @@ describe("an operator", () => {
     const tap = () => Yielded.tap((n: number) => seen.push(n));
     const pipeline = Yielded(
       [1],
-      Yielded.parallel(2, Yielded.resolve(prepend()), tap()),
+      Yielded.parallel(2, Yielded.resolve(prepend), tap()),
     );
     expect(seen).toEqual([]);
     expect(await pipeline.toArray()).toEqual([0, 1]);
@@ -377,17 +387,16 @@ describe("an operator", () => {
   });
 
   test("that yields no message of the protocol rejects with a TypeError", async () => {
-    const wrong = () =>
-      (function* () {
-        yield { type: "NEXT" };
-      })() as unknown as IYieldedOperator<number>;
+    const wrong = function* () {
+      yield { type: "NEXT" };
+    } as unknown as ICreateOperator<number>;
     const message = 'READ, WRITE, TAP or RESOLVE message, but got "NEXT"';
-    await expect(Yielded([1], wrong()).toArray()).rejects.toThrow(message);
+    await expect(Yielded([1], wrong).toArray()).rejects.toThrow(message);
     await expect(
-      Yielded([1], Yielded.parallel(2, wrong())).toArray(),
+      Yielded([1], Yielded.parallel(2, wrong)).toArray(),
     ).rejects.toThrow(message);
     await expect(
-      Yielded([1], Yielded.resolve(wrong())).toArray(),
+      Yielded([1], Yielded.resolve(wrong)).toArray(),
     ).rejects.toThrow(message);
   });
 });

@@ -1,5 +1,5 @@
 import { assertIsCallback } from "../utils/callback.ts";
-import { type IYieldedOperator } from "../runner/protocol.ts";
+import type { ICreateOperator, IYieldedOperator } from "../runner/protocol.ts";
 
 /**
  * Gives the items `predicate` returns a truthy value for. A `Promise` is
@@ -7,20 +7,22 @@ import { type IYieldedOperator } from "../runner/protocol.ts";
  */
 export function filter<T, TOut extends T>(
   predicate: (next: T, index: number) => next is TOut,
-): IYieldedOperator<T, TOut>;
+): ICreateOperator<T, TOut>;
 export function filter<T>(
   predicate: (next: T, index: number) => unknown,
-): IYieldedOperator<T>;
-export function* filter<T>(
+): ICreateOperator<T>;
+export function filter<T>(
   predicate: (next: T, index: number) => unknown,
-): IYieldedOperator<T> {
+): ICreateOperator<T> {
   assertIsCallback("filter", "predicate", predicate);
-  let index = 0;
+  return function* (): IYieldedOperator<T> {
+    let index = 0;
 
-  while (true) {
-    const data = yield { type: "READ" };
-    if (yield { type: "TAP", data: predicate(data, index++) }) {
-      yield { type: "WRITE", data };
+    while (true) {
+      const data = yield { type: "READ" };
+      if (yield { type: "TAP", data: predicate(data, index++) }) {
+        yield { type: "WRITE", data };
+      }
     }
-  }
+  };
 }

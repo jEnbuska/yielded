@@ -26,7 +26,7 @@ await Yielded(
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
 - **Awaits where you say so:** `Yielded.resolve(operator)` awaits what that operator's callback returns. Nothing else awaits an item.
-- **Concurrent where you say so:** `Yielded.parallel(count, …)` keeps up to `count` of them in flight.
+- **Concurrent where you say so:** `Yielded.parallel(count, …)` runs any operators on up to `count` items at once.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
 - **Zero dependencies.**
@@ -61,7 +61,7 @@ Yielded(source, ...operators, options?).resolver()
 ```
 
 - **`source`:** an iterable, an iterator, an async iterable, or a `Promise` of any of them.
-- **`operators`:** up to 30, each made by a function on `Yielded`, such as `Yielded.map(mapper)`. An operator works in one pipeline only: call `Yielded.map(mapper)` again for the next one.
+- **`operators`:** up to 30, each made by a function on `Yielded`, such as `Yielded.map(mapper)`. One kept in a variable can be used in any number of pipelines.
 - **`options`:** optional, and always last: `{ signal }`.
 - **A resolver** reads the pipeline and returns a `Promise` of its result, whatever the source is. For work with nothing to await, the native [iterator helpers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator) are sync and faster.
 
@@ -124,7 +124,7 @@ await Yielded(
 
 ### `Yielded.parallel(count, …operators)`
 
-Inside the block, what each `Yielded.resolve(operator)` gives is awaited up to `count` items at a time, and given on as it settles, so not in the source's order. `count` is an integer from 1 to 50.
+Runs its operators on up to `count` items at once, and gives each item on as it's ready, so not in the source's order. `count` is an integer from 1 to 50.
 
 ```ts
 const wait = async (ms) => {
@@ -142,24 +142,23 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait))).toArray();
 // => [30, 10, 20]
 ```
 
-- The block is one operator made of its own. Every operator in it runs as it would outside: one that isn't in a `Yielded.resolve(…)` is not awaited.
-- **An async predicate runs one at a time, in a block too.** `filter`, `takeWhile`, `batch` and `tap` need the answer for one item before they can read the next. To test items concurrently, ask in a `map`, then filter on the answer:
+The block runs up to `count` copies of its operators, each with one item at a time. While one copy waits in a `Yielded.resolve(…)`, the next copy reads the next item. Any operator can run in it, an async predicate included:
 
-  ```ts
-  await Yielded(
-    [1, 2, 3, 4],
-    Yielded.parallel(
-      2,
-      Yielded.resolve(Yielded.map(async (n) => ({ n, keep: await isEven(n) }))),
-      Yielded.filter(({ keep }) => keep),
-      Yielded.map(({ n }) => n),
-    ),
-  ).toArray();
-  // => [2, 4]
-  ```
+```ts
+await Yielded(
+  [30, 10, 20],
+  Yielded.parallel(
+    3,
+    Yielded.resolve(Yielded.filter(async (ms) => (await wait(ms)) !== 20)),
+  ),
+).toArray();
+// => [10, 30]
+```
 
+- **Each copy remembers only its own items.** So `take`, `takeWhile`, `drop`, `dropLast`, `batch`, `mapPairwise` and a callback's `index` count per copy: a `take(2)` in a block of 3 can give 6 items. Put them before or after the block to count all of the items.
+- One that isn't in a `Yielded.resolve(…)` is not awaited, as outside the block. With nothing to await, every item goes through the first copy.
+- `count` is for the whole block, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
 - The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
-- Each `Yielded.resolve(…)` in a block has its own `count`, and the source is read up to `count` items ahead.
 - When an item rejects, the resolver rejects with that error, the source is closed and no further item is started.
 
 ### Stopping with a signal
@@ -207,25 +206,25 @@ It also has `next()`, `return()`, and `[Symbol.asyncDispose]` for `await using`.
 
 ## Operators
 
-| Operator                      | Gives                                                                                          | Example                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `map(mapper)`                 | what `mapper(item, index)` returns                                                             | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
-| `filter(predicate)`           | the items `predicate(item, index)` is truthy for; a type guard narrows the type                | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
-| `tap(callback)`               | every item unchanged, after calling `callback(item, index)`                                    | `tap(console.log)`                                                   |
-| `take(count)`                 | the first `count` items, then closes the source                                                | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
-| `takeWhile(predicate)`        | items until `predicate(item, index)` is falsy, then closes the source                          | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
-| `drop(count)`                 | every item after the first `count`                                                             | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
-| `dropLast(count)`             | every item but the last `count`; it holds `count` items back                                   | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
-| `flat(depth?)`                | the items of each item that is an array, `depth` levels deep (1 by default)                    | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
-| `flatMap(mapper)`             | each item of the iterable or iterator `mapper(item, index)` returns                            | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
-| `mapPairwise(mapper)`         | what `mapper(previous, next)` returns for each item and the one before it                      | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
-| `batch(predicate)`            | arrays of items; a falsy `predicate(group, next, index)` starts a new group                    | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
-| `resolve(operator)`           | what the operator gives, with its callback's `Promise`s awaited                                | see above                                                            |
-| `parallel(count, …operators)` | what its operators give, with each `resolve` among them awaiting up to `count` items at a time | see above                                                            |
+| Operator                      | Gives                                                                           | Example                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `map(mapper)`                 | what `mapper(item, index)` returns                                              | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
+| `filter(predicate)`           | the items `predicate(item, index)` is truthy for; a type guard narrows the type | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
+| `tap(callback)`               | every item unchanged, after calling `callback(item, index)`                     | `tap(console.log)`                                                   |
+| `take(count)`                 | the first `count` items, then closes the source                                 | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
+| `takeWhile(predicate)`        | items until `predicate(item, index)` is falsy, then closes the source           | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
+| `drop(count)`                 | every item after the first `count`                                              | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
+| `dropLast(count)`             | every item but the last `count`; it holds `count` items back                    | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
+| `flat(depth?)`                | the items of each item that is an array, `depth` levels deep (1 by default)     | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
+| `flatMap(mapper)`             | each item of the iterable or iterator `mapper(item, index)` returns             | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
+| `mapPairwise(mapper)`         | what `mapper(previous, next)` returns for each item and the one before it       | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
+| `batch(predicate)`            | arrays of items; a falsy `predicate(group, next, index)` starts a new group     | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
+| `resolve(operator)`           | what the operator gives, with its callback's `Promise`s awaited                 | see above                                                            |
+| `parallel(count, …operators)` | what its operators give, run on up to `count` items at once                     | see above                                                            |
 
 Every one is a function on `Yielded`: `Yielded.map(mapper)`, `Yielded.take(count)`.
 
-- A count that isn't a number from 0 up throws a `RangeError`, and a callback that isn't a function a `TypeError`, when `Yielded(…)` is called.
+- A count that isn't a number from 0 up throws a `RangeError`, and a callback that isn't a function a `TypeError`, where the operator is made.
 - `flatMap`'s mapper must return an iterable or an iterator. A string or a plain value rejects with a `TypeError`.
 
 ## Resolvers
@@ -267,11 +266,11 @@ await Yielded([1, 3]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"), ["even"]);
 
 ## Errors
 
-An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument to `Yielded(…)` or to an operator throws at once, when `Yielded(…)` is called.
+An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument to `Yielded(…)` or to an operator throws at once.
 
 ## Writing an operator
 
-An operator is a sync generator. It yields a message that says what it needs next:
+An operator is a sync generator function, which a pipeline starts. It yields a message that says what it needs next:
 
 | Message                     | Meaning                                                                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -293,8 +292,26 @@ function* everyOther<T>(): IYieldedOperator<T> {
   }
 }
 
-await Yielded(["a", "b", "c", "d", "e"], everyOther()).toArray();
+await Yielded(["a", "b", "c", "d", "e"], everyOther).toArray();
 // => ["a", "c", "e"]
+```
+
+Pass the function itself, not a call of it. One that takes arguments returns the generator function, typed as an `ICreateOperator`:
+
+```ts
+import type { ICreateOperator, IYieldedOperator } from "@jenbuska/yielded";
+
+function repeat<T>(times: number): ICreateOperator<T> {
+  return function* (): IYieldedOperator<T> {
+    while (true) {
+      const data = yield { type: "READ" };
+      for (let n = 0; n < times; n++) yield { type: "WRITE", data };
+    }
+  };
+}
+
+await Yielded(["a", "b"], repeat(2)).toArray();
+// => ["a", "a", "b", "b"]
 ```
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
@@ -313,7 +330,7 @@ function* withTotal(): IYieldedOperator<number> {
   }
 }
 
-await Yielded([1, 2, 3], withTotal()).toArray();
+await Yielded([1, 2, 3], withTotal).toArray();
 // => [1, 2, 3, 6]
 ```
 

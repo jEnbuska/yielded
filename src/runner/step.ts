@@ -1,6 +1,7 @@
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import type { IYieldedHandleNext, IYieldedOperator } from "./protocol.ts";
+import { isIterator } from "./source.ts";
 
 export type IAnyOperator = IYieldedOperator<any, unknown>;
 type IMessage = IYieldedHandleNext<unknown>;
@@ -10,11 +11,8 @@ export type IStep = ReturnType<typeof createStep>;
 
 const finished: IState = { done: true, value: undefined };
 
-// An operator is a generator object, so it can run in one pipeline only.
-const used = new WeakSet<object>();
-
 /** One operator, started up to its first `yield`, as a runner reads it. */
-function createStep(operator: IAnyOperator) {
+export function createStep(operator: IAnyOperator) {
   // `undefined` once it has given an item: it goes on when it's read again.
   let state: IState | undefined = operator.next();
   const close = () => {
@@ -56,27 +54,19 @@ function createStep(operator: IAnyOperator) {
 
 /**
  * Starts the operators up to their first `yield`, which reads no item and
- * calls no callback: it checks their arguments. `where` names the call in
- * the error for an argument that isn't an operator, or is one already used.
+ * calls no callback. `where` names the call in the error for an argument that
+ * isn't an operator.
  */
 export function startSteps(where: string, operators: unknown[]): IStep[] {
   return operators.map((operator, index) => {
-    const isOperator =
-      typeof operator === "object" &&
-      operator !== null &&
-      typeof (operator as IAnyOperator).next === "function";
-    if (!isOperator) {
-      throw new TypeError(
-        `${where}: operator ${index + 1} must be an operator, such as Yielded.map(mapper), but got ${describe(operator)}`,
-      );
+    const started: unknown =
+      typeof operator === "function" ? operator() : operator;
+    if (typeof operator === "function" && isIterator(started)) {
+      return createStep(started as IAnyOperator);
     }
-    if (used.has(operator)) {
-      throw new TypeError(
-        `${where}: operator ${index + 1} is already in a pipeline. An operator works in one pipeline only: call Yielded.map(mapper) again for the next one`,
-      );
-    }
-    used.add(operator);
-    return createStep(operator as IAnyOperator);
+    throw new TypeError(
+      `${where}: operator ${index + 1} must be an operator, such as Yielded.map(mapper), or a generator function, but got ${describe(operator)}`,
+    );
   });
 }
 

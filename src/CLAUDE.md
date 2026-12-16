@@ -4,7 +4,7 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 ## Public API
 
-- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource` and `IYieldedOptions` types. Anything else in `src/` is internal and may change freely.
+- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded`, `ICreateOperator`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource` and `IYieldedOptions` types. Anything else in `src/` is internal and may change freely.
 - A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK. The version number is the user's, in the release PR.
 
 ## The runner
@@ -12,13 +12,15 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 `Yielded(source, …operators, options?)` is a runner (#421). The maintainer decided its shape, and a change that goes against one of these needs their OK:
 
 - **Every operator is a sync generator** (`operators/<name>.ts`) that yields one of four messages (`runner/protocol.ts`): `READ` an item, `WRITE` one to the next operator, `TAP` what a callback returned, `RESOLVE` a `Promise`. The protocol is meant to stay this simple and still do all that operators and the pipeline need: a new message or field needs the maintainer's OK.
+- **`Yielded.map(mapper)` returns a function that starts the generator** (`ICreateOperator`), not a running one, so that `parallel` can start several. It checks its arguments at once, and everything it remembers is inside the generator.
 - **The output is always a `Promise`.** There is one pipeline, an async one, over sync and async sources alike, and no sync counterpart of anything. The library is for async work.
 - **Only `Yielded.resolve(operator)` awaits an item.** It wraps one operator and turns its `TAP`s and `WRITE`s of a `Promise` into `RESOLVE`s. Without it a `Promise` is an item, or an answer, like any other. So an operator whose callback gives an answer passes it through `TAP` (`filter`, `takeWhile`, `batch`, `tap`), and never branches on `Promise`s itself. A resolver's callback is never awaited.
 - **The end of the source is a `return()` at the operator's `READ`.** Its `finally` block is where it gives what it holds, by returning a last `WRITE` or by yielding. A failure, an abort included, is thrown at its `yield` instead, so an operator made of others can tell the two apart. One that returns from `finally` drops what it holds in a `catch` first, or it would hide the error (`batch`).
 - **To the runner there is a source, the options, and operators.** `Yielded.parallel(count, …)` is an operator like any other, a generator in the same protocol, and `run` never looks inside it or treats it apart.
 - **The runner is one simple loop, and it pulls** (`runner/pipeline.ts`). It starts at the last operator: one that reads sends the loop back to the operator before it, down to the source, and one that writes sends it forward. It makes no iterator, stage or wrapper per operator, and none around the source or the finished pipeline: the loop reads the source itself, at index `-1`, and what `Yielded(…)` returns has the loop's own `next` and `return`. Nothing is read from the top down, so an operator that wants nothing, such as `take(0)`, never reads the source.
 - **The loop checks the signal itself**, with a plain `signal.aborted`, at every step and after each await: there is no abort listener and no race. So an abort doesn't interrupt what the pipeline is awaiting: it is seen once that has settled. Without the `signal` option the loop checks a signal that is never aborted.
-- **`Yielded.parallel(count, …)` runs its own operators** (`operators/parallel.ts`) with the same loop, never flattened into the operators around it. `resolve` stops at each `Promise`, so the block takes the operator inside it and awaits what it writes itself, up to `count` at a time, given on as they settle. A `TAP` holds its operator until it has its answer, so those are one at a time.
+- **Anything can run in `Yielded.parallel(count, …)`** (`operators/parallel.ts`), and it's up to the user not to put in it what gives a surprising result there (the maintainer's decision). It runs up to `count` copies of its operators, each with one item at a time, and starts a copy only when the others are all waiting or finished. So nothing is shared between copies: `take`, `batch` or an `index` counts per copy, and no operator gets special handling to hide that. It is never flattened into the operators around it.
+- **The time an item takes in the runner itself doesn't matter** (the maintainer's decision): keep the code simple rather than fast. The work is in what is awaited.
 - **A resolver is an async function over the pipeline** (`resolvers/*.ts`), which reads it with `for await`. Leaving that loop early closes the source.
 - **The same operators and resolvers as before the runner, not the same behaviour.** A difference from the native Iterator helpers is not a bug by itself.
 
@@ -35,7 +37,7 @@ Rules:
 - Operators are lazy: nothing runs until the pipeline is read. An operator that has to hold items back, such as `dropLast`, says so in its JSDoc.
 - Stopping early (`take`, `takeWhile`, `first`, `find`, `some`, `every`, an error, an abort) closes the source: its generator's `finally` blocks run.
 - Errors thrown by a callback or a source, and rejections in a `Yielded.resolve(…)`, reach the caller from the resolver, and no rejection is left unhandled.
-- Invalid arguments throw a `RangeError` or `TypeError` with a message that names the method and the value. An operator checks its arguments before its first `yield`, so they throw when `Yielded(…)` is called.
+- Invalid arguments throw a `RangeError` or `TypeError` with a message that names the method and the value. An operator checks its arguments before it returns its generator function, so they throw where it is made.
 
 ## Code style
 

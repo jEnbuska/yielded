@@ -22,10 +22,14 @@ import { ignoreError } from "./utils/ignoreError.ts";
 /** Never aborted, so the loop checks a signal whether or not one was given. */
 const defaultSignal = new AbortController().signal;
 
-/** The options are the last argument, when it isn't an operator. */
+/**
+ * The options are the last argument, when it isn't an operator. A generator
+ * isn't either: it's an operator that was called, which `startSteps` refuses.
+ */
 function split(rest: unknown[]) {
   const last = rest.at(-1);
-  const hasOptions = rest.length > 0 && !isIterator(last);
+  const hasOptions =
+    rest.length > 0 && typeof last !== "function" && !isIterator(last);
   const options = (hasOptions ? last : undefined) as
     | IYieldedOptions
     | undefined;
@@ -35,8 +39,8 @@ function split(rest: unknown[]) {
 }
 
 /**
- * The operators started. If one refuses its arguments, a source that is an
- * iterator, and so open already, is closed.
+ * The operators started. If one can't be, a source that is an iterator, and
+ * so open already, is closed.
  */
 function started(operators: unknown[], source: unknown) {
   try {
@@ -74,10 +78,10 @@ const operators = {
   batch,
   resolve,
   /**
-   * One operator made of its own: they run as they would outside it, except
-   * that what each `Yielded.resolve(operator)` among them gives is awaited up
-   * to `count` items at a time, and given on as it settles, so not in the
-   * source's order.
+   * One operator made of its own: it runs up to `count` copies of them, so up to
+   * `count` items are in flight at once, and gives each on as it's ready, so
+   * not in the source's order. An operator that remembers the items before,
+   * such as `take`, `batch` or an `index`, remembers those of its own copy.
    */
   parallel: parallel as IYieldedParallel,
 };

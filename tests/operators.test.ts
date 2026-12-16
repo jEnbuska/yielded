@@ -311,10 +311,15 @@ describe("an operator's arguments", () => {
     },
   );
 
-  test("a refused argument closes the source it was given", () => {
+  test("a refused argument throws where the operator is made", () => {
+    expect(() => Yielded.take(-1)).toThrow(RangeError);
+  });
+
+  test("an argument that isn't an operator closes the source it was given", () => {
+    const pipeline = Yielded as unknown as (...args: unknown[]) => unknown;
     const { source, log } = tracked([1, 2]);
     source.next();
-    expect(() => Yielded(source, Yielded.take(-1))).toThrow(RangeError);
+    expect(() => pipeline(source, "no", Yielded.take(1))).toThrow(TypeError);
     expect(log.closed).toBe(true);
   });
 

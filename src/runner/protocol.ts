@@ -20,8 +20,8 @@ export type IYieldedHandleNext<TOut> =
   | TapOperator;
 
 /**
- * One step of a pipeline: a sync generator that yields what it needs next. It
- * is finished when it returns, and works in one pipeline only.
+ * One step of a pipeline, running: a sync generator that yields what it needs
+ * next. It is finished when it returns.
  *
  * When the source ends, the generator is returned at its `READ`, so a
  * `finally` block is where it gives what it still holds: by returning a last
@@ -32,4 +32,14 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
   IYieldedHandleNext<TOut>,
   void | WriteOperator<TOut>,
   TIn
+>;
+
+/**
+ * What `Yielded(…)` takes as an operator: a function that starts one. A
+ * pipeline calls it once, and `Yielded.parallel(count, …)` up to `count`
+ * times, once for each item it has in flight.
+ */
+export type ICreateOperator<TIn, TOut = TIn> = () => IYieldedOperator<
+  TIn,
+  TOut
 >;

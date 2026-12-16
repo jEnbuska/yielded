@@ -1,4 +1,4 @@
-import type { IYieldedOperator } from "../runner/protocol.ts";
+import type { ICreateOperator, IYieldedOperator } from "../runner/protocol.ts";
 import { started, startSteps, unknownMessage } from "../runner/step.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 
@@ -38,13 +38,6 @@ function* resolving(operator: unknown): IYieldedOperator<any, any> {
   }
 }
 
-// What `parallel` runs in place of a resolved operator: see there.
-const resolved = new WeakMap<object, unknown>();
-
-/** The operator inside a `Yielded.resolve(operator)`, or `undefined`. */
-export const insideResolve = (operator: unknown) =>
-  resolved.get(operator as object);
-
 /**
  * `Yielded.resolve(operator)`: the same operator, with its callback's
  * `Promise`s awaited. What it gives is awaited before the next operator gets
@@ -53,9 +46,7 @@ export const insideResolve = (operator: unknown) =>
  * `Yielded.parallel(count, …)`.
  */
 export function resolve<TIn, TOut = TIn>(
-  operator: IYieldedOperator<TIn, TOut>,
-): IYieldedOperator<TIn, Awaited<TOut>> {
-  const operatorThatResolves = resolving(operator);
-  resolved.set(operatorThatResolves, operator);
-  return operatorThatResolves;
+  operator: ICreateOperator<TIn, TOut>,
+): ICreateOperator<TIn, Awaited<TOut>> {
+  return () => resolving(operator);
 }

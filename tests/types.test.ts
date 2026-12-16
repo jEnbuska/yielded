@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
-import { Yielded, type IYielded, type IYieldedOperator } from "../src/index.ts";
+import { Yielded, type ICreateOperator, type IYielded } from "../src/index.ts";
 
 // The types of Yielded(source, …operators, options?): what each operator's
 // callback gets with no annotation, and what the pipeline and its resolvers
@@ -132,7 +132,7 @@ describe("operators", () => {
 
   test("an operator kept in a variable takes its type from its callback", () => {
     const toText = Yielded.map((n: number) => String(n));
-    expectTypeOf(toText).toEqualTypeOf<IYieldedOperator<number, string>>();
+    expectTypeOf(toText).toEqualTypeOf<ICreateOperator<number, string>>();
     expectTypeOf(Yielded([1], toText)).toEqualTypeOf<IYielded<string>>();
   });
 
