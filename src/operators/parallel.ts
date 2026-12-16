@@ -10,25 +10,27 @@ import {
 import { toParallelCount } from "../utils/count.ts";
 import { map } from "./map.ts";
 
-/** One copy of the block's operators, with at most one item in flight. */
+/** One copy of the block's operators, which takes one item at a time. */
 type ICopy = {
   generators: IAnyOperator[];
-  results: IOperatorResult[];
-  index: number;
-  /** Goes on with what it waited for, once that has settled. */
-  resume?: () => IOperatorResult;
+  /** The first message of each, until the copy's work gets to it. */
+  started: IOperatorResult[];
 };
 
 /**
  * `Yielded.parallel(count, …operators)`: an operator like any other, made of
  * its own, which takes what the first of them takes and gives what the last
  * one gives. It runs up to `count` copies of them, each with one item at a
- * time. When a copy waits for a `Yielded.resolve(…)`, the next copy reads the
- * next item, so up to `count` items are in flight at once, and each is given
- * on as it's ready, so not in the source's order.
+ * time, and awaits their `RESOLVE`s itself. What it asks of the runner is the
+ * first of these that it can:
  *
- * Anything can run in it. But an operator that remembers the items before,
- * such as `take`, `batch` or an `index`, remembers those of its own copy.
+ * - WRITE: an item is ready, so give it on;
+ * - READ: fewer than `count` items are in work, so there is room for one;
+ * - RESOLVE: wait until less is in work: an item is ready, or was left out.
+ *
+ * So it gives the items in the order they're ready, not the source's. Anything
+ * can run in it, but an operator that remembers the items before, such as
+ * `take`, `batch` or an `index`, remembers those of its own copy.
  */
 export function* parallel<TIn, TOut>(
   parallelCount: number,
@@ -41,107 +43,128 @@ export function* parallel<TIn, TOut>(
   const copies: ICopy[] = [];
   const start = () => {
     const generators = operators.map((operator) => operator());
-    const results = generators.map((generator) => generator.next());
-    const copy: ICopy = { generators, results, index: last };
+    const started = generators.map((generator) => generator.next());
+    const copy: ICopy = { generators, started };
     copies.push(copy);
     return copy;
   };
-  // Every copy that isn't finished or waiting is in one of these two. Those
-  // whose Promise has settled go first, in the order they did.
-  const settled: ICopy[] = [];
-  const idle = [start()];
-  const inFlight = new Set<Promise<void>>();
-  let isReading = false;
-  let isEnded = false;
 
-  const wait = (copy: ICopy, promise: unknown) => {
-    const generator = copy.generators[copy.index]!;
-    const waiting: Promise<void> = Promise.resolve(promise)
-      .then(
-        (data) => () => generator.next(data),
-        (error: unknown) => () => {
-          throw error;
-        },
-      )
-      .then((resume) => {
-        inFlight.delete(waiting);
-        copy.resume = resume;
-        settled.push(copy);
-      });
-    inFlight.add(waiting);
+  /** Copies with an item to give. */
+  const ready: { copy: ICopy; data: unknown }[] = [];
+  /** Copies that need the next item. */
+  const idle: ICopy[] = [];
+  let working = 0;
+  let failure: { error: unknown } | undefined;
+  let lessWork = Promise.withResolvers<void>();
+
+  /**
+   * The loop of `Yielded.ts` over one copy, from its operator `index` on,
+   * until the copy has an item to give, needs the next one or has finished.
+   */
+  const work = async (
+    copy: ICopy,
+    index: number,
+    data?: unknown,
+    isEnded = false,
+  ) => {
+    const { generators, started } = copy;
+    working++;
+    try {
+      while (true) {
+        const generator = generators[index]!;
+        const { value: message } =
+          started[index] ??
+          (isEnded ? generator.return() : generator.next(data));
+        started[index] = undefined;
+        data = undefined;
+        isEnded = false;
+        if (!message) {
+          for (const before of generators.slice(0, index).reverse()) {
+            close(before);
+          }
+          if (index === last) return;
+          index++;
+          isEnded = true;
+          continue;
+        }
+        switch (message.type) {
+          case "READ":
+            if (index === 0) {
+              idle.push(copy);
+              return;
+            }
+            index--;
+            break;
+          case "WRITE":
+            data = message.data;
+            if (index === last) {
+              ready.push({ copy, data });
+              return;
+            }
+            index++;
+            break;
+          case "TAP":
+            data = message.data;
+            break;
+          case "RESOLVE":
+            data = await message.data;
+            break;
+          default:
+            throw unexpectedMessage(message);
+        }
+      }
+    } catch (error) {
+      failure ??= { error };
+    } finally {
+      working--;
+      lessWork.resolve();
+    }
   };
 
-  // The loop of `Yielded.ts`, for the copy whose turn it is.
+  let isReading = false;
+  let isEnded = false;
   function* run(): IYieldedOperator<TIn, TOut> {
     while (true) {
-      let copy = settled.shift() ?? idle.shift();
-      if (!copy && !isEnded && copies.length < count) copy = start();
-      if (!copy) {
-        if (inFlight.size === 0) return;
-        yield { type: "RESOLVE", data: Promise.race(inFlight) };
-        continue;
-      }
-      const { generators, results, index, resume } = copy;
-      if (resume) {
-        copy.resume = undefined;
-        results[index] = resume();
-      }
-      const { value: message } = (results[index] ??= generators[index]!.next());
-      if (!message) {
-        for (let at = index - 1; at >= 0; at--) close(generators[at]!);
-        if (index === last) continue;
-        copy.index++;
-        results[copy.index] = generators[copy.index]!.return();
-        idle.unshift(copy);
-        continue;
-      }
-      if (message.type === "RESOLVE") {
-        wait(copy, message.data);
-        continue;
-      }
-      // It goes on before the others, so a block with nothing to await runs
-      // all of its items through one copy, as they would run outside it.
-      idle.unshift(copy);
-      switch (message.type) {
-        case "READ":
-          if (index > 0) copy.index--;
-          else if (isEnded) results[0] = generators[0]!.return();
-          else if (settled.length === 0) {
-            isReading = true;
-            const item = yield message;
-            isReading = false;
-            results[0] = generators[0]!.next(item);
-          }
-          break;
-        case "WRITE":
-          results[index] = undefined;
-          if (index === last) yield message as { type: "WRITE"; data: TOut };
-          else {
-            copy.index++;
-            results[copy.index] = generators[copy.index]!.next(message.data);
-          }
-          break;
-        case "TAP":
-          results[index] = generators[index]!.next(message.data);
-          break;
-        default:
-          throw unexpectedMessage(message);
-      }
+      const output = ready.shift();
+      if (output) {
+        yield { type: "WRITE", data: output.data as TOut };
+        if (!failure) void work(output.copy, last);
+      } else if (failure) {
+        throw failure.error;
+      } else if (idle.length > 0) {
+        let item: TIn | undefined;
+        if (!isEnded) {
+          isReading = true;
+          item = yield { type: "READ" };
+          isReading = false;
+          // One in work may have failed in the meantime.
+          if (failure) continue;
+        }
+        void work(idle.shift()!, 0, item, isEnded);
+      } else if (copies.length < count && !isEnded) {
+        void work(start(), last);
+      } else if (working > 0) {
+        lessWork = Promise.withResolvers();
+        yield { type: "RESOLVE", data: lessWork.promise };
+      } else return;
     }
   }
 
   const everyGenerator = () => copies.flatMap(({ generators }) => generators);
+  // An operator that refuses its arguments throws here.
+  const first = start();
   try {
     try {
-      // Its operators are started. They run from the first read on.
+      // Nothing is run before the first read.
       yield { type: "TAP", data: undefined };
+      void work(first, last);
       yield* run();
     } catch (error) {
       // The read itself failed: the source didn't end.
       isReading = false;
       throw error;
     } finally {
-      // The source ended at a READ: what is in flight is still to be given.
+      // The source ended at a READ: what is in work is still to be given.
       if (isReading) {
         isReading = false;
         isEnded = true;

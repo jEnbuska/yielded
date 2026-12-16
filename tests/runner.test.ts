@@ -4,7 +4,7 @@ import {
   type ICreateOperator,
   type IYieldedOperator,
 } from "../src/index.ts";
-import { later, tracked, trackedAsync } from "./utils.ts";
+import { later, traced, tracked, trackedAsync } from "./utils.ts";
 
 // What the runner itself decides: what it reads, awaits and closes, what its
 // source can be, where errors go, and what the pipeline it returns is.
@@ -90,32 +90,24 @@ describe("the runner reads only what the last operator needs", () => {
   test("one value goes down the pipeline at a time", async () => {
     const { source, log } = tracked();
     const trace: string[] = [];
-    /** `operator`, with each message it gives the runner written down. */
-    const traced = <TIn, TOut>(
-      name: string,
-      operator: ICreateOperator<TIn, TOut>,
-    ) =>
-      function* (): IYieldedOperator<TIn, TOut> {
-        const generator = operator();
-        let result = generator.next();
-        while (!result.done) {
-          trace.push(`${name} ${result.value.type}`);
-          result = generator.next(yield result.value);
-        }
-        trace.push(`${name} DONE`);
-      };
     const pipeline = Yielded(
       source,
       traced(
+        trace,
         "map",
         Yielded.map((n: number) => n * 10),
       ),
-      traced("resolve", Yielded.resolve(Yielded.map((n: number) => later(n)))),
       traced(
+        trace,
+        "resolve",
+        Yielded.resolve(Yielded.map((n: number) => later(n))),
+      ),
+      traced(
+        trace,
         "filter",
         Yielded.filter((n: number) => n === 20),
       ),
-      traced("take", Yielded.take<number>(1)),
+      traced(trace, "take", Yielded.take<number>(1)),
     );
     // The first message of each is asked for when `Yielded(…)` is called.
     expect(trace.splice(0)).toEqual([
@@ -144,6 +136,40 @@ describe("the runner reads only what the last operator needs", () => {
       "take DONE",
     ]);
     expect(log).toEqual({ reads: 2, closed: true });
+  });
+
+  test("goes one operator back or on at a time, and never skips one", async () => {
+    const trace: string[] = [];
+    const { source } = tracked();
+    await Yielded(
+      source,
+      traced(
+        trace,
+        "0",
+        Yielded.map((n: number) => n),
+      ),
+      traced(
+        trace,
+        "1",
+        Yielded.parallel(2, Yielded.resolve(Yielded.map(later<number>))),
+      ),
+      traced(
+        trace,
+        "2",
+        Yielded.filter((n: number) => n % 2 === 0),
+      ),
+      traced(
+        trace,
+        "3",
+        Yielded.flatMap((n: number) => [n, n]),
+      ),
+      traced(trace, "4", Yielded.take<number>(5)),
+    ).consume();
+    // After the first message of each, which is asked for at the start.
+    const indexes = trace.slice(5).map((line) => Number(line[0]));
+    const steps = indexes.slice(1).map((index, at) => index - indexes[at]!);
+    expect(indexes).toContain(0);
+    expect(steps.filter((step) => Math.abs(step) > 1)).toEqual([]);
   });
 
   test("after return() nothing is read", async () => {

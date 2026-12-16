@@ -1,3 +1,4 @@
+import type { ICreateOperator } from "../src/index.ts";
 import { Yielded } from "../src/index.ts";
 
 /** A Promise of `value` that resolves after `ms` milliseconds. */
@@ -73,4 +74,21 @@ export function trackedAsync<T = number>(items?: Iterable<T>) {
     }
   })();
   return { source, log };
+}
+
+/** `operator`, with each message it gives the runner written to `trace`. */
+export function traced<TIn, TOut>(
+  trace: string[],
+  name: string,
+  operator: ICreateOperator<TIn, TOut>,
+): ICreateOperator<TIn, TOut> {
+  return function* () {
+    const generator = operator();
+    let result = generator.next();
+    while (!result.done) {
+      trace.push(`${name} ${result.value.type}`);
+      result = generator.next(yield result.value);
+    }
+    trace.push(`${name} DONE`);
+  };
 }

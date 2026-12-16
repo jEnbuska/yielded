@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
-import { later, tracked } from "./utils.ts";
+import { later, traced, tracked } from "./utils.ts";
 
 // Yielded.parallel(count, …operators) runs up to `count` copies of its operators,
 // each with one item at a time, and gives each item on as it's ready.
@@ -274,8 +274,92 @@ describe("a parallel block", () => {
   });
 });
 
+describe("what a block asks of the runner", () => {
+  test("READ while there is room, then RESOLVE until less is in work", async () => {
+    const trace: string[] = [];
+    const wait = (n: number) => later(n, n);
+    const result = Yielded(
+      [30, 10, 50, 70, 90],
+      traced(
+        trace,
+        "block",
+        Yielded.parallel(
+          2,
+          Yielded.resolve(Yielded.map(wait)),
+          Yielded.filter((n) => n !== 10),
+          // The block awaits this one too, without a word to the runner.
+          Yielded.resolve(Yielded.map((n) => later(n))),
+        ),
+      ),
+      Yielded.take(2),
+    ).toArray();
+    expect(await result).toEqual([30, 50]);
+    expect(trace).toEqual([
+      "block TAP",
+      "block READ", // 30
+      "block READ", // 10
+      "block RESOLVE", // until 10 is left out
+      "block READ", // 50
+      "block RESOLVE", // until 30 is ready
+      "block WRITE",
+      "block READ", // 70
+      "block RESOLVE", // until 50 is ready
+      "block WRITE",
+    ]);
+  });
+
+  test("WRITE before anything else, while an item is ready", async () => {
+    const trace: string[] = [];
+    const gate = later(undefined, 5);
+    const result = Yielded(
+      [1, 2, 3, 4, 5],
+      traced(
+        trace,
+        "block",
+        Yielded.parallel(
+          2,
+          Yielded.resolve(Yielded.map((n: number) => gate.then(() => n))),
+        ),
+      ),
+      Yielded.take(3),
+    ).toArray();
+    expect(await result).toEqual([1, 2, 3]);
+    expect(trace).toEqual([
+      "block TAP",
+      "block READ",
+      "block READ",
+      "block RESOLVE",
+      "block WRITE",
+      "block WRITE",
+      "block READ",
+      "block READ",
+      "block RESOLVE",
+      "block WRITE",
+    ]);
+  });
+});
+
 describe("an error inside parallel", () => {
   const error = new Error("rejected");
+
+  test("comes after the items that were ready before it", async () => {
+    const gate = later(undefined, 5);
+    const pipeline = Yielded(
+      [1, 2],
+      Yielded.parallel(
+        2,
+        Yielded.resolve(
+          Yielded.map(async (n: number) => {
+            await gate;
+            if (n === 2) throw error;
+            return n;
+          }),
+        ),
+      ),
+    );
+    expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+    await expect(pipeline.next()).rejects.toBe(error);
+  });
 
   test("rejects the resolver, closes the source and starts nothing more", async () => {
     const { source, log } = tracked();

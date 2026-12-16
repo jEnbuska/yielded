@@ -142,7 +142,7 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait))).toArray();
 // => [30, 10, 20]
 ```
 
-The block runs up to `count` copies of its operators, each with one item at a time. While one copy waits in a `Yielded.resolve(…)`, the next copy reads the next item. Any operator can run in it, an async predicate included:
+The block runs up to `count` copies of its operators, each with one item at a time. While one copy waits in a `Yielded.resolve(…)`, the next copy reads the next item. An item that is ready is always given on before another is read, and once `count` items are running, the block waits until one is ready or left out. Any operator can run in it, an async predicate included:
 
 ```ts
 await Yielded(
@@ -159,7 +159,7 @@ await Yielded(
 - One that isn't in a `Yielded.resolve(…)` is not awaited, as outside the block. With nothing to await, every item goes through the first copy.
 - `count` is for the whole block, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
 - The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
-- When an item rejects, the resolver rejects with that error, the source is closed and no further item is started.
+- When an item rejects, the items that were ready before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
 
 ### Stopping with a signal
 
@@ -189,7 +189,7 @@ try {
 }
 ```
 
-- The pipeline rejects with the signal's `reason` once what it is awaiting has settled, and closes its source. It doesn't interrupt an item that is running, and gives nothing on after the abort. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
+- The pipeline rejects with the signal's `reason` once what it is awaiting has settled, and closes its source. It doesn't interrupt an item that is running, and gives nothing on after the abort. In a `Yielded.parallel(count, …)` block it waits until one of the running items is ready or left out, and until then they go on through the block's operators, callbacks included. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
 - A signal that is aborted already stops the pipeline before it reads anything.
 
 ### The pipeline is an async iterator
