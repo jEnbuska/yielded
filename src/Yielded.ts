@@ -11,7 +11,7 @@ import { parallel } from "./operators/parallel.ts";
 import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
-import type { IYieldedParallel, IYieldedPipe } from "./overloads.ts";
+import type { IYieldedPipe } from "./overloads.ts";
 import { createPipeline } from "./runner/pipeline.ts";
 import { createResult } from "./runner/result.ts";
 import { assertIsAbortSignal, isIterator } from "./runner/source.ts";
@@ -83,7 +83,7 @@ const operators = {
    * not in the source's order. An operator that remembers the items before,
    * such as `take`, `batch` or an `index`, remembers those of its own copy.
    */
-  parallel: parallel as IYieldedParallel,
+  parallel,
 };
 
 /**

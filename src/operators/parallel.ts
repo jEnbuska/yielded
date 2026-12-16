@@ -1,4 +1,5 @@
-import type { ICreateOperator, IYieldedOperator } from "../runner/protocol.ts";
+import type { IYieldedParallel } from "../overloads.ts";
+import type { ICreateOperator } from "../runner/protocol.ts";
 import {
   createStep,
   started,
@@ -190,18 +191,19 @@ function* lanesOf(count: number, operators: unknown[]): IAnyOperator {
 
 /**
  * `Yielded.parallel(count, …operators)`: an operator like any other, made of
- * its own. It runs up to `count` copies of them, each with one item at a time. When
- * a copy waits for a `Yielded.resolve(…)`, the next copy reads the next item,
- * so up to `count` items are in flight at once, and each is given on as it's
- * ready, so not in the source's order.
+ * its own, which takes what the first of them takes and gives what the last
+ * one gives. It runs up to `count` copies of them, each with one item at a
+ * time. When a copy waits for a `Yielded.resolve(…)`, the next copy reads the
+ * next item, so up to `count` items are in flight at once, and each is given
+ * on as it's ready, so not in the source's order.
  *
  * Anything can run in it. But an operator that remembers the items before,
  * such as `take`, `batch` or an `index`, remembers those of its own copy.
  */
-export function parallel(
+export const parallel: IYieldedParallel = (
   parallelCount: number,
-  ...operators: unknown[]
-): ICreateOperator<any, unknown> {
+  ...operators: ICreateOperator<any>[]
+): ICreateOperator<any> => {
   const count = toParallelCount(parallelCount);
-  return (): IYieldedOperator<any, unknown> => lanesOf(count, operators);
-}
+  return () => lanesOf(count, operators);
+};

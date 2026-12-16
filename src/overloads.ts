@@ -57,6 +57,12 @@ export interface IYieldedPipe {
   <S extends Src>(source: S, options?: Opt): IYielded<T0<S>>;
 }
 
+/**
+ * A block takes what its first operator takes (`T0`) and gives what its last
+ * one gives. The parameters name the items, not the operators: a parameter
+ * that is a whole operator gives TypeScript nothing to infer a callback's
+ * argument from, and lets operators that don't fit each other through.
+ */
 // prettier-ignore
 export interface IYieldedParallel {
   <T0, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T25, T26, T27, T28, T29, T30>(parallelCount: number, o1: Op<T0, T1>, o2: Op<T1, T2>, o3: Op<T2, T3>, o4: Op<T3, T4>, o5: Op<T4, T5>, o6: Op<T5, T6>, o7: Op<T6, T7>, o8: Op<T7, T8>, o9: Op<T8, T9>, o10: Op<T9, T10>, o11: Op<T10, T11>, o12: Op<T11, T12>, o13: Op<T12, T13>, o14: Op<T13, T14>, o15: Op<T14, T15>, o16: Op<T15, T16>, o17: Op<T16, T17>, o18: Op<T17, T18>, o19: Op<T18, T19>, o20: Op<T19, T20>, o21: Op<T20, T21>, o22: Op<T21, T22>, o23: Op<T22, T23>, o24: Op<T23, T24>, o25: Op<T24, T25>, o26: Op<T25, T26>, o27: Op<T26, T27>, o28: Op<T27, T28>, o29: Op<T28, T29>, o30: Op<T29, T30>): Op<T0, T30>;

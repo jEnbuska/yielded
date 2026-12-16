@@ -209,6 +209,60 @@ describe("parallel", () => {
       IYielded<number>
     >();
   });
+
+  test("takes what its first operator takes and gives what its last one gives", () => {
+    const block = Yielded.parallel(
+      2,
+      Yielded.resolve(Yielded.map(load)),
+      Yielded.map((response) => response.size),
+    );
+    expectTypeOf(block).toEqualTypeOf<ICreateOperator<string, number>>();
+    expectTypeOf(Yielded(["a"], block)).toEqualTypeOf<IYielded<number>>();
+    // @ts-expect-error the block takes strings
+    Yielded([1], block);
+  });
+
+  test("a block in a block, and a block in a resolve", () => {
+    const nested = Yielded(
+      ["a"],
+      Yielded.parallel(
+        3,
+        Yielded.parallel(2, Yielded.resolve(Yielded.map((url) => load(url)))),
+        Yielded.map((response) => response.size),
+      ),
+    );
+    expectTypeOf(nested).toEqualTypeOf<IYielded<number>>();
+    const resolved = Yielded(
+      ["a"],
+      Yielded.resolve(
+        Yielded.parallel(
+          3,
+          Yielded.map((url) => load(url)),
+        ),
+      ),
+      Yielded.map((response) => response.size),
+    );
+    expectTypeOf(resolved).toEqualTypeOf<IYielded<number>>();
+  });
+
+  test("a type guard and an async predicate in a block", () => {
+    const isText = (item: unknown): item is string => typeof item === "string";
+    const result = Yielded(
+      ["a", 1],
+      Yielded.parallel(
+        3,
+        Yielded.filter(isText),
+        Yielded.resolve(Yielded.filter(async (text) => text.length > 0)),
+      ),
+    );
+    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+  });
+
+  test("operators that don't fit each other are rejected", () => {
+    const toText = Yielded.map((n: number) => String(n));
+    // @ts-expect-error the operator before gives strings
+    Yielded.parallel(2, toText, toText);
+  });
 });
 
 describe("options", () => {
