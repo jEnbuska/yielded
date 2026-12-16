@@ -1,6 +1,6 @@
 import { assertIsCallback } from "../utils/callback.ts";
 import { describe } from "../utils/describe.ts";
-import { READ, give, type IYieldedOperator } from "../runner/protocol.ts";
+import { type IYieldedOperator } from "../runner/protocol.ts";
 import { isIterable, isIterator } from "../runner/source.ts";
 
 /** What a `flatMap` mapper returns: an iterable or an iterator, not a string. */
@@ -27,9 +27,9 @@ export function* flatMap<TIn, TOut>(
 ): IYieldedOperator<TIn, TOut> {
   assertIsCallback("flatMap", "mapper", mapper);
   let index = 0;
-  let next = yield READ;
   while (true) {
-    for (const value of toIterable(mapper(next, index++))) yield give(value);
-    next = yield READ;
+    const next = yield { type: "READ" };
+    for (const data of toIterable(mapper(next, index++)))
+      yield { type: "WRITE", data };
   }
 }

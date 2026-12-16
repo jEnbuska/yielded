@@ -6,7 +6,7 @@ export const later = <T>(value: T, ms = 1) =>
 
 /**
  * A pipeline over `source` and `operators`, however many there are. The
- * tests that run one case in both flows spread their operators, which the
+ * tests that run one case over both sources spread their operators, which the
  * typed overloads don't take, so this is untyped: `types.test.ts` has the
  * types.
  */
@@ -14,21 +14,21 @@ type IPipe = (source: readonly unknown[], ...operators: unknown[]) => any;
 const pipeline = Yielded as unknown as (...args: unknown[]) => any;
 
 /**
- * The two flows a pipeline can be in. `sync` reads the source as it is, and
- * `async` reads the same items as Promises, through `Yielded.await()`. A
- * test awaits the resolver's result in both: awaiting a plain value gives it.
+ * The two kinds of source a pipeline can read. `sync` reads the items from an
+ * array, and `async` from an async iterable that takes a while to give each.
  */
-export const flows: { flow: "sync" | "async"; pipe: IPipe }[] = [
+export const sources: { kind: "sync" | "async"; pipe: IPipe }[] = [
   {
-    flow: "sync",
-    pipe: (source, ...operators) => pipeline(source, ...operators),
+    kind: "sync",
+    pipe: (items, ...operators) => pipeline(items, ...operators),
   },
   {
-    flow: "async",
-    pipe: (source, ...operators) =>
+    kind: "async",
+    pipe: (items, ...operators) =>
       pipeline(
-        source.map((item) => later(item)),
-        Yielded.await(),
+        (async function* () {
+          for (const item of items) yield await later(item);
+        })(),
         ...operators,
       ),
   },

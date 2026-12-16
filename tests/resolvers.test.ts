@@ -1,16 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
-import { flows, tracked, trackedAsync } from "./utils.ts";
+import { sources, tracked, trackedAsync } from "./utils.ts";
 
-// What each resolver returns, in a sync pipeline (the value itself) and in an
-// async one (a Promise of it).
+// What each resolver gives a Promise of, over a sync and an async source.
 
 const numbers = [3, 1, 2];
 
-describe.each(flows)("resolvers in a $flow pipeline", ({ flow, pipe }) => {
-  test(`return ${flow === "sync" ? "the value itself" : "a Promise"}`, () => {
-    const result = pipe(numbers).toArray();
-    expect(result instanceof Promise).toBe(flow === "async");
+describe.each(sources)("resolvers over a $kind source", ({ pipe }) => {
+  test("return a Promise", () => {
+    expect(pipe(numbers).toArray()).toBeInstanceOf(Promise);
   });
 
   test("toArray", async () => {
@@ -193,9 +191,9 @@ describe("a resolver that has its answer closes the source", () => {
     ["find", (y: any) => y.find((n: number) => n === 2), 2],
     ["some", (y: any) => y.some((n: number) => n === 2), 2],
     ["every", (y: any) => y.every((n: number) => n < 2), 2],
-  ])("%s, in a sync pipeline", (_name, resolve, reads) => {
+  ])("%s, over a sync source", async (_name, resolve, reads) => {
     const { source, log } = tracked();
-    resolve(Yielded(source));
+    await resolve(Yielded(source));
     expect(log).toEqual({ reads, closed: true });
   });
 
@@ -204,7 +202,7 @@ describe("a resolver that has its answer closes the source", () => {
     ["find", (y: any) => y.find((n: number) => n === 2), 2],
     ["some", (y: any) => y.some((n: number) => n === 2), 2],
     ["every", (y: any) => y.every((n: number) => n < 2), 2],
-  ])("%s, in an async pipeline", async (_name, resolve, reads) => {
+  ])("%s, over an async source", async (_name, resolve, reads) => {
     const { source, log } = trackedAsync();
     await resolve(Yielded(source));
     expect(log).toEqual({ reads, closed: true });
@@ -216,10 +214,17 @@ describe("a resolver that has its answer closes the source", () => {
       throw error;
     };
     const sync = tracked();
-    expect(() => Yielded(sync.source).forEach(fail)).toThrow(error);
+    await expect(Yielded(sync.source).forEach(fail)).rejects.toBe(error);
     expect(sync.log).toEqual({ reads: 1, closed: true });
     const async = trackedAsync();
     await expect(Yielded(async.source).forEach(fail)).rejects.toBe(error);
     expect(async.log).toEqual({ reads: 1, closed: true });
+  });
+
+  test("a resolver that refuses its argument closes the source", async () => {
+    const { source, log } = tracked();
+    source.next();
+    await expect(Yielded(source).toLast(-1)).rejects.toThrow(RangeError);
+    expect(log).toEqual({ reads: 1, closed: true });
   });
 });

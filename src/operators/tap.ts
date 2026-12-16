@@ -1,9 +1,5 @@
 import { assertIsCallback } from "../utils/callback.ts";
-import {
-  READ,
-  giveAndRead,
-  type IYieldedOperator,
-} from "../runner/protocol.ts";
+import { type IYieldedOperator } from "../runner/protocol.ts";
 
 /** Calls `callback` with each item and gives the item on unchanged. */
 export function* tap<T>(
@@ -11,9 +7,9 @@ export function* tap<T>(
 ): IYieldedOperator<T> {
   assertIsCallback("tap", "callback", callback);
   let index = 0;
-  let next = yield READ;
   while (true) {
-    callback(next, index++);
-    next = yield giveAndRead(next);
+    const data = yield { type: "READ" };
+    yield { type: "TAP", data: callback(data, index++) };
+    yield { type: "WRITE", data };
   }
 }

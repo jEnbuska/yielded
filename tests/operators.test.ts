@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
-import { flows, tracked } from "./utils.ts";
+import { later, sources, tracked } from "./utils.ts";
 
-// What each operator gives, in a sync pipeline and after `Yielded.await()`.
+// What each operator gives, over a sync and an async source, and what it
+// gives inside `Yielded.resolve(…)`.
 
 const numbers = [1, 2, 3, 4, 5, 6];
 
-describe.each(flows)("operators in a $flow pipeline", ({ pipe }) => {
+describe.each(sources)("operators over a $kind source", ({ pipe }) => {
   test("map gives what its mapper returns, and passes the index", async () => {
     const result = pipe(
       ["a", "b", "c"],
@@ -194,6 +195,95 @@ describe.each(flows)("operators in a $flow pipeline", ({ pipe }) => {
   });
 });
 
+describe("batch", () => {
+  test("rejects with the error its predicate throws, not with its last group", async () => {
+    const error = new Error("predicate");
+    const fail = () => {
+      throw error;
+    };
+    const result = Yielded([1, 2], Yielded.batch(fail)).toArray();
+    await expect(result).rejects.toBe(error);
+    const resolved = Yielded([1, 2], Yielded.resolve(Yielded.batch(fail)));
+    await expect(resolved.toArray()).rejects.toBe(error);
+  });
+});
+
+describe("resolve awaits what an operator's callback gives", () => {
+  test("map, mapPairwise and flatMap: each item they give", async () => {
+    const mapped = Yielded(
+      [1, 2],
+      Yielded.resolve(Yielded.map((n) => later(n * 2))),
+    );
+    expect(await mapped.toArray()).toEqual([2, 4]);
+    const pairs = Yielded(
+      [1, 2, 4],
+      Yielded.resolve(Yielded.mapPairwise(async (a, b) => b - a)),
+    );
+    expect(await pairs.toArray()).toEqual([1, 2]);
+    const flat = Yielded(
+      [1, 2],
+      Yielded.resolve(Yielded.flatMap((n) => [later(n), later(n * 10)])),
+    );
+    expect(await flat.toArray()).toEqual([1, 10, 2, 20]);
+  });
+
+  test("filter and takeWhile: their predicate's answer", async () => {
+    const even = Yielded(
+      [1, 2, 3, 4],
+      Yielded.resolve(Yielded.filter((n) => later(n % 2 === 0))),
+    );
+    expect(await even.toArray()).toEqual([2, 4]);
+    const { source, log } = tracked();
+    const low = Yielded(
+      source,
+      Yielded.resolve(Yielded.takeWhile((n) => later(n < 3))),
+    );
+    expect(await low.toArray()).toEqual([1, 2]);
+    expect(log).toEqual({ reads: 3, closed: true });
+  });
+
+  test("batch: its predicate's answer, and the last group is still given", async () => {
+    const groups = Yielded(
+      [1, 2, 3],
+      Yielded.resolve(Yielded.batch((group) => later(group.length < 2))),
+    );
+    expect(await groups.toArray()).toEqual([[1, 2], [3]]);
+  });
+
+  test("tap: its callback, before the item is given on", async () => {
+    const order: string[] = [];
+    const result = Yielded(
+      [1, 2],
+      Yielded.resolve(
+        Yielded.tap(async (n) => {
+          await later(undefined, 5);
+          order.push(`tapped ${n}`);
+        }),
+      ),
+      Yielded.tap((n) => order.push(`given ${n}`)),
+    );
+    expect(await result.toArray()).toEqual([1, 2]);
+    expect(order).toEqual(["tapped 1", "given 1", "tapped 2", "given 2"]);
+  });
+
+  test("a thenable that isn't a Promise too", async () => {
+    const thenable = (n: number) => {
+      const promise = later(n * 2);
+      // oxlint-disable-next-line unicorn/no-thenable
+      return { then: promise.then.bind(promise) } as PromiseLike<number>;
+    };
+    const result = Yielded([1, 2], Yielded.resolve(Yielded.map(thenable)));
+    expect(await result.toArray()).toEqual([2, 4]);
+  });
+
+  test("an operator that gives no Promise runs as it would on its own", async () => {
+    const { source, log } = tracked();
+    const result = Yielded(source, Yielded.resolve(Yielded.take(2)));
+    expect(await result.toArray()).toEqual([1, 2]);
+    expect(log).toEqual({ reads: 2, closed: true });
+  });
+});
+
 describe("an operator's arguments", () => {
   test.each([
     ["take", () => Yielded.take(-1)],
@@ -228,16 +318,16 @@ describe("an operator's arguments", () => {
     expect(log.closed).toBe(true);
   });
 
-  test("flatMap throws a TypeError for a mapper that returns a string or a plain value", () => {
+  test("flatMap rejects with a TypeError for a mapper that returns a string or a plain value", async () => {
     const text = Yielded(
       [1],
       Yielded.flatMap(() => "ab" as unknown as string[]),
     );
-    expect(() => text.toArray()).toThrow(TypeError);
+    await expect(text.toArray()).rejects.toThrow(TypeError);
     const plain = Yielded(
       [1],
       Yielded.flatMap((n) => n as unknown as number[]),
     );
-    expect(() => plain.toArray()).toThrow("flatMap(mapper)");
+    await expect(plain.toArray()).rejects.toThrow("flatMap(mapper)");
   });
 });

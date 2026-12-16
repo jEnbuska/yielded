@@ -42,7 +42,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm chang
 
 ## How the code is organised
 
-[`src/CLAUDE.md`](src/CLAUDE.md) describes the runner, where each operator and resolver lives, and the rules they follow: every operator is a sync generator, only `Yielded.await()` awaits, lazy evaluation, and closing the source when stopping early. It's written for Claude Code sessions, and it's the reference for people too.
+[`src/CLAUDE.md`](src/CLAUDE.md) describes the runner, where each operator and resolver lives, and the rules they follow: every operator is a sync generator, only `Yielded.resolve(…)` awaits, lazy evaluation, and closing the source when stopping early. It's written for Claude Code sessions, and it's the reference for people too.
 
 ## The rules
 

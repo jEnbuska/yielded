@@ -1,7 +1,7 @@
 {
   "name": "@jenbuska/yielded",
   "version": "2.1.0",
-  "description": "A TypeScript library for composing and transforming values from synchronous iterables and asynchronous generators through a uniform, lazy-evaluated pipeline API",
+  "description": "A TypeScript library for lazy async pipelines over synchronous iterables and asynchronous generators",
   "keywords": [
     "iterator",
     "iterable",

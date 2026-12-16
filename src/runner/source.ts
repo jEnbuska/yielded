@@ -31,19 +31,8 @@ export function isIterator(value: unknown): value is Iterator<unknown> {
 }
 
 /**
- * A source with `[Symbol.iterator]` gives a sync pipeline even when it's
- * async iterable too. An async iterable or a Promise gives an async one.
- */
-export function isAsyncSource(source: unknown): boolean {
-  return (
-    !isIterable(source) &&
-    (isAsyncIterable(source) || source instanceof Promise)
-  );
-}
-
-/**
  * Opens a source: its sync iterator if it has one, else its async one, and an
- * iterator as it is. A Promise is awaited first, by the async loop.
+ * iterator as it is. A Promise is awaited first, by the loop.
  */
 export function open(source: unknown): IAnyIterator {
   if (isIterable(source)) return source[Symbol.iterator]();

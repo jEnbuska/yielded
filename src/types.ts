@@ -1,7 +1,7 @@
 // The public types of what `Yielded(…)` takes and returns.
 
 export type IYieldedOptions = {
-  /** Aborting it stops the pipeline, which throws or rejects with its reason. */
+  /** Aborting it stops the pipeline, which rejects with its reason. */
   signal?: AbortSignal;
 };
 
@@ -11,8 +11,8 @@ type ISyncSource<T = unknown> =
 type IAsyncSource<T = unknown> = AsyncIterable<T, unknown, unknown>;
 
 /**
- * What `Yielded(source, …)` reads. An iterable or an iterator gives a sync
- * pipeline; an async iterable, or a `Promise` of any of them, an async one.
+ * What `Yielded(source, …)` reads: an iterable, an iterator, an async
+ * iterable, or a `Promise` of any of them.
  */
 export type IYieldedSource =
   | ISyncSource
@@ -27,81 +27,65 @@ export type ISourceItem<TSource extends IYieldedSource> =
       ? T
       : never;
 
-/** Whether a source starts an async pipeline. */
-export type ISourceIsAsync<TSource extends IYieldedSource> =
-  TSource extends ISyncSource ? false : true;
-
-type IResolved<TResult, TAsync extends boolean> = TAsync extends true
-  ? Promise<TResult>
-  : TResult;
-
 /**
- * The resolvers: each reads the pipeline and returns a value, itself in a sync
- * pipeline and as a `Promise` in an async one. Their callbacks are sync in
- * both: a `Promise` a callback returns is not awaited.
+ * A pipeline. Its resolvers each read it and give a `Promise` of their result.
+ * Their callbacks are sync: a `Promise` a callback returns is not awaited.
+ * It is its own async iterator, so `for await…of` reads it too.
  */
-interface IYieldedResolvers<T, TAsync extends boolean> {
+export interface IYielded<T> {
   /** Every item, in an array. */
-  toArray(): IResolved<T[], TAsync>;
+  toArray(): Promise<T[]>;
   /** Every distinct item, in a `Set`. */
-  toSet(): IResolved<Set<T>, TAsync>;
+  toSet(): Promise<Set<T>>;
   /** Every item, sorted as `Array.prototype.sort` sorts once all are read. */
-  toSorted(compare?: (previous: T, next: T) => number): IResolved<T[], TAsync>;
+  toSorted(compare?: (previous: T, next: T) => number): Promise<T[]>;
   /** Every item, kept sorted as each arrives. */
   toSortedIncrementally(
     compare?: (previous: T, next: T) => number,
-  ): IResolved<T[], TAsync>;
+  ): Promise<T[]>;
   /** Every item, last first. */
-  toReversed(): IResolved<T[], TAsync>;
+  toReversed(): Promise<T[]>;
   /** The last `count` items, holding no more than `count` at a time. */
-  toLast(count: number): IResolved<T[], TAsync>;
+  toLast(count: number): Promise<T[]>;
 
   /** The first item, and the source is closed without reading another. */
-  first(): IResolved<T | undefined, TAsync>;
-  first<TDefault>(defaultValue: TDefault): IResolved<T | TDefault, TAsync>;
+  first(): Promise<T | undefined>;
+  first<TDefault>(defaultValue: TDefault): Promise<T | TDefault>;
   /** The last item. */
-  last(): IResolved<T | undefined, TAsync>;
-  last<TDefault>(defaultValue: TDefault): IResolved<T | TDefault, TAsync>;
+  last(): Promise<T | undefined>;
+  last<TDefault>(defaultValue: TDefault): Promise<T | TDefault>;
   /** The first item `predicate` is truthy for; the source is closed there. */
   find<TOut extends T>(
     predicate: (next: T, index: number) => next is TOut,
-  ): IResolved<TOut | undefined, TAsync>;
-  find(
-    predicate: (next: T, index: number) => unknown,
-  ): IResolved<T | undefined, TAsync>;
+  ): Promise<TOut | undefined>;
+  find(predicate: (next: T, index: number) => unknown): Promise<T | undefined>;
   /** Whether `predicate` is truthy for any item; the source is closed there. */
-  some(
-    predicate: (next: T, index: number) => unknown,
-  ): IResolved<boolean, TAsync>;
+  some(predicate: (next: T, index: number) => unknown): Promise<boolean>;
   /** Whether `predicate` is truthy for every item; it stops at the first not. */
-  every(
-    predicate: (next: T, index: number) => unknown,
-  ): IResolved<boolean, TAsync>;
+  every(predicate: (next: T, index: number) => unknown): Promise<boolean>;
 
   /** How many items there are. */
-  count(): IResolved<number, TAsync>;
+  count(): Promise<number>;
   /** The sum of what `selector` gives for each item. */
-  sumBy(
-    selector: (next: T, index: number) => number,
-  ): IResolved<number, TAsync>;
+  sumBy(selector: (next: T, index: number) => number): Promise<number>;
   /**
    * The item `selector` gives the smallest number for. Without a default
-   * value, an empty pipeline throws a `TypeError`.
+   * value, an empty pipeline rejects with a `TypeError`.
    */
-  minBy(selector: (next: T, index: number) => number): IResolved<T, TAsync>;
+  minBy(selector: (next: T, index: number) => number): Promise<T>;
   minBy<TDefault>(
     selector: (next: T, index: number) => number,
     defaultValue: TDefault,
-  ): IResolved<T | TDefault, TAsync>;
+  ): Promise<T | TDefault>;
   /**
    * The item `selector` gives the largest number for. Without a default
-   * value, an empty pipeline throws a `TypeError`.
+   * value, an empty pipeline rejects with a `TypeError`.
    */
-  maxBy(selector: (next: T, index: number) => number): IResolved<T, TAsync>;
+  maxBy(selector: (next: T, index: number) => number): Promise<T>;
   maxBy<TDefault>(
     selector: (next: T, index: number) => number,
     defaultValue: TDefault,
-  ): IResolved<T | TDefault, TAsync>;
+  ): Promise<T | TDefault>;
   /**
    * The items by the key `keySelector` gives each. Every key in `groups` is
    * in the result, with an empty array if no item had it.
@@ -109,51 +93,30 @@ interface IYieldedResolvers<T, TAsync extends boolean> {
   groupBy<TKey extends PropertyKey, const TGroups extends PropertyKey>(
     keySelector: (next: T, index: number) => TKey,
     groups: readonly TGroups[],
-  ): IResolved<
-    Record<TGroups, T[]> & Partial<Record<Exclude<TKey, TGroups>, T[]>>,
-    TAsync
+  ): Promise<
+    Record<TGroups, T[]> & Partial<Record<Exclude<TKey, TGroups>, T[]>>
   >;
   groupBy<TKey extends PropertyKey>(
     keySelector: (next: T, index: number) => TKey,
-  ): IResolved<Partial<Record<TKey, T[]>>, TAsync>;
+  ): Promise<Partial<Record<TKey, T[]>>>;
   /**
    * Folds the items into one value. Without an initial value the first item
-   * starts it, and an empty pipeline throws a `TypeError`.
+   * starts it, and an empty pipeline rejects with a `TypeError`.
    */
   reduce<TOut>(
     reducer: (acc: TOut, next: T, index: number) => TOut,
     initialValue: TOut,
-  ): IResolved<TOut, TAsync>;
-  reduce(reducer: (acc: T, next: T, index: number) => T): IResolved<T, TAsync>;
+  ): Promise<TOut>;
+  reduce(reducer: (acc: T, next: T, index: number) => T): Promise<T>;
 
   /** Calls `callback` with each item. */
-  forEach(
-    callback: (next: T, index: number) => unknown,
-  ): IResolved<void, TAsync>;
+  forEach(callback: (next: T, index: number) => unknown): Promise<void>;
   /** Reads the pipeline to its end. */
-  consume(): IResolved<void, TAsync>;
-}
+  consume(): Promise<void>;
 
-/**
- * A sync pipeline: its resolvers return the value itself, and it is its own
- * iterator, so `for…of` and spreading read it too.
- */
-export interface IYielded<T> extends IYieldedResolvers<T, false> {
-  next(): IteratorResult<T, undefined>;
-  /** Closes the pipeline and its source. */
-  return(): IteratorResult<T, undefined>;
-  [Symbol.iterator](): IYielded<T>;
-  [Symbol.dispose](): void;
-}
-
-/**
- * An async pipeline: its resolvers return a `Promise`, and it is its own
- * async iterator, so `for await…of` reads it too.
- */
-export interface IAsyncYielded<T> extends IYieldedResolvers<T, true> {
   next(): Promise<IteratorResult<T, undefined>>;
   /** Closes the pipeline and its source. */
   return(): Promise<IteratorResult<T, undefined>>;
-  [Symbol.asyncIterator](): IAsyncYielded<T>;
+  [Symbol.asyncIterator](): IYielded<T>;
   [Symbol.asyncDispose](): Promise<void>;
 }

@@ -1,10 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
-import {
-  Yielded,
-  type IAsyncYielded,
-  type IYielded,
-  type IYieldedOperator,
-} from "../src/index.ts";
+import { Yielded, type IYielded, type IYieldedOperator } from "../src/index.ts";
 
 // The types of Yielded(source, …operators, options?): what each operator's
 // callback gets with no annotation, and what the pipeline and its resolvers
@@ -18,24 +13,22 @@ async function* asyncNumbers() {
 }
 
 describe("the source", () => {
-  test("an iterable gives a sync pipeline of its items", () => {
+  test("an iterable gives a pipeline of its items", () => {
     expectTypeOf(Yielded([1, 2])).toEqualTypeOf<IYielded<number>>();
     expectTypeOf(Yielded(new Set(["a"]))).toEqualTypeOf<IYielded<string>>();
-    expectTypeOf(Yielded([1, 2]).toArray()).toEqualTypeOf<number[]>();
+    expectTypeOf(Yielded([1, 2]).toArray()).toEqualTypeOf<Promise<number[]>>();
   });
 
-  test("an iterator gives a sync pipeline", () => {
+  test("an iterator gives one too", () => {
     const generator = (function* () {
       yield 1;
     })();
     expectTypeOf(Yielded(generator)).toEqualTypeOf<IYielded<number>>();
   });
 
-  test("an async iterable and a Promise give an async pipeline", () => {
-    expectTypeOf(Yielded(asyncNumbers())).toEqualTypeOf<
-      IAsyncYielded<number>
-    >();
-    expectTypeOf(Yielded(promisedWords)).toEqualTypeOf<IAsyncYielded<string>>();
+  test("an async iterable and a Promise of a source too", () => {
+    expectTypeOf(Yielded(asyncNumbers())).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(Yielded(promisedWords)).toEqualTypeOf<IYielded<string>>();
     expectTypeOf(
       Yielded(
         asyncNumbers(),
@@ -57,7 +50,7 @@ describe("operators", () => {
     expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
   });
 
-  test("a sync pipeline keeps a Promise as it is", () => {
+  test("a Promise stays a Promise without a resolve", () => {
     const result = Yielded(
       [1, 2],
       Yielded.map((n) => Promise.resolve(n)),
@@ -65,23 +58,33 @@ describe("operators", () => {
     expectTypeOf(result).toEqualTypeOf<IYielded<Promise<number>>>();
   });
 
-  test("await gives T for Promise<T>, and the pipeline is async from there", () => {
+  test("resolve gives T for Promise<T>, and its callback needs no annotation", () => {
     const result = Yielded(
       [1, 2],
-      Yielded.map((n) => Promise.resolve(String(n))),
-      Yielded.await(),
+      Yielded.resolve(Yielded.map((n) => Promise.resolve(String(n)))),
       Yielded.map((text) => text.length),
     );
-    expectTypeOf(result).toEqualTypeOf<IAsyncYielded<number>>();
+    expectTypeOf(result).toEqualTypeOf<IYielded<number>>();
   });
 
-  test("a map after await isn't awaited", () => {
+  test("a map after a resolve isn't awaited", () => {
     const result = Yielded(
       [1],
-      Yielded.await(),
+      Yielded.resolve(Yielded.map((n) => n + 1)),
       Yielded.map((n) => Promise.resolve(n)),
     );
-    expectTypeOf(result).toEqualTypeOf<IAsyncYielded<Promise<number>>>();
+    expectTypeOf(result).toEqualTypeOf<IYielded<Promise<number>>>();
+  });
+
+  test("resolve keeps what filter, tap and take give", () => {
+    const result = Yielded(
+      ["a"],
+      Yielded.resolve(Yielded.filter(async (text) => text.length > 0)),
+      Yielded.resolve(Yielded.tap(async (text) => text.trim())),
+      Yielded.resolve(Yielded.take(1)),
+      Yielded.map((text) => text.length),
+    );
+    expectTypeOf(result).toEqualTypeOf<IYielded<number>>();
   });
 
   test("a type guard narrows the items", () => {
@@ -184,17 +187,16 @@ describe("parallel", () => {
       Yielded.map((url) => url.trim()),
       Yielded.parallel(
         3,
-        Yielded.map((url) => load(url)),
-        Yielded.await(),
+        Yielded.resolve(Yielded.map((url) => load(url))),
         Yielded.filter((response) => response.ok),
         Yielded.map((response) => response.size),
       ),
       Yielded.map((size) => size / 1024),
     );
-    expectTypeOf(result).toEqualTypeOf<IAsyncYielded<number>>();
+    expectTypeOf(result).toEqualTypeOf<IYielded<number>>();
   });
 
-  test("a block makes the pipeline async, with or without an await", () => {
+  test("a block without a resolve keeps its types", () => {
     const result = Yielded(
       [1],
       Yielded.parallel(
@@ -202,9 +204,9 @@ describe("parallel", () => {
         Yielded.map((n) => String(n)),
       ),
     );
-    expectTypeOf(result).toEqualTypeOf<IAsyncYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
     expectTypeOf(Yielded([1], Yielded.parallel(2))).toEqualTypeOf<
-      IAsyncYielded<number>
+      IYielded<number>
     >();
   });
 });
@@ -234,46 +236,52 @@ describe("resolvers", () => {
   const numbers = () => Yielded([1, 2]);
   const asyncWords = () => Yielded(asyncNumbers(), Yielded.map(String));
 
-  test("a sync pipeline's give the value, an async one's a Promise of it", () => {
-    expectTypeOf(numbers().toSet()).toEqualTypeOf<Set<number>>();
+  test("each gives a Promise", () => {
+    expectTypeOf(numbers().toSet()).toEqualTypeOf<Promise<Set<number>>>();
     expectTypeOf(asyncWords().toSet()).toEqualTypeOf<Promise<Set<string>>>();
-    expectTypeOf(numbers().count()).toEqualTypeOf<number>();
+    expectTypeOf(numbers().count()).toEqualTypeOf<Promise<number>>();
     expectTypeOf(asyncWords().count()).toEqualTypeOf<Promise<number>>();
-    expectTypeOf(numbers().consume()).toEqualTypeOf<void>();
+    expectTypeOf(numbers().consume()).toEqualTypeOf<Promise<void>>();
     expectTypeOf(asyncWords().consume()).toEqualTypeOf<Promise<void>>();
   });
 
   test("first, last, find, minBy and maxBy say when they can give nothing", () => {
-    expectTypeOf(numbers().first()).toEqualTypeOf<number | undefined>();
-    expectTypeOf(numbers().first("none")).toEqualTypeOf<number | string>();
-    expectTypeOf(numbers().last()).toEqualTypeOf<number | undefined>();
-    expectTypeOf(numbers().find((n) => n > 1)).toEqualTypeOf<
-      number | undefined
+    expectTypeOf(numbers().first()).toEqualTypeOf<
+      Promise<number | undefined>
     >();
-    expectTypeOf(numbers().minBy((n) => n)).toEqualTypeOf<number>();
+    expectTypeOf(numbers().first("none")).toEqualTypeOf<
+      Promise<number | string>
+    >();
+    expectTypeOf(numbers().last()).toEqualTypeOf<Promise<number | undefined>>();
+    expectTypeOf(numbers().find((n) => n > 1)).toEqualTypeOf<
+      Promise<number | undefined>
+    >();
+    expectTypeOf(numbers().minBy((n) => n)).toEqualTypeOf<Promise<number>>();
     expectTypeOf(numbers().maxBy((n) => n, null)).toEqualTypeOf<
-      number | null
+      Promise<number | null>
     >();
   });
 
   test("reduce takes its result's type from the initial value", () => {
-    expectTypeOf(numbers().reduce((acc, n) => acc + n)).toEqualTypeOf<number>();
-    expectTypeOf(
-      numbers().reduce((acc, n) => acc + n, ""),
-    ).toEqualTypeOf<string>();
+    expectTypeOf(numbers().reduce((acc, n) => acc + n)).toEqualTypeOf<
+      Promise<number>
+    >();
+    expectTypeOf(numbers().reduce((acc, n) => acc + n, "")).toEqualTypeOf<
+      Promise<string>
+    >();
     expectTypeOf(
       asyncWords().reduce((acc, text) => acc + text.length, 0),
     ).toEqualTypeOf<Promise<number>>();
   });
 
-  test("groupBy names the groups it was given", () => {
+  test("groupBy names the groups it was given", async () => {
     const parity = (n: number) => (n % 2 === 0 ? "even" : "odd");
     expectTypeOf(numbers().groupBy(parity)).toEqualTypeOf<
-      Partial<Record<"even" | "odd", number[]>>
+      Promise<Partial<Record<"even" | "odd", number[]>>>
     >();
-    expectTypeOf(numbers().groupBy(parity, ["even"]).even).toEqualTypeOf<
-      number[]
-    >();
+    expectTypeOf(
+      (await numbers().groupBy(parity, ["even"])).even,
+    ).toEqualTypeOf<number[]>();
   });
 });
 
@@ -287,8 +295,13 @@ describe("what doesn't type-check", () => {
     );
   });
 
-  test("a resolver's result used as the wrong flow", () => {
-    // @ts-expect-error a sync pipeline's toArray is not a Promise
-    void Yielded([1]).toArray().then;
+  test("a resolver's result used without awaiting it", () => {
+    // @ts-expect-error toArray gives a Promise, even over a sync source
+    void Yielded([1]).toArray().length;
+  });
+
+  test("a pipeline read with for…of", () => {
+    // @ts-expect-error a pipeline is an async iterator only
+    expect(() => [...Yielded([1])]).toThrow(TypeError);
   });
 });

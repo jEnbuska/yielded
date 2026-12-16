@@ -4,8 +4,8 @@ import { later, tracked, trackedAsync } from "./utils.ts";
 
 // The `signal` option: Yielded(source, …operators, { signal }).
 
-describe("a sync pipeline", () => {
-  test("throws the signal's reason at the read after the abort, and closes the source", () => {
+describe("a sync source", () => {
+  test("rejects with the signal's reason at the read after the abort, and closes the source", async () => {
     const controller = new AbortController();
     const { source, log } = tracked();
     const seen: number[] = [];
@@ -17,29 +17,30 @@ describe("a sync pipeline", () => {
       }),
       { signal: controller.signal },
     );
-    expect(() => pipeline.toArray()).toThrow(controller.signal.reason);
+    const error = await pipeline.toArray().catch((reason: unknown) => reason);
+    expect(error).toBe(controller.signal.reason);
+    expect(error).toHaveProperty("name", "AbortError");
     expect(seen).toEqual([1, 2]);
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
-  test("reads nothing when the signal is aborted already", () => {
+  test("reads nothing when the signal is aborted already", async () => {
     const reason = new Error("stop");
     const { source, log } = tracked();
     const pipeline = Yielded(source, { signal: AbortSignal.abort(reason) });
-    expect(() => pipeline.toArray()).toThrow(reason);
+    await expect(pipeline.toArray()).rejects.toBe(reason);
     expect(log.reads).toBe(0);
   });
 });
 
-describe("an async pipeline", () => {
+describe("async work", () => {
   test("rejects with the signal's reason once what is running has settled", async () => {
     const controller = new AbortController();
     const { source, log } = tracked();
     const settled: number[] = [];
     const result = Yielded(
       source,
-      Yielded.map((n) => later(n, n === 2 ? 60 : 1)),
-      Yielded.await(),
+      Yielded.resolve(Yielded.map((n) => later(n, n === 2 ? 60 : 1))),
       Yielded.tap((n) => settled.push(n)),
       { signal: controller.signal },
     ).toArray();
@@ -57,7 +58,6 @@ describe("an async pipeline", () => {
     const seen: number[] = [];
     const result = Yielded(
       [[1, 2, 3]],
-      Yielded.await(),
       Yielded.flat(),
       Yielded.tap((n) => {
         seen.push(n);
@@ -98,11 +98,7 @@ describe("an async pipeline", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.parallel(
-        2,
-        Yielded.map((n) => later(n, 10)),
-        Yielded.await(),
-      ),
+      Yielded.parallel(2, Yielded.resolve(Yielded.map((n) => later(n, 10)))),
       { signal: controller.signal },
     ).consume();
     setTimeout(() => controller.abort(), 35);
@@ -123,10 +119,12 @@ describe("an async pipeline", () => {
 });
 
 describe("the option", () => {
-  test("no signal, or undefined, gives a pipeline nothing aborts", () => {
-    expect(Yielded([1], {}).toArray()).toEqual([1]);
-    expect(Yielded([1], { signal: undefined }).toArray()).toEqual([1]);
-    expect(Yielded([1], Yielded.take(1), undefined).toArray()).toEqual([1]);
+  test("no signal, or undefined, gives a pipeline nothing aborts", async () => {
+    expect(await Yielded([1], {}).toArray()).toEqual([1]);
+    expect(await Yielded([1], { signal: undefined }).toArray()).toEqual([1]);
+    expect(await Yielded([1], Yielded.take(1), undefined).toArray()).toEqual([
+      1,
+    ]);
   });
 
   test("a signal that isn't an AbortSignal throws a TypeError when Yielded is called", () => {
@@ -137,7 +135,7 @@ describe("the option", () => {
 
   test("a pipeline that finished doesn't hear a later abort", async () => {
     const controller = new AbortController();
-    const result = await Yielded([1, 2], Yielded.await(), {
+    const result = await Yielded([1, 2], {
       signal: controller.signal,
     }).toArray();
     controller.abort();

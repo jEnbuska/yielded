@@ -1,92 +1,33 @@
-// The runner: one loop, in a sync and an async form. It makes no iterator
-// per operator and none around the source: the loop reads the source itself,
-// and checks the signal as it goes. Reading a pipeline starts at its last
-// operator and reads what that operator wants next:
+// The runner: one loop. It makes no iterator per operator and none around the
+// source: the loop reads the source itself, and checks the signal as it goes.
+// Reading a pipeline starts at its last operator and does what that operator
+// wants next:
 //
-// - an item: the loop steps back to the operator before it, and asks that
-//   one. Before the first operator is the source, at index -1;
-// - to give an item on: the loop steps forward and hands it to the next
-//   operator, and out of the pipeline after the last;
+// - READ: the loop steps back to the operator before it, and asks that one.
+//   Before the first operator is the source, at index -1;
+// - WRITE: the loop steps forward and hands the item to the next operator,
+//   and out of the pipeline after the last;
+// - TAP: the operator gets its data back as it is;
+// - RESOLVE: the loop awaits the data, and the operator gets what it gives;
 // - nothing more: what is before it is closed, and the next one is told.
 //
 // So an operator that wants nothing, such as `take(0)`, never reaches the
 // source.
 import { ignoreError } from "../utils/ignoreError.ts";
 import { isPromisedSource, open, type IAnyIterator } from "./source.ts";
-import { over, type IResult, type IStep } from "./step.ts";
+import { unknownMessage, type IStep } from "./step.ts";
+
+type IResult = IteratorResult<unknown, undefined>;
+const over: IResult = { done: true, value: undefined };
+
+export type IPipeline = ReturnType<typeof createPipeline>;
 
 /**
- * A pipeline with no async source and no operator the runner awaits for. It
- * checks the signal before each read of the source: checking at every step
- * costs it a seventh of its speed, and only a read brings it new work.
- */
-export function syncPipeline(
-  source: unknown,
-  steps: IStep[],
-  signal: AbortSignal,
-) {
-  // `run` chose this loop, so the source has no async iterator.
-  const iterator = open(source) as Iterator<unknown>;
-  const last = steps.length - 1;
-  // A source that has ended or thrown is finished, and isn't closed again.
-  let isSourceOpen = true;
-  /** Closes what operator `index` reads from, the nearest first. */
-  const closeBefore = (index: number) => {
-    for (let at = index - 1; at >= 0; at--) steps[at]!.close();
-    if (!isSourceOpen) return;
-    isSourceOpen = false;
-    iterator.return?.();
-  };
-  return {
-    next(): IResult {
-      try {
-        let index = last;
-        while (true) {
-          if (index < 0) {
-            if (signal.aborted) throw signal.reason;
-            isSourceOpen = false;
-            const result = iterator.next();
-            isSourceOpen = !result.done;
-            if (last < 0) return result;
-            index = 0;
-            if (result.done) steps[0]!.end();
-            else steps[0]!.give(result.value);
-            continue;
-          }
-          const step = steps[index]!;
-          const action = step.read();
-          if (action === "read") index--;
-          else if (action === "done") {
-            if (step.close()) closeBefore(index);
-            if (index === last) return over;
-            steps[++index]!.end();
-          } else if (index === last) {
-            return { done: false, value: action.value };
-          } else steps[++index]!.give(action.value);
-        }
-      } catch (error) {
-        try {
-          closeBefore(steps.length);
-        } catch (closeError) {
-          ignoreError(closeError);
-        }
-        throw error;
-      }
-    },
-    return(): IResult {
-      closeBefore(steps.length);
-      return over;
-    },
-  };
-}
-
-/**
- * The same loop for an async pipeline. It awaits in three places: the source,
- * a value an operator marked `awaited`, and what an operator waits for. It
+ * The loop awaits the source and what an operator resolves, nothing else. It
  * checks the signal at every step and after each await, so an abort is seen
  * once what the loop is awaiting has settled, and nothing is given on after.
  */
-export function asyncPipeline(
+export function createPipeline(
   source: unknown,
   steps: IStep[],
   signal: AbortSignal,
@@ -95,14 +36,21 @@ export function asyncPipeline(
   let iterator: IAnyIterator | undefined = isPromisedSource(source)
     ? undefined
     : open(source);
-  const last = steps.length - 1;
+  // A source that has ended or thrown is finished, and isn't closed again.
   let isSourceOpen = true;
-  const closeBefore = async (index: number) => {
-    for (let at = index - 1; at >= 0; at--) steps[at]!.close();
+  const last = steps.length - 1;
+
+  const closeSource = async () => {
     if (!isSourceOpen) return;
     isSourceOpen = false;
     await iterator?.return?.();
   };
+  /** Closes what operator `index` reads from, the nearest first. */
+  const closeBefore = async (index: number) => {
+    for (let at = index - 1; at >= 0; at--) steps[at]!.close();
+    await closeSource();
+  };
+
   const read = async (): Promise<IResult> => {
     try {
       let index = last;
@@ -113,33 +61,44 @@ export function asyncPipeline(
           const result = await iterator.next();
           isSourceOpen = !result.done;
           if (signal.aborted) break;
-          if (last < 0) return result;
+          if (last < 0) return result.done ? over : result;
           index = 0;
           if (result.done) steps[0]!.end();
-          else steps[0]!.give(result.value);
+          else steps[0]!.resume(result.value);
           continue;
         }
         const step = steps[index]!;
-        const action = step.read();
-        if (action === "read") index--;
-        else if (action === "done") {
-          if (step.close()) await closeBefore(index);
+        const message = step.read();
+        if (!message) {
+          await closeBefore(index);
           if (index === last) return over;
           steps[++index]!.end();
-        } else {
-          let value = action.value;
-          if (action.awaited) {
-            value = await value;
-            if (signal.aborted) break;
+          continue;
+        }
+        switch (message.type) {
+          case "READ":
+            index--;
+            break;
+          case "WRITE":
+            if (index === last) return { done: false, value: message.data };
+            steps[++index]!.resume(message.data);
+            break;
+          case "TAP":
+            step.resume(message.data);
+            break;
+          case "RESOLVE": {
+            const data: unknown = await message.data;
+            if (!signal.aborted) step.resume(data);
+            break;
           }
-          if (action.wait) step.give(value);
-          else if (index === last) return { done: false, value };
-          else steps[++index]!.give(value);
+          default:
+            throw unknownMessage(message);
         }
       }
       throw signal.reason;
     } catch (error) {
-      await closeBefore(steps.length).catch(ignoreError);
+      for (let at = last; at >= 0; at--) steps[at]!.fail(error);
+      await closeSource().catch(ignoreError);
       throw error;
     }
   };

@@ -1,5 +1,5 @@
-// What `Yielded(…)` returns: the pipeline, which is an iterator, with the
-// resolvers as its methods.
+// What `Yielded(…)` returns: the pipeline, which is an async iterator, with
+// the resolvers as its methods.
 import {
   toArray,
   toLast,
@@ -18,9 +18,8 @@ import {
 } from "../resolvers/fold.ts";
 import { every, find, first, last, some } from "../resolvers/pick.ts";
 import { consume, forEach } from "../resolvers/run.ts";
-import type { IYieldedResolver } from "./protocol.ts";
-import { resolveAsync, resolveSync } from "./resolve.ts";
-import type { asyncPipeline, syncPipeline } from "./pipeline.ts";
+import { ignoreError } from "../utils/ignoreError.ts";
+import type { IPipeline } from "./pipeline.ts";
 
 const resolvers = {
   toArray,
@@ -44,52 +43,41 @@ const resolvers = {
   consume,
 };
 
-type ICreateResolver = (...args: any[]) => IYieldedResolver<any, unknown>;
+type IReadable = IPipeline & AsyncIterable<unknown>;
+type IResolver = (
+  items: AsyncIterable<unknown>,
+  ...args: any[]
+) => Promise<unknown>;
 
-/** Each resolver as a method that runs it over the pipeline it is called on. */
-function methodsOf<TPipeline>(
-  resolve: (
-    pipeline: TPipeline,
-    resolver: IYieldedResolver<any, unknown>,
-  ) => unknown,
-) {
-  return Object.fromEntries(
-    Object.entries(resolvers).map(
-      ([name, create]: [string, ICreateResolver]) => [
-        name,
-        function (this: TPipeline, ...args: unknown[]) {
-          return resolve(this, create(...args));
-        },
-      ],
-    ),
-  );
-}
+/**
+ * A resolver as a method of the pipeline. `for await` closes a pipeline the
+ * resolver leaves early; one that refuses its arguments never got that far.
+ */
+const methodOf = (resolver: IResolver) =>
+  async function (this: IReadable, ...args: unknown[]) {
+    try {
+      return await resolver(this, ...args);
+    } catch (error) {
+      await this.return().catch(ignoreError);
+      throw error;
+    }
+  };
 
-// Extends the language's Iterator, so a sync pipeline is an iterator like any
-// other: `Iterator.from` gives it back as it is, and `for…of` reads it.
-const syncPrototype: object = Object.assign(Object.create(Iterator.prototype), {
-  [Symbol.dispose](this: ISyncPipeline) {
-    this.return();
-  },
-  ...methodsOf(resolveSync),
-});
-
-const asyncPrototype: object = {
+const prototype: object = {
   [Symbol.asyncIterator]() {
     return this;
   },
-  async [Symbol.asyncDispose](this: IAsyncPipeline) {
+  async [Symbol.asyncDispose](this: IPipeline) {
     await this.return();
   },
-  ...methodsOf(resolveAsync),
+  ...Object.fromEntries(
+    Object.entries(resolvers).map(([name, resolver]) => [
+      name,
+      methodOf(resolver as IResolver),
+    ]),
+  ),
 };
 
-type ISyncPipeline = ReturnType<typeof syncPipeline>;
-type IAsyncPipeline = ReturnType<typeof asyncPipeline>;
-
 // The pipeline's own `next` and `return` are the result's: nothing wraps it.
-export const createSyncResult = (pipeline: ISyncPipeline): unknown =>
-  Object.assign(Object.create(syncPrototype), pipeline);
-
-export const createAsyncResult = (pipeline: IAsyncPipeline): unknown =>
-  Object.assign(Object.create(asyncPrototype), pipeline);
+export const createResult = (pipeline: IPipeline): unknown =>
+  Object.assign(Object.create(prototype), pipeline);

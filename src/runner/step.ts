@@ -1,101 +1,55 @@
 import { describe } from "../utils/describe.ts";
-import { END, type IYieldedHandleNext } from "./protocol.ts";
+import { ignoreError } from "../utils/ignoreError.ts";
+import type { IYieldedHandleNext, IYieldedOperator } from "./protocol.ts";
 
-export type IAnyOperator = Generator<
-  IYieldedHandleNext<unknown, boolean>,
-  void,
-  any
->;
-type IOperatorState = IteratorResult<
-  IYieldedHandleNext<unknown, boolean>,
-  void
->;
-
-export type IResult = IteratorResult<unknown>;
-
-/**
- * What an operator wants next: to be given an item (`"read"`), nothing more
- * (`"done"`), or to hand over a value. `wait` says the value goes back to the
- * operator once it's awaited, instead of on to the next one.
- */
-type IStepAction =
-  | { value: unknown; awaited: boolean; wait: boolean }
-  | "read"
-  | "done";
-
-export const over: IteratorReturnResult<undefined> = {
-  done: true,
-  value: undefined,
-};
+export type IAnyOperator = IYieldedOperator<any, unknown>;
+type IMessage = IYieldedHandleNext<unknown>;
+type IState = ReturnType<IAnyOperator["next"]>;
 
 export type IStep = ReturnType<typeof createStep>;
+
+const finished: IState = { done: true, value: undefined };
 
 // An operator is a generator object, so it can run in one pipeline only.
 const used = new WeakSet<object>();
 
-/**
- * One operator, started up to its first `yield`, as a runner reads it. `read`
- * says what the operator wants next, `give` hands it what it asked for, and
- * `end` tells it there are no more items.
- */
+/** One operator, started up to its first `yield`, as a runner reads it. */
 function createStep(operator: IAnyOperator) {
-  let current: IOperatorState = operator.next();
-  /** Whether the runner has to await for this operator: it makes a pipeline async. */
-  const isAwaited = !current.done && current.value.awaited;
-  let delivered = false;
-  let inputDone = false;
-  let closed = false;
-  const advance = (state: IOperatorState) => {
-    current = state;
-    delivered = false;
+  // `undefined` once it has given an item: it goes on when it's read again.
+  let state: IState | undefined = operator.next();
+  const close = () => {
+    state = finished;
+    // One that yields in a `finally` block takes more than one return.
+    while (!operator.return().done);
   };
   return {
-    isAwaited,
-    read(): IStepAction {
-      while (!current.done) {
-        const message = current.value;
-        if (!delivered) {
-          delivered = true;
-          if (message.wait) {
-            if (isAwaited) {
-              return { value: message.wait, awaited: true, wait: true };
-            }
-            throw new TypeError(
-              "An operator that yields `wait` must say `awaited: true` in its first message",
-            );
-          }
-          if (message.output) {
-            return {
-              value: message.output.value,
-              awaited: message.awaited,
-              wait: false,
-            };
-          }
-        }
-        if (message.more) return inputDone ? "done" : "read";
-        advance(operator.next());
-      }
-      return "done";
+    /** What it wants next, or `undefined` when it has finished. */
+    read(): IMessage | undefined {
+      state ??= operator.next();
+      const message = state.value;
+      if (state.done) state = finished;
+      else if (state.value.type === "WRITE") state = undefined;
+      return message || undefined;
     },
-    /** The item it asked to read, or what it waited for. */
-    give(value: unknown) {
-      advance(operator.next(value));
+    /** Hands it what its message asked for. */
+    resume(data: unknown) {
+      state = operator.next(data);
     },
+    /** Tells it there are no more items, so it can give what it holds. */
     end() {
-      inputDone = true;
-      const asked = !current.done && current.value.end;
-      advance(asked ? operator.next(END) : over);
+      state = operator.return();
     },
-    /**
-     * Closes the operator, once. It says whether what the operator read from
-     * still has items, and so needs closing too.
-     */
-    close(): boolean {
-      if (closed) return false;
-      closed = true;
-      current = over;
-      operator.return();
-      return !inputDone;
+    /** Stops it, and drops what it still has to give. */
+    close,
+    /** Stops it because the pipeline failed. */
+    fail(error: unknown) {
+      try {
+        operator.throw(error);
+        close();
+      } catch (closeError) {
+        // Most rethrow `error`, which the runner is reporting already.
+        ignoreError(closeError);
+      }
     },
   };
 }
@@ -124,4 +78,17 @@ export function startSteps(where: string, operators: unknown[]): IStep[] {
     used.add(operator);
     return createStep(operator as IAnyOperator);
   });
+}
+
+/**
+ * The first message of an operator made of others, once it has started them:
+ * it goes on at the first read, so none of them runs before that.
+ */
+export const started = { type: "TAP", data: undefined } as const;
+
+/** For a message that isn't one of the protocol's. */
+export function unknownMessage(message: never): TypeError {
+  return new TypeError(
+    `An operator must yield a READ, WRITE, TAP or RESOLVE message, but got ${describe((message as { type?: unknown }).type)} as its type`,
+  );
 }

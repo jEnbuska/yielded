@@ -8,8 +8,8 @@ function* naturals(count: number) {
 }
 
 describe("large datasets", () => {
-  test("a million items through a sync pipeline", () => {
-    const result = Yielded(
+  test("a million items with nothing to await", async () => {
+    const result = await Yielded(
       naturals(1_000_000),
       Yielded.map((n) => n * 2),
       Yielded.filter((n) => n % 3 === 0),
@@ -20,11 +20,10 @@ describe("large datasets", () => {
     expect(result).toBe(666_666);
   });
 
-  test("a hundred thousand items through an async pipeline", async () => {
+  test("a hundred thousand items awaited one at a time", async () => {
     const result = await Yielded(
       naturals(100_000),
-      Yielded.map((n) => Promise.resolve(n)),
-      Yielded.await(),
+      Yielded.resolve(Yielded.map((n) => Promise.resolve(n))),
       Yielded.filter((n) => n % 2 === 0),
     ).count();
     expect(result).toBe(50_000);
@@ -35,19 +34,18 @@ describe("large datasets", () => {
       naturals(50_000),
       Yielded.parallel(
         10,
-        Yielded.map((n) => Promise.resolve(n)),
-        Yielded.await(),
+        Yielded.resolve(Yielded.map((n) => Promise.resolve(n))),
       ),
     ).sumBy((n) => n);
     expect(result).toBe((50_000 * 50_001) / 2);
   });
 
-  test("a deep pipeline of thirty operators", () => {
+  test("a deep pipeline of thirty operators", async () => {
     const increment = () => Yielded.map((n: number) => n + 1);
     const pipeline = Yielded as unknown as (...args: unknown[]) => {
-      toArray(): number[];
+      toArray(): Promise<number[]>;
     };
-    const result = pipeline(
+    const result = await pipeline(
       naturals(10_000),
       ...Array.from({ length: 30 }, increment),
     ).toArray();

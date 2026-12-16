@@ -1,6 +1,6 @@
 # Yielded
 
-A TypeScript library for lazy pipelines over iterables and async iterables. A pipeline is one call: a source, then the operators it runs through, then a resolver that reads the result.
+A TypeScript library for lazy async pipelines, over sync and async sources alike. A pipeline is one call: a source, then the operators it runs through, then a resolver that reads it and gives a `Promise` of the result.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jEnbuska/yielded/ci.yml?branch=main&label=CI)](https://github.com/jEnbuska/yielded/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9+-blue.svg)](https://www.typescriptlang.org/)
@@ -11,19 +11,22 @@ A TypeScript library for lazy pipelines over iterables and async iterables. A pi
 ```ts
 import { Yielded } from "@jenbuska/yielded";
 
-Yielded(
-  [1, 2, 3, 4, 5],
-  Yielded.filter((n) => n % 2 === 0),
-  Yielded.map((n) => n * 2),
+const loadUser = async (id) => ({ id, active: id !== 2 });
+
+await Yielded(
+  [1, 2, 3],
+  Yielded.parallel(2, Yielded.resolve(Yielded.map(loadUser))),
+  Yielded.filter((user) => user.active),
+  Yielded.map((user) => user.id),
 ).toArray();
-// => [4, 8]
+// => [1, 3]
 ```
 
 ## Features
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
-- **Sync until you await:** every operator is sync, and `Yielded.await()` is the one place a pipeline waits for a `Promise`.
-- **Concurrent where you say so:** `Yielded.parallel(count, …)` keeps up to `count` awaits in flight.
+- **Awaits where you say so:** `Yielded.resolve(operator)` awaits what that operator's callback returns. Nothing else awaits an item.
+- **Concurrent where you say so:** `Yielded.parallel(count, …)` keeps up to `count` of them in flight.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
 - **Zero dependencies.**
@@ -32,7 +35,7 @@ Yielded(
 
 **Node.js:** 22 or newer. CI tests the library on Node.js 22, 24 and 26.
 
-**Browsers:** Chrome 122, Firefox 131 and Safari 18.4 or newer, the first versions with the native `Iterator` object, which a sync pipeline extends. Edge is Chromium-based, so Edge 122 or newer works too. The published bundle is ES2022 syntax with no runtime dependencies, so it needs no extra configuration.
+**Browsers:** Chrome 122, Firefox 131 and Safari 18.4 or newer, the first versions with the native `Iterator` object, which `flatMap` uses. Edge is Chromium-based, so Edge 122 or newer works too. The published bundle is ES2022 syntax with no runtime dependencies, so it needs no extra configuration.
 
 CI runs the browser example ([`examples/react-vite`](examples/react-vite)) with Playwright in its current Chromium, Firefox and WebKit builds, WebKit standing in for Safari. It doesn't test the minimum versions above.
 
@@ -57,10 +60,10 @@ npm install @jenbuska/yielded
 Yielded(source, ...operators, options?).resolver()
 ```
 
-- **`source`:** an iterable or an iterator gives a sync pipeline. An async iterable, or a `Promise` of any of them, gives an async one, and so does a `Yielded.await()` or a `Yielded.parallel(count, …)` among the operators.
+- **`source`:** an iterable, an iterator, an async iterable, or a `Promise` of any of them.
 - **`operators`:** up to 30, each made by a function on `Yielded`, such as `Yielded.map(mapper)`. An operator works in one pipeline only: call `Yielded.map(mapper)` again for the next one.
 - **`options`:** optional, and always last: `{ signal }`.
-- **A resolver** reads the pipeline and returns a value: the value itself in a sync pipeline, a `Promise` of it in an async one.
+- **A resolver** reads the pipeline and returns a `Promise` of its result, whatever the source is. For work with nothing to await, the native [iterator helpers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator) are sync and faster.
 
 ### It is lazy
 
@@ -75,7 +78,7 @@ function* naturals() {
   }
 }
 
-Yielded(
+await Yielded(
   naturals(),
   Yielded.map((n) => n * n),
   Yielded.filter((n) => n % 2 === 1),
@@ -87,12 +90,12 @@ Yielded(
 
 Once `take(3)` has its three items the source is closed, so a generator's `finally` block runs.
 
-### Only `Yielded.await()` awaits
+### `Yielded.resolve(operator)` awaits
 
-Every operator is sync. A `Promise` a callback returns is an item like any other, until `Yielded.await()` awaits it. That operator is also what makes a pipeline async:
+A `Promise` a callback returns is an item like any other. `Yielded.resolve(operator)` is the same operator with its callback's `Promise`s awaited:
 
 ```ts
-Yielded(
+await Yielded(
   [1, 2],
   Yielded.map(async (n) => n * 2),
 ).toArray();
@@ -100,30 +103,28 @@ Yielded(
 
 await Yielded(
   [1, 2],
-  Yielded.map(async (n) => n * 2),
-  Yielded.await(),
+  Yielded.resolve(Yielded.map(async (n) => n * 2)),
 ).toArray();
 // => [2, 4]
 ```
 
-`Yielded.await()` awaits one item at a time, in the source's order.
-
-The callbacks of `filter`, `takeWhile`, `batch` and the resolvers are sync too, so a `Promise` from one of them is not awaited: in a `filter` it is simply truthy. Do the async work in a `map`, await it, then decide:
+It awaits the answer of a predicate too, so it works around `filter`, `takeWhile`, `batch` and `tap` as well:
 
 ```ts
 await Yielded(
   [1, 2, 3, 4],
-  Yielded.map(async (n) => ({ n, keep: await isEven(n) })),
-  Yielded.await(),
-  Yielded.filter(({ keep }) => keep),
-  Yielded.map(({ n }) => n),
+  Yielded.resolve(Yielded.filter(async (n) => isEven(n))),
 ).toArray();
 // => [2, 4]
 ```
 
+- It awaits one item at a time, in the source's order.
+- Without it, a `Promise` from a predicate is not awaited: in a `filter` it is simply truthy.
+- The resolvers' callbacks are never awaited.
+
 ### `Yielded.parallel(count, …operators)`
 
-Inside the block, each `Yielded.await()` has up to `count` items in flight at once and gives each one on as it settles, so not in the source's order. `count` is an integer from 1 to 50.
+Inside the block, what each `Yielded.resolve(operator)` gives is awaited up to `count` items at a time, and given on as it settles, so not in the source's order. `count` is an integer from 1 to 50.
 
 ```ts
 const wait = async (ms) => {
@@ -133,18 +134,32 @@ const wait = async (ms) => {
 
 await Yielded(
   [30, 10, 20],
-  Yielded.parallel(3, Yielded.map(wait), Yielded.await()),
+  Yielded.parallel(3, Yielded.resolve(Yielded.map(wait))),
 ).toArray();
 // => [10, 20, 30]
 
-await Yielded([30, 10, 20], Yielded.map(wait), Yielded.await()).toArray();
+await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait))).toArray();
 // => [30, 10, 20]
 ```
 
-- The block is one operator made of its own. It makes the pipeline async, with or without an await inside it.
-- The awaits inside it are what run concurrently: every other operator in it runs as it would outside.
+- The block is one operator made of its own. Every operator in it runs as it would outside: one that isn't in a `Yielded.resolve(…)` is not awaited.
+- **An async predicate runs one at a time, in a block too.** `filter`, `takeWhile`, `batch` and `tap` need the answer for one item before they can read the next. To test items concurrently, ask in a `map`, then filter on the answer:
+
+  ```ts
+  await Yielded(
+    [1, 2, 3, 4],
+    Yielded.parallel(
+      2,
+      Yielded.resolve(Yielded.map(async (n) => ({ n, keep: await isEven(n) }))),
+      Yielded.filter(({ keep }) => keep),
+      Yielded.map(({ n }) => n),
+    ),
+  ).toArray();
+  // => [2, 4]
+  ```
+
 - The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
-- Each `Yielded.await()` in a block has its own `count`, and the source is read up to `count` items ahead.
+- Each `Yielded.resolve(…)` in a block has its own `count`, and the source is read up to `count` items ahead.
 - When an item rejects, the resolver rejects with that error, the source is closed and no further item is started.
 
 ### Stopping with a signal
@@ -154,11 +169,12 @@ const controller = new AbortController();
 
 const running = Yielded(
   [1, 2, 3, 4],
-  Yielded.map(async (n) => {
-    await sleep(50);
-    return n;
-  }),
-  Yielded.await(),
+  Yielded.resolve(
+    Yielded.map(async (n) => {
+      await sleep(50);
+      return n;
+    }),
+  ),
   { signal: controller.signal },
 ).toArray();
 
@@ -174,52 +190,47 @@ try {
 }
 ```
 
-- An async pipeline rejects with the signal's `reason` once what it is awaiting has settled, and closes its source. It doesn't interrupt an item that is running, and gives nothing on after the abort. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
-- A sync pipeline throws the `reason` at its next read, and closes its source.
+- The pipeline rejects with the signal's `reason` once what it is awaiting has settled, and closes its source. It doesn't interrupt an item that is running, and gives nothing on after the abort. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
 - A signal that is aborted already stops the pipeline before it reads anything.
 
-### The pipeline is an iterator
+### The pipeline is an async iterator
 
-A sync pipeline is its own iterator and an async one its own async iterator, so `for…of` and `for await…of` read them, and leaving the loop early closes the source:
+`for await…of` reads a pipeline, and leaving the loop early closes the source:
 
 ```ts
-for (const n of Yielded([1, 2, 3], Yielded.map((n) => n * 2))) {
+for await (const n of Yielded([1, 2, 3], Yielded.map((n) => n * 2))) {
   // 2, then 4, then 6
-}
-
-for await (const n of Yielded([1, 2], Yielded.await())) {
-  // 1, then 2
 }
 ```
 
-Both also have `next()`, `return()`, and `[Symbol.dispose]` or `[Symbol.asyncDispose]` for `using`. An async pipeline runs one call at a time, in the order they were made, so a `return()` waits for the `next()` that is running.
+It also has `next()`, `return()`, and `[Symbol.asyncDispose]` for `await using`. One call runs at a time, in the order they were made, so a `return()` waits for the `next()` that is running.
 
 ## Operators
 
-| Operator                      | Gives                                                                           | Example                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `map(mapper)`                 | what `mapper(item, index)` returns                                              | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
-| `filter(predicate)`           | the items `predicate(item, index)` is truthy for; a type guard narrows the type | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
-| `tap(callback)`               | every item unchanged, after calling `callback(item, index)`                     | `tap(console.log)`                                                   |
-| `take(count)`                 | the first `count` items, then closes the source                                 | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
-| `takeWhile(predicate)`        | items until `predicate(item, index)` is falsy, then closes the source           | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
-| `drop(count)`                 | every item after the first `count`                                              | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
-| `dropLast(count)`             | every item but the last `count`; it holds `count` items back                    | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
-| `flat(depth?)`                | the items of each item that is an array, `depth` levels deep (1 by default)     | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
-| `flatMap(mapper)`             | each item of the iterable or iterator `mapper(item, index)` returns             | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
-| `mapPairwise(mapper)`         | what `mapper(previous, next)` returns for each item and the one before it       | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
-| `batch(predicate)`            | arrays of items; a falsy `predicate(group, next, index)` starts a new group     | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
-| `await()`                     | each item awaited: `Promise<T>` in, `T` out; the pipeline is async from here    | see above                                                            |
-| `parallel(count, …operators)` | what its operators give, with their awaits running up to `count` at a time      | see above                                                            |
+| Operator                      | Gives                                                                                          | Example                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `map(mapper)`                 | what `mapper(item, index)` returns                                                             | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
+| `filter(predicate)`           | the items `predicate(item, index)` is truthy for; a type guard narrows the type                | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
+| `tap(callback)`               | every item unchanged, after calling `callback(item, index)`                                    | `tap(console.log)`                                                   |
+| `take(count)`                 | the first `count` items, then closes the source                                                | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
+| `takeWhile(predicate)`        | items until `predicate(item, index)` is falsy, then closes the source                          | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
+| `drop(count)`                 | every item after the first `count`                                                             | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
+| `dropLast(count)`             | every item but the last `count`; it holds `count` items back                                   | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
+| `flat(depth?)`                | the items of each item that is an array, `depth` levels deep (1 by default)                    | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
+| `flatMap(mapper)`             | each item of the iterable or iterator `mapper(item, index)` returns                            | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
+| `mapPairwise(mapper)`         | what `mapper(previous, next)` returns for each item and the one before it                      | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
+| `batch(predicate)`            | arrays of items; a falsy `predicate(group, next, index)` starts a new group                    | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
+| `resolve(operator)`           | what the operator gives, with its callback's `Promise`s awaited                                | see above                                                            |
+| `parallel(count, …operators)` | what its operators give, with each `resolve` among them awaiting up to `count` items at a time | see above                                                            |
 
-Every one is a function on `Yielded`: `Yielded.map(mapper)`, `Yielded.await()`.
+Every one is a function on `Yielded`: `Yielded.map(mapper)`, `Yielded.take(count)`.
 
 - A count that isn't a number from 0 up throws a `RangeError`, and a callback that isn't a function a `TypeError`, when `Yielded(…)` is called.
-- `flatMap`'s mapper must return an iterable or an iterator. A string or a plain value throws a `TypeError`.
+- `flatMap`'s mapper must return an iterable or an iterator. A string or a plain value rejects with a `TypeError`.
 
 ## Resolvers
 
-Each reads the pipeline and returns a value, as a `Promise` in an async pipeline. The examples are over `Yielded([3, 1, 2])` unless they say otherwise.
+Each reads the pipeline and returns a `Promise` of its result. The examples are over `Yielded([3, 1, 2])` unless they say otherwise.
 
 | Resolver                          | Returns                                                                                 | Example                                    |
 | --------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -243,63 +254,83 @@ Each reads the pipeline and returns a value, as a `Promise` in an async pipeline
 | `forEach(callback)`               | nothing; calls `callback(item, index)` for each item                                    |                                            |
 | `consume()`                       | nothing; reads the pipeline to its end                                                  |                                            |
 
-- `minBy`, `maxBy` and `reduce` throw a `TypeError` on an empty pipeline when no default or initial value was given.
-- A resolver's callback is sync, like an operator's.
+- `minBy`, `maxBy` and `reduce` reject with a `TypeError` on an empty pipeline when no default or initial value was given.
+- A resolver's callback is sync: a `Promise` it returns is not awaited.
 
 ```ts
-Yielded([1, 2, 3, 4, 5]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"));
+await Yielded([1, 2, 3, 4, 5]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"));
 // => { odd: [1, 3, 5], even: [2, 4] }
 
-Yielded([1, 3]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"), ["even"]);
+await Yielded([1, 3]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"), ["even"]);
 // => { even: [], odd: [1, 3] }
 ```
 
 ## Errors
 
-An error a callback or a source throws, or a `Promise` rejects with at `Yielded.await()`, reaches the caller from the resolver: thrown in a sync pipeline, as a rejection in an async one. The source is closed, and nothing more is read.
+An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument to `Yielded(…)` or to an operator throws at once, when `Yielded(…)` is called.
 
 ## Writing an operator
 
-An operator is a sync generator. It yields a message that says what it needs next, and gets the next item back:
+An operator is a sync generator. It yields a message that says what it needs next:
 
-| Field           | Meaning                                                                                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `more: true`    | read the next item from the source and give it to me                                                                                                       |
-| `more: false`   | take my `output` and resume me without reading                                                                                                             |
-| `output`        | `{ value }`: one item for the next operator                                                                                                                |
-| `awaited: true` | await my `output` before giving it on. In the first message it also makes the pipeline async                                                               |
-| `end: true`     | give me `Yielded.END` when the source ends, instead of closing me                                                                                          |
-| `wait`          | a `Promise`: await it and resume me with what it resolves to, reading and giving on nothing. Only for an operator whose first message says `awaited: true` |
+| Message                     | Meaning                                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ type: "READ" }`          | read the next item; the `yield` gives it back                                                                                                 |
+| `{ type: "WRITE", data }`   | give `data` to the next operator, and go on once that one asks for more                                                                       |
+| `{ type: "TAP", data }`     | `data` is what a callback returned; the `yield` gives it back as it is, or what it resolves to when the operator is in a `Yielded.resolve(…)` |
+| `{ type: "RESOLVE", data }` | await `data`; the `yield` gives back what it resolves to                                                                                      |
 
-It is finished when it returns, and its first `yield` comes before any item is read.
+It is finished when it returns, and the source is closed then.
 
 ```ts
 import { Yielded, type IYieldedOperator } from "@jenbuska/yielded";
 
 function* everyOther<T>(): IYieldedOperator<T> {
-  let next = yield { more: true, awaited: false };
   while (true) {
-    next = yield { more: true, awaited: false, output: { value: next } };
-    next = yield { more: true, awaited: false };
+    const data = yield { type: "READ" };
+    yield { type: "WRITE", data };
+    yield { type: "READ" };
   }
 }
 
-Yielded(["a", "b", "c", "d", "e"], everyOther()).toArray();
+await Yielded(["a", "b", "c", "d", "e"], everyOther()).toArray();
 // => ["a", "c", "e"]
+```
+
+When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
+
+```ts
+function* withTotal(): IYieldedOperator<number> {
+  let total = 0;
+  try {
+    while (true) {
+      const data = yield { type: "READ" };
+      total += data;
+      yield { type: "WRITE", data };
+    }
+  } finally {
+    yield { type: "WRITE", data: total };
+  }
+}
+
+await Yielded([1, 2, 3], withTotal()).toArray();
+// => [1, 2, 3, 6]
 ```
 
 ## Migrating from the method chain
 
 Earlier versions chained methods on `Yielded.from(source)`. The operators and resolvers have the same names; what changed is where they go and who awaits.
 
-| Before                                  | Now                                                                        |
-| --------------------------------------- | -------------------------------------------------------------------------- |
-| `Yielded.from(source).map(f).toArray()` | `Yielded(source, Yielded.map(f)).toArray()`                                |
-| `Yielded.from(source, { signal })`      | `Yielded(source, …operators, { signal })`                                  |
-| `.awaited().map(asyncFn)`               | `Yielded.map(asyncFn), Yielded.await()`                                    |
-| `.awaited().filter(asyncPredicate)`     | `map` to the answer, `Yielded.await()`, then a sync `filter` (see above)   |
-| `.parallel(3).map(asyncFn)`             | `Yielded.parallel(3, Yielded.map(asyncFn), Yielded.await())`               |
-| an async callback in an async resolver  | await the values with `Yielded.await()` first; resolver callbacks are sync |
+| Before                                  | Now                                                                           |
+| --------------------------------------- | ----------------------------------------------------------------------------- |
+| `Yielded.from(source).map(f).toArray()` | `await Yielded(source, Yielded.map(f)).toArray()`                             |
+| `Yielded.from(source, { signal })`      | `Yielded(source, …operators, { signal })`                                     |
+| `.awaited().map(asyncFn)`               | `Yielded.resolve(Yielded.map(asyncFn))`                                       |
+| `.awaited().filter(asyncPredicate)`     | `Yielded.resolve(Yielded.filter(asyncPredicate))`                             |
+| `.parallel(3).map(asyncFn)`             | `Yielded.parallel(3, Yielded.resolve(Yielded.map(asyncFn)))`                  |
+| a sync pipeline's result                | always a `Promise`: `await` it                                                |
+| `for…of` over a sync pipeline           | `for await…of`                                                                |
+| an async callback in an async resolver  | await the values in a `Yielded.resolve(…)` first; resolver callbacks are sync |
 
 ## Contributing
 

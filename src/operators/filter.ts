@@ -1,13 +1,9 @@
 import { assertIsCallback } from "../utils/callback.ts";
-import {
-  READ,
-  giveAndRead,
-  type IYieldedOperator,
-} from "../runner/protocol.ts";
+import { type IYieldedOperator } from "../runner/protocol.ts";
 
 /**
- * Gives the items `predicate` returns a truthy value for. The predicate is
- * sync: a `Promise` it returns is truthy, whatever it resolves to.
+ * Gives the items `predicate` returns a truthy value for. A `Promise` is
+ * truthy, whatever it resolves to, unless `Yielded.resolve(…)` awaits it.
  */
 export function filter<T, TOut extends T>(
   predicate: (next: T, index: number) => next is TOut,
@@ -20,8 +16,11 @@ export function* filter<T>(
 ): IYieldedOperator<T> {
   assertIsCallback("filter", "predicate", predicate);
   let index = 0;
-  let next = yield READ;
+
   while (true) {
-    next = predicate(next, index++) ? yield giveAndRead(next) : yield READ;
+    const data = yield { type: "READ" };
+    if (yield { type: "TAP", data: predicate(data, index++) }) {
+      yield { type: "WRITE", data };
+    }
   }
 }

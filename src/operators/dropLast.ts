@@ -1,9 +1,5 @@
 import { toCount } from "../utils/count.ts";
-import {
-  READ,
-  giveAndRead,
-  type IYieldedOperator,
-} from "../runner/protocol.ts";
+import { type IYieldedOperator } from "../runner/protocol.ts";
 
 /**
  * Gives every item but the last `count`. It holds `count` items back, so each
@@ -12,10 +8,12 @@ import {
 export function* dropLast<T>(count: number): IYieldedOperator<T> {
   const size = toCount("dropLast", count);
   const held: T[] = [];
-  let next = yield READ;
+
   while (true) {
+    const next = yield { type: "READ" };
     held.push(next);
-    next =
-      held.length > size ? yield giveAndRead(held.shift() as T) : yield READ;
+    if (held.length > size) {
+      yield { type: "WRITE", data: held.shift()! };
+    }
   }
 }

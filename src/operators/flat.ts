@@ -1,4 +1,4 @@
-import { READ, give, type IYieldedOperator } from "../runner/protocol.ts";
+import { type IYieldedOperator } from "../runner/protocol.ts";
 
 /** `depth` as `Array.prototype.flat` reads it: 1 by default, `NaN` as 0. */
 function toFlatDepth(depth: number | undefined): number {
@@ -15,13 +15,13 @@ export function* flat<T, const Depth extends number = 1>(
   depth?: Depth,
 ): IYieldedOperator<T, FlatArray<T[], Depth>> {
   const flatDepth = toFlatDepth(depth);
-  let next = yield READ;
+
   while (true) {
+    const next = yield { type: "READ" };
     const items: FlatArray<T[], Depth>[] =
       Array.isArray(next) && flatDepth > 0
         ? next.flat(flatDepth - 1)
         : [next as FlatArray<T[], Depth>];
-    for (const value of items) yield give(value);
-    next = yield READ;
+    for (const data of items) yield { type: "WRITE", data };
   }
 }

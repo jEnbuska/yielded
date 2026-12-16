@@ -1,28 +1,28 @@
 // The resolvers that gather the items into a collection.
 import { toCount } from "../utils/count.ts";
-import { END, type IYieldedResolver } from "../runner/protocol.ts";
 
-export function* toArray<T>(): IYieldedResolver<T, T[]> {
+export async function toArray<T>(pipeline: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
-  for (let next = yield; next !== END; next = yield) items.push(next);
+  for await (const next of pipeline) items.push(next);
   return items;
 }
 
-export function* toSet<T>(): IYieldedResolver<T, Set<T>> {
+export async function toSet<T>(pipeline: AsyncIterable<T>): Promise<Set<T>> {
   const items = new Set<T>();
-  for (let next = yield; next !== END; next = yield) items.add(next);
+  for await (const next of pipeline) items.add(next);
   return items;
 }
 
-export function* toReversed<T>(): IYieldedResolver<T, T[]> {
-  return (yield* toArray<T>()).reverse();
+export async function toReversed<T>(pipeline: AsyncIterable<T>): Promise<T[]> {
+  return (await toArray(pipeline)).reverse();
 }
 
 /** Sorts once every item is read, as `Array.prototype.sort` does. */
-export function* toSorted<T>(
+export async function toSorted<T>(
+  pipeline: AsyncIterable<T>,
   compare?: (previous: T, next: T) => number,
-): IYieldedResolver<T, T[]> {
-  return (yield* toArray<T>()).sort(compare);
+): Promise<T[]> {
+  return (await toArray(pipeline)).sort(compare);
 }
 
 const byString = (previous: unknown, next: unknown) => {
@@ -35,11 +35,12 @@ const byString = (previous: unknown, next: unknown) => {
  * The result is `toSorted`'s for a consistent `compare`, and an item goes
  * after the ones it's equal to.
  */
-export function* toSortedIncrementally<T>(
+export async function toSortedIncrementally<T>(
+  pipeline: AsyncIterable<T>,
   compare: (previous: T, next: T) => number = byString,
-): IYieldedResolver<T, T[]> {
+): Promise<T[]> {
   const items: T[] = [];
-  for (let next = yield; next !== END; next = yield) {
+  for await (const next of pipeline) {
     let low = 0;
     let high = items.length;
     while (low < high) {
@@ -53,11 +54,14 @@ export function* toSortedIncrementally<T>(
 }
 
 /** The last `count` items, holding no more than `count` at a time. */
-export function* toLast<T>(count: number): IYieldedResolver<T, T[]> {
+export async function toLast<T>(
+  pipeline: AsyncIterable<T>,
+  count: number,
+): Promise<T[]> {
   const size = toCount("toLast", count);
   const items: T[] = [];
   let start = 0;
-  for (let next = yield; next !== END; next = yield) {
+  for await (const next of pipeline) {
     if (size === 0) continue;
     if (items.length < size) items.push(next);
     else {

@@ -1,7 +1,7 @@
 import { Yielded } from "@jenbuska/yielded";
 
-// Sync pipeline: filter even numbers and double them
-const evens = Yielded(
+// A sync source: filter even numbers and double them
+const evens = await Yielded(
   [1, 2, 3, 4, 5, 6],
   Yielded.filter((n) => n % 2 === 0),
   Yielded.map((n) => n * 2),
@@ -10,7 +10,7 @@ const evens = Yielded(
 console.log("Evens x2:", evens); // [4, 8, 12]
 
 // Several operators: take the first 3 odd numbers
-const odds = Yielded(
+const odds = await Yielded(
   [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   Yielded.filter((n) => n % 2 !== 0),
   Yielded.take(3),
@@ -18,7 +18,7 @@ const odds = Yielded(
 
 console.log("First 3 odds:", odds); // [1, 3, 5]
 
-// Async pipeline: uppercase words from an async generator
+// An async source: uppercase words from an async generator
 const upper = await Yielded(
   (async function* () {
     yield "hello";
@@ -30,18 +30,17 @@ const upper = await Yielded(
 
 console.log("Uppercased:", upper); // ["HELLO", "YIELDED", "WORLD"]
 
-// Yielded.await(): a sync source whose items become Promises
+// Yielded.resolve(operator): await what the mapper returns
 const lengths = await Yielded(
   ["a", "bb", "ccc"],
-  Yielded.map(async (s) => s.length),
-  Yielded.await(),
+  Yielded.resolve(Yielded.map(async (s) => s.length)),
   Yielded.filter((length) => length > 1),
 ).toArray();
 
 console.log("Lengths over 1:", lengths); // [2, 3]
 
 // groupBy: group numbers by even/odd
-const grouped = Yielded([1, 2, 3, 4, 5]).groupBy((n) =>
+const grouped = await Yielded([1, 2, 3, 4, 5]).groupBy((n) =>
   n % 2 === 0 ? "even" : "odd",
 );
 

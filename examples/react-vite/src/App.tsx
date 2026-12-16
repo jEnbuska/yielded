@@ -5,17 +5,17 @@ function App() {
   const [count, setCount] = useState(0);
   const [items, setItems] = useState<number[]>([]);
 
-  const handleIncrement = () => {
-    // Use Yielded to derive the new count and a list of numbers up to it
-    const next = Yielded([count + 1]).first(count + 1);
-    const newItems = Yielded(
+  const handleIncrement = async () => {
+    const next = count + 1;
+    setCount(next);
+
+    // Use Yielded to derive a list of doubled numbers up to the new count
+    const newItems = await Yielded(
       (function* () {
         for (let i = 1; i <= next; i++) yield i;
       })(),
       Yielded.map((n) => n * 2),
     ).toArray();
-
-    setCount(next);
     setItems(newItems);
   };
 
