@@ -160,6 +160,20 @@ describe("the work furthest down goes on first", () => {
     expect(result).toEqual([[1]]);
   });
 
+  test("an error while the pipeline's reader is busy comes with its next item", async () => {
+    const failing = (async function* () {
+      yield 1;
+      await later(undefined, 10);
+      throw new Error("in between");
+    })();
+    const pipeline = Yielded(failing, take(1), { concurrent: 2 });
+    expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+    // It comes now, with nobody asking for an item.
+    await later(undefined, 25);
+    await expect(pipeline.next()).rejects.toThrow("in between");
+    expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+  });
+
   test("an error before a block rejects, though items in it still wait", async () => {
     const error = new Error("source");
     const failing = (async function* () {
