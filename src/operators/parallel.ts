@@ -88,26 +88,33 @@ export function* parallel<TIn, TOut>(
           result = generator.next(answer);
         }
 
-        // Then move: back for an item, or on with one, or on with the end.
+        // Then move: on with the end, back for an item, or on with one.
         const message = result.value;
-        if (message?.type === "READ" && index === 0) {
-          // Only `run` can read, and it does so for one copy at a time.
-          idle.push(copy);
-          return;
-        } else if (message?.type === "READ") {
-          index--;
-          input = goOn;
-        } else if (message?.type === "WRITE") {
-          index++;
-          input = { done: false, value: message.data };
-        } else if (result.done) {
+        // One that returns a last WRITE is done too, but has that to give first.
+        if (result.done && !message) {
           for (const before of generators.slice(0, index).reverse()) {
             close(before);
           }
           index++;
           input = { done: true, value: undefined };
-        } else {
-          throw unexpectedMessage(message);
+          continue;
+        }
+        switch (message?.type) {
+          case "READ":
+            if (index === 0) {
+              // Only `run` can read, and it does so for one copy at a time.
+              idle.push(copy);
+              return;
+            }
+            index--;
+            input = goOn;
+            break;
+          case "WRITE":
+            index++;
+            input = { done: false, value: message.data };
+            break;
+          default:
+            throw unexpectedMessage(message);
         }
       }
       // Out after the last operator. A copy that has finished is done with.

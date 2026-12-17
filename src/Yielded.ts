@@ -121,24 +121,32 @@ function run(source: unknown, ...rest: unknown[]): unknown {
         result = generator.next(answer);
       }
 
-      // Then move: back for an item, or on with one, or on with the end.
+      // Then move: on with the end, back for an item, or on with one.
       const message = result.value;
-      if (message?.type === "READ" && index === 0) {
-        input = await orAbort(readSource());
-      } else if (message?.type === "READ") {
-        // That one stopped at its last WRITE, and has no item to get.
-        index--;
-        input = goOn;
-      } else if (message?.type === "WRITE") {
-        index++;
-        input = { done: false, value: message.data };
-      } else if (result.done) {
+      // One that returns a last WRITE is done too, but has that to give first.
+      if (result.done && !message) {
         // First, so the source is closed before any later callback runs.
         await orAbort(closeBefore(index));
         index++;
         input = { done: true, value: undefined };
-      } else {
-        throw unexpectedMessage(message);
+        continue;
+      }
+      switch (message?.type) {
+        case "READ":
+          if (index === 0) {
+            input = await orAbort(readSource());
+          } else {
+            // That one stopped at its last WRITE, and has no item to get.
+            index--;
+            input = goOn;
+          }
+          break;
+        case "WRITE":
+          index++;
+          input = { done: false, value: message.data };
+          break;
+        default:
+          throw unexpectedMessage(message);
       }
     }
     // Out after the last operator.
