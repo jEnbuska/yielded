@@ -68,7 +68,7 @@ export function* parallel<TIn, TOut>(
     const { generators, started } = copy;
     working++;
     try {
-      while (true) {
+      while (index <= last) {
         signal.throwIfAborted();
         const generator = generators[index]!;
         let result =
@@ -96,20 +96,19 @@ export function* parallel<TIn, TOut>(
           continue;
         }
         if (message?.type === "WRITE") {
-          const { data } = message;
-          if (index === last) return void ready.push({ copy, data });
-          input = { done: false, value: data };
+          input = { done: false, value: message.data };
         } else if (result.done) {
           for (const before of generators.slice(0, index).reverse()) {
             close(before);
           }
-          if (index === last) return;
           input = { done: true, value: undefined };
         } else {
           throw unexpectedMessage(message);
         }
         index++;
       }
+      // Out after the last operator. A copy that has finished is done with.
+      if (!input.done) ready.push({ copy, data: input.value });
     } catch (error) {
       failure ??= { error };
     } finally {

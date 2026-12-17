@@ -128,7 +128,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   const read = async (): Promise<IOperatorInput> => {
     let index = last;
     let input: IOperatorInput = goOn;
-    while (true) {
+    while (index <= last) {
       signal.throwIfAborted();
       const generator = generators[index]!;
       let result =
@@ -162,9 +162,10 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       } else {
         throw unexpectedMessage(message);
       }
-      if (index === last) return input;
       index++;
     }
+    // Out after the last operator.
+    return input;
   };
 
   // One call runs at a time, in the order they were made: the loop is in
