@@ -23,7 +23,8 @@ export type IYieldedHandleNext<TOut> =
 
 /**
  * One step of a pipeline, running: a sync generator that yields what it needs
- * next. It is finished when it returns.
+ * next. It is finished when it returns, and only then: a bare `yield` is an
+ * error.
  *
  * When the source ends, the generator is returned at its `READ`, so a
  * `finally` block is where it gives what it still holds: by returning a last
@@ -67,10 +68,12 @@ export function fail(operator: IAnyOperator, error: unknown) {
   }
 }
 
-/** For a message that isn't one of the protocol's. */
+/** For a message that isn't one of the protocol's, or a bare `yield`. */
 export function unexpectedMessage(message: never): TypeError {
-  const { type } = message as { type?: unknown };
+  const got = message
+    ? `${describe((message as { type?: unknown }).type)} as its type`
+    : describe(message);
   return new TypeError(
-    `An operator must yield a READ, WRITE, TAP or RESOLVE message, but got ${describe(type)} as its type`,
+    `An operator must yield a READ, WRITE, TAP or RESOLVE message, but got ${got}`,
   );
 }

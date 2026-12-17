@@ -279,7 +279,7 @@ An operator is a sync generator function, which a pipeline starts. It yields a m
 | `{ type: "TAP", data }`     | `data` is what a callback returned; the `yield` gives it back as it is, or what it resolves to when the operator is in a `Yielded.resolve(…)` |
 | `{ type: "RESOLVE", data }` | await `data`; the `yield` gives back what it resolves to                                                                                      |
 
-It is finished when it returns, and the source is closed then.
+It is finished when it returns, and the source is closed then. Anything else it yields, or a bare `yield`, rejects the pipeline with a `TypeError`.
 
 ```ts
 import { Yielded, type IYieldedOperator } from "@jenbuska/yielded";

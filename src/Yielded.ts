@@ -71,8 +71,8 @@ function split(rest: unknown[]) {
  * - WRITE: to the next operator with the item, or out after the last;
  * - TAP: to the same one, with its data as it is;
  * - RESOLVE: to the same one, with what its data resolves to;
- * - no message: it has finished. What is before it is closed, and the next
- *   operator is told that there is nothing more.
+ * - no message: it has returned, so it has finished. What is before it is
+ *   closed, and the next operator is told that there is nothing more.
  *
  * It starts at the last operator, so one that wants nothing, such as
  * `take(0)`, never reaches the source.
@@ -123,12 +123,13 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     while (true) {
       signal.throwIfAborted();
       const generator = generators[index]!;
-      const { value: message } =
+      const { done, value: message } =
         started[index] ?? (isEnded ? generator.return() : generator.next(data));
       started[index] = undefined;
       data = undefined;
       isEnded = false;
       if (!message) {
+        if (!done) throw unexpectedMessage(message);
         await closeBefore(index);
         if (index === last) return { done: true, value: undefined };
         index++;

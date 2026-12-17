@@ -494,6 +494,32 @@ describe("an operator", () => {
     // `resolve` runs it up to its first message at the start.
     expect(() => Yielded([1], Yielded.resolve(wrong))).toThrow(message);
   });
+
+  test("that yields nothing rejects with a TypeError: only returning finishes it", async () => {
+    const closed: string[] = [];
+    const bare = (name: string) =>
+      function* (): Generator<unknown, void, number> {
+        try {
+          yield { type: "WRITE", data: yield { type: "READ" } };
+          yield;
+        } finally {
+          closed.push(name);
+        }
+      } as unknown as ICreateOperator<number>;
+    const message = "READ, WRITE, TAP or RESOLVE message, but got undefined";
+    const { source, log } = tracked();
+    const alone = Yielded(source, bare("alone"));
+    expect(await alone.next()).toEqual({ done: false, value: 1 });
+    await expect(alone.next()).rejects.toThrow(message);
+    expect(log).toEqual({ reads: 1, closed: true });
+    await expect(
+      Yielded([1], Yielded.resolve(bare("resolve"))).toArray(),
+    ).rejects.toThrow(message);
+    await expect(
+      Yielded([1], Yielded.parallel(2, bare("parallel"))).toArray(),
+    ).rejects.toThrow(message);
+    expect(closed).toEqual(["alone", "resolve", "parallel"]);
+  });
 });
 
 describe("a pipeline is its own async iterator", () => {

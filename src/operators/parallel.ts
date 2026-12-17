@@ -74,13 +74,14 @@ export function* parallel<TIn, TOut>(
       while (true) {
         signal.throwIfAborted();
         const generator = generators[index]!;
-        const { value: message } =
+        const { done, value: message } =
           started[index] ??
           (isEnded ? generator.return() : generator.next(data));
         started[index] = undefined;
         data = undefined;
         isEnded = false;
         if (!message) {
+          if (!done) throw unexpectedMessage(message);
           for (const before of generators.slice(0, index).reverse()) {
             close(before);
           }
