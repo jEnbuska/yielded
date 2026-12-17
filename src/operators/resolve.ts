@@ -23,12 +23,18 @@ function* resolving(
       case "RESOLVE":
         result = generator.next(yield message);
         break;
-      case "WRITE":
-      case "TAP": {
+      case "TAP":
+        result = generator.next(
+          yield isPromiseLike(message.data)
+            ? { type: "RESOLVE", data: message.data }
+            : message,
+        );
+        break;
+      case "WRITE": {
         let data: unknown = message.data;
         if (isPromiseLike(data)) data = yield { type: "RESOLVE", data };
-        if (message.type === "WRITE") yield { type: "WRITE", data };
-        result = generator.next(data);
+        yield { type: "WRITE", data };
+        result = generator.next(undefined);
         break;
       }
       default:

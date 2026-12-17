@@ -16,12 +16,14 @@ type IStep = {
   self: IOperatorSelf;
   /**
    * - `ready`: it can go on, with `resume`;
-   * - `waiting`: for an item if `take` is there, or for what it awaits;
+   * - `waiting`: for an item, if `take` is there, or in a block for something
+   *   in it to go on;
+   * - `awaiting`: an answer, and nothing else can let it go on;
    * - `holding`: it has `data` for the next one, which is busy;
    * - `failed`: with `error`, which waits until the items before it are out;
    * - `done`: it has returned, or was closed.
    */
-  state: "ready" | "waiting" | "holding" | "failed" | "done";
+  state: "ready" | "waiting" | "awaiting" | "holding" | "failed" | "done";
   resume: () => IOperatorResult;
   /** Gives it the item it wants, or the end. */
   take?: (input: IOperatorInput) => IOperatorResult;
@@ -63,6 +65,8 @@ export function* runOnePerStep(
     return step;
   });
   const last = steps.at(-1)!;
+  /** An item that came while the first operator was busy with something. */
+  let arrived: IOperatorInput | undefined;
   let isEnded = false;
 
   const wants = (step?: IStep) => step?.state === "waiting" && !!step.take;
@@ -77,12 +81,12 @@ export function* runOnePerStep(
   const waitForAnswer = (step: IStep, data: unknown) => {
     const goOnWith = (resume: IStep["resume"]) => {
       // It may have been closed in the meantime.
-      if (step.state !== "waiting") return;
+      if (step.state !== "awaiting") return;
       step.state = "ready";
       step.resume = resume;
       self.onReady();
     };
-    step.state = "waiting";
+    step.state = "awaiting";
     Promise.resolve(data).then(
       (answer) => goOnWith(() => step.generator.next(answer)),
       (error: unknown) =>
@@ -204,6 +208,10 @@ export function* runOnePerStep(
         steps.slice(failed + 1).every((step) => step.isIdle)
       ) {
         throw steps[failed]!.error;
+      } else if (arrived && wants(first)) {
+        give(first, arrived);
+        arrived = undefined;
+        self.onReady();
       } else if (isEnded && wants(first)) {
         give(first, { done: true, value: undefined });
         self.onReady();
@@ -213,14 +221,12 @@ export function* runOnePerStep(
         );
         const input: IOperatorInput | undefined = yield {
           type: "WAIT",
-          wantsItem: !isEnded && wants(first) && inWork.length < limit,
-          isIdle: inWork.length === 0,
+          wantsItem:
+            !isEnded && !arrived && wants(first) && inWork.length < limit,
+          isIdle: inWork.length === 0 && !arrived,
         };
         if (input?.done) isEnded = true;
-        else if (input && wants(first)) {
-          give(first, input);
-          self.onReady();
-        }
+        else if (input) arrived = input;
       }
     }
   } catch (error) {

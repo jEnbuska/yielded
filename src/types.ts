@@ -5,10 +5,11 @@
  *
  * - `"none"`, the default: any can, and they come out as they're ready;
  * - `"output"`: any can inside, but they come out in the source's order;
+ * - `"steps"`: none can, though several can be in the same operator at once;
  * - `"one-per-step"`: none can, because each operator has one item at a time,
  *   as on an assembly line.
  */
-export type IYieldedOrder = "none" | "output" | "one-per-step";
+export type IYieldedOrder = "none" | "output" | "steps" | "one-per-step";
 
 export type IYieldedComposeOptions = {
   /**

@@ -1,6 +1,7 @@
 import { runUnordered } from "../orders/none.ts";
 import { runOnePerStep } from "../orders/onePerStep.ts";
 import { runOutputOrdered } from "../orders/output.ts";
+import { runInSteps } from "../orders/steps.ts";
 import { splitOptions } from "../runner/options.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 import type { IYieldedComposeOptions, IYieldedOrder } from "../types.ts";
@@ -12,6 +13,7 @@ import { map } from "./map.ts";
 const runInOrder = {
   none: runUnordered,
   output: runOutputOrdered,
+  steps: runInSteps,
   "one-per-step": runOnePerStep,
 };
 

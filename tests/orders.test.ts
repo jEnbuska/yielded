@@ -10,10 +10,10 @@ import { later, tracked, trackedAsync } from "./utils.ts";
 // the default, "none".
 
 /** Those where the items come out in the source's order. */
-const inOrder: IYieldedOrder[] = ["output", "one-per-step"];
+const inOrder: IYieldedOrder[] = ["output", "steps", "one-per-step"];
 
 /** Those where no item overtakes another anywhere. */
-const noOvertaking: IYieldedOrder[] = ["one-per-step"];
+const noOvertaking: IYieldedOrder[] = ["steps", "one-per-step"];
 
 const wait = (n: number) => later(n, n);
 const waiting = () => Yielded.resolve(Yielded.map(wait));
@@ -253,6 +253,81 @@ describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
   });
 });
 
+describe('order: "steps"', () => {
+  const options = { concurrent: 3, order: "steps" } as const;
+
+  test("has several items in one operator, and none goes on before an earlier one", async () => {
+    const log: string[] = [];
+    const result = Yielded(
+      [1, 2, 3],
+      noted("a", log, (n) => [30, 5, 15][n - 1]!),
+      noted("b", log, () => 5),
+      options,
+    ).toArray();
+    expect(await result).toEqual([1, 2, 3]);
+    expect(log.slice(0, 6)).toEqual([
+      "a 1 starts",
+      "a 2 starts",
+      "a 3 starts",
+      "a 2 ends",
+      "a 3 ends",
+      "a 1 ends",
+    ]);
+    expect(log.slice(6, 9)).toEqual(["b 1 starts", "b 2 starts", "b 3 starts"]);
+  });
+
+  test("an answer that is there at once waits for an earlier one that isn't", async () => {
+    const log: number[] = [];
+    const cached = (n: number) => (n === 1 ? later(n, 20) : n);
+    const result = Yielded(
+      [1, 2, 3],
+      Yielded.resolve(Yielded.map(cached)),
+      Yielded.resolve(Yielded.filter((n) => cached(n))),
+      Yielded.tap((n) => log.push(n)),
+      options,
+    ).toArray();
+    expect(await result).toEqual([1, 2, 3]);
+    expect(log).toEqual([1, 2, 3]);
+  });
+
+  test("has no more than `concurrent` at work, also when one gives many", async () => {
+    for (const concurrent of [1, 2, 4]) {
+      const running = { now: 0, most: 0 };
+      const result = Yielded(
+        [1, 2, 3],
+        waiting(),
+        Yielded.flatMap((n) => [n, n, n, n]),
+        Yielded.resolve(
+          Yielded.map(async (n) => {
+            running.most = Math.max(running.most, ++running.now);
+            await later(undefined, 4);
+            running.now--;
+            return n;
+          }),
+        ),
+        { concurrent, order: "steps" },
+      ).toArray();
+      expect(await result).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
+      expect(running.most).toBe(concurrent);
+    }
+  });
+
+  test("an operator gets another copy only when those it has are busy", async () => {
+    let copies = 0;
+    const counted: ICreateOperator<number> = () =>
+      function* () {
+        copies++;
+        while (true) yield { type: "WRITE", data: yield { type: "READ" } };
+      };
+    const source = [1, 2, 3, 4, 5, 6, 7, 8];
+    await Yielded(source, counted, waiting(), {
+      concurrent: 8,
+      order: "steps",
+    }).consume();
+    expect(copies).toBe(1);
+  });
+});
+
 describe('order: "one-per-step"', () => {
   const step = (name: string, log: string[]) => noted(name, log, () => 10);
 
@@ -331,6 +406,50 @@ describe('order: "one-per-step"', () => {
     expect(log.closed).toBe(true);
   });
 });
+
+describe.each(inOrder)("a block with order: %j in another", (order) => {
+  test.each(["output", "steps", "one-per-step"] as const)(
+    "keeps its items and their order in one with order: %j",
+    async (inner) => {
+      const source = Array.from({ length: 15 }, (_, n) => n);
+      const uneven = (by: number) =>
+        Yielded.resolve(Yielded.map((n: number) => later(n, (n * by) % 9)));
+      const block = () =>
+        Yielded.compose(uneven(5), uneven(2), { concurrent: 3, order: inner });
+      for (const concurrent of [1, 2, 5]) {
+        const result = Yielded(source, uneven(7), block(), block(), {
+          concurrent,
+          order,
+        });
+        expect(await result.toArray()).toEqual(source);
+      }
+      const alone = Yielded(source, Yielded.resolve(block()), { order });
+      expect(await alone.toArray()).toEqual(source);
+    },
+  );
+});
+
+describe.each(["none", "output", "steps", "one-per-step"] as const)(
+  "a resolve around a block with order: %j",
+  (order) => {
+    test("awaits what it gives while the items in it go on", async () => {
+      const source = Array.from({ length: 12 }, (_, n) => n);
+      const block = Yielded.compose(
+        Yielded.resolve(Yielded.map((n: number) => later(n, (n * 5) % 7))),
+        // What the block gives is awaited outside it.
+        Yielded.map((n) => later(n, (n * 3) % 8)),
+        { concurrent: 4, order },
+      );
+      const alone = await Yielded(source, Yielded.resolve(block)).toArray();
+      expect(alone.toSorted((a, b) => a - b)).toEqual(source);
+      const inBlock = await Yielded(source, Yielded.resolve(block), {
+        concurrent: 2,
+        order,
+      }).toArray();
+      expect(inBlock.toSorted((a, b) => a - b)).toEqual(source);
+    });
+  },
+);
 
 describe("the option", () => {
   test("is checked at once", () => {

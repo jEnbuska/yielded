@@ -6,13 +6,12 @@ import type {
 } from "../runner/protocol.ts";
 import { createRunner, type IRunner } from "../runner/runner.ts";
 
-/** A runner's work on one item, or on what it gives before the first. */
-type ITurn = {
+type IWorker = {
   runner: IRunner;
-  /** What it has to give, until it is this turn's time. */
+  /** It can take an item, once it has nothing else in work. */
+  wantsItem: boolean;
+  /** What it has to give, once it is the first in line. */
   output?: { data: unknown };
-  /** The runner needs another item, or has finished. */
-  isOver: boolean;
   failure?: { error: unknown };
 };
 
@@ -26,117 +25,117 @@ export function* runOutputOrdered(
   count: number,
   self: IOperatorSelf,
 ): IRunBlock {
-  const runners: IRunner[] = [];
-  /** In the order the items came in. Only the first one's go out. */
-  const turns: ITurn[] = [];
-  /** Runners that need the next item, and how to give it to them. */
-  const free: ((input: IOperatorInput) => void)[] = [];
-  let finished = 0;
+  /** Those with an item, in the order the items came in. */
+  const busy: IWorker[] = [];
+  /** Those that need one. */
+  const free: IWorker[] = [];
+  let started = 0;
+  /** An item that came when nobody was free for it any more. */
+  let arrived: IOperatorInput | undefined;
   let isEnded = false;
   let hasFailed = false;
 
+  const leave = (worker: IWorker) => busy.splice(busy.indexOf(worker), 1);
   const start = () => {
-    let turn: ITurn;
-    const takeTurn = () => {
-      turn = { runner, isOver: false };
-      turns.push(turn);
+    const worker: IWorker = {
+      wantsItem: false,
+      runner: createRunner(copies, {
+        onReady: self.onReady,
+        onWant: () => (worker.wantsItem = true),
+        onOutput(output) {
+          if (output.done) leave(worker);
+          else worker.output = { data: output.value };
+        },
+      }),
     };
-    const runner = createRunner(copies, {
-      onReady: self.onReady,
-      onWant() {
-        turn.isOver = true;
-        free.push((input) => {
-          takeTurn();
-          runner.give(input);
-          self.onReady();
-        });
-      },
-      onOutput(output) {
-        if (output.done) {
-          finished++;
-          turn.isOver = true;
-        } else turn.output = { data: output.value };
-      },
-    });
-    runners.push(runner);
-    return () => {
-      takeTurn();
-      runner.ask();
-      self.onReady();
-    };
+    started++;
+    busy.push(worker);
+    return worker;
+  };
+  const ask = ({ runner }: IWorker) => {
+    runner.ask();
+    self.onReady();
+  };
+  const give = (input: IOperatorInput) => {
+    const worker = free.shift()!;
+    worker.wantsItem = false;
+    busy.push(worker);
+    worker.runner.give(input);
+    self.onReady();
   };
 
-  /** The one to go on: the furthest down, and of those the first item. */
+  /** The one to go on: the furthest down, and of those the first in line. */
   const next = () => {
-    let best: ITurn | undefined;
-    for (const turn of turns) {
-      // A runner can be on its next turn while an earlier one waits in line.
-      if (turn.isOver) continue;
-      if (turn.runner.furthest() > (best?.runner.furthest() ?? -1)) best = turn;
+    let best: IWorker | undefined;
+    for (const worker of busy) {
+      const furthest = worker.runner.furthest();
+      if (furthest > (best?.runner.furthest() ?? -1)) best = worker;
     }
     return best;
   };
   self.goOn = () => {
-    const turn = next();
-    try {
-      turn?.runner.goOn();
-    } catch (error) {
-      // It waits for its time, like an item. Those after it are dropped.
-      turn!.failure = { error };
-      hasFailed = true;
-      for (const { runner } of turns.splice(turns.indexOf(turn!) + 1)) {
-        runner.close();
+    const worker = next();
+    if (worker) {
+      try {
+        worker.runner.goOn();
+        // A block in it can want an item while it still works on others, and
+        // then nobody could tell whose item it gives.
+        if (worker.wantsItem && !worker.output && worker.runner.isIdle()) {
+          leave(worker);
+          free.push(worker);
+        }
+      } catch (error) {
+        // It waits for its time, like an item. Those after it are dropped.
+        worker.failure = { error };
+        hasFailed = true;
+        worker.runner.fail(error);
+        const after = busy.splice(busy.indexOf(worker) + 1);
+        for (const { runner } of [...after, ...free]) runner.close();
+        free.length = 0;
       }
-      turn!.runner.fail(error);
     }
     if (next()) self.onReady();
     return true;
   };
 
   // One that checks something in its generator throws here.
-  const ask = start();
+  const worker = start();
   try {
     // Nothing is run before the first read.
     yield { type: "TAP", data: undefined };
-    ask();
+    ask(worker);
     while (true) {
-      while (turns[0]?.isOver) turns.shift();
-      const first = turns[0];
+      const first = busy[0];
+      const canStart = !isEnded && !hasFailed && started < count;
       if (first?.output) {
-        const { data } = first.output;
-        yield { type: "WRITE", data };
+        yield { type: "WRITE", data: first.output.data };
         first.output = undefined;
-        first.runner.ask();
-        self.onReady();
+        ask(first);
       } else if (first?.failure) {
         throw first.failure.error;
+      } else if (arrived && !hasFailed && free.length > 0) {
+        give(arrived);
+        arrived = undefined;
       } else if (isEnded && !hasFailed && free.length > 0) {
-        free.shift()!({ done: true, value: undefined });
-      } else if (
-        !next() &&
-        !isEnded &&
-        !hasFailed &&
-        free.length === 0 &&
-        runners.length < count
-      ) {
-        start()();
-      } else if (finished === runners.length) {
+        give({ done: true, value: undefined });
+      } else if (canStart && !next() && free.length === 0) {
+        ask(start());
+      } else if (busy.length + free.length === 0) {
         return;
       } else {
-        const wantsItem = !isEnded && !hasFailed && free.length > 0;
         const input: IOperatorInput | undefined = yield {
           type: "WAIT",
-          wantsItem,
-          isIdle: free.length + finished === runners.length,
+          wantsItem: !isEnded && !hasFailed && !arrived && free.length > 0,
+          isIdle: busy.length === 0 && !arrived,
         };
         if (input?.done) isEnded = true;
-        else if (input && !hasFailed) free.shift()!(input);
+        else if (input) arrived = input;
       }
     }
   } catch (error) {
-    for (const runner of runners) runner.fail(error);
+    for (const { runner } of [...busy, ...free]) runner.fail(error);
     throw error;
   } finally {
-    for (const runner of runners) runner.close();
+    for (const { runner } of [...busy, ...free]) runner.close();
   }
 }

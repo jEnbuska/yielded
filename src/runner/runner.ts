@@ -17,10 +17,11 @@ type IStep = {
   /**
    * - `paused`: it gave an item, and goes on when the next operator asks;
    * - `ready`: it can go on, with `resume`;
-   * - `waiting`: for an item, or for what it awaits;
+   * - `waiting`: for an item, or a block also for something in it to go on;
+   * - `awaiting`: an answer, and nothing else can let it go on;
    * - `done`: it has returned, or was closed.
    */
-  state: "paused" | "ready" | "waiting" | "done";
+  state: "paused" | "ready" | "waiting" | "awaiting" | "done";
   resume: () => IOperatorResult;
   /** It has been asked for an item. Nothing in it runs before that. */
   isStarted: boolean;
@@ -28,6 +29,8 @@ type IStep = {
   isAsked: boolean;
   /** The item that came, or the end, until the operator takes it. */
   arrived?: IOperatorInput;
+  /** It waits for an item, and has none in work. */
+  isIdle: boolean;
   /** A block: something in one of its copies can go on. */
   isInsideReady: boolean;
   self: IOperatorSelf;
@@ -50,6 +53,8 @@ export type IRunner = {
   ask(): void;
   /** Gives the first operator the item it wanted. */
   give(input: IOperatorInput): void;
+  /** Whether it has nothing in work, and only waits for an item. */
+  isIdle(): boolean;
   /** The furthest down that can go on, or -1. */
   furthest(): number;
   /** Lets that one go on, until it waits or gives an item. */
@@ -121,12 +126,12 @@ export function createRunner(
   ) => {
     const goOnWith = (next: IStep["resume"]) => {
       // It may have been closed in the meantime.
-      if (step.state !== "waiting") return;
+      if (step.state !== "awaiting") return;
       step.state = "ready";
       step.resume = next;
       events.onReady();
     };
-    step.state = "waiting";
+    step.state = "awaiting";
     Promise.resolve(data).then(
       (answer) => goOnWith(() => resume(answer)),
       (error: unknown) =>
@@ -175,8 +180,10 @@ export function createRunner(
           // The end is a return(), so a `finally` block can give what it holds.
           return input.done ? generator.return() : generator.next(input.value);
         };
+        step.isIdle = true;
         return waitForItem(index);
       case "WAIT":
+        step.isIdle = message.isIdle;
         step.resume = () => generator.next(take(step));
         if (message.wantsItem) return waitForItem(index);
         step.state = "waiting";
@@ -203,6 +210,12 @@ export function createRunner(
   return {
     ask: () => ask(last),
     give: (input) => giveTo(0, input),
+    // One that is paused may have more to give.
+    isIdle: () =>
+      steps.every(
+        (step) =>
+          step.state === "done" || (step.state === "waiting" && step.isIdle),
+      ),
     furthest,
     goOn() {
       const index = furthest();
