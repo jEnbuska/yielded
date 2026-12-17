@@ -10,7 +10,7 @@ import { isIterator } from "./source.ts";
 export type IStarted = {
   generators: IAnyOperator[];
   /** The first message of each, until the loop gets to it. */
-  started: IOperatorResult[];
+  started: (IOperatorResult | undefined)[];
 };
 
 /** Starts each operator, up to its first message. */

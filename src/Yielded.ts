@@ -25,6 +25,7 @@ import {
   unexpectedMessage,
   type ICreateOperator,
   type IOperatorInput,
+  type IOperatorResult,
 } from "./runner/protocol.ts";
 import { createResult } from "./runner/result.ts";
 import {
@@ -105,12 +106,18 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     while (index <= last) {
       signal.throwIfAborted();
       const generator = generators[index]!;
-      // The end is a return(), so a `finally` block can give what it holds.
-      let result =
-        started[index] ??
-        (input.done ? generator.return() : generator.next(input.value));
-      // Only once: from now on the operator itself says what is next.
-      started[index] = undefined;
+      const first = started[index];
+      let result: IOperatorResult;
+      if (first) {
+        // Only once: from now on the operator itself says what is next.
+        started[index] = undefined;
+        result = first;
+      } else if (input.done) {
+        // The end is a return(), so a `finally` block can give what it holds.
+        result = generator.return();
+      } else {
+        result = generator.next(input.value);
+      }
 
       // Stay at this operator while it only wants an answer.
       while (result.value?.type === "TAP" || result.value?.type === "RESOLVE") {

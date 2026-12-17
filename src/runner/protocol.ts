@@ -47,8 +47,8 @@ export type ICreateOperator<TIn, TOut = TIn> = (
 ) => IYieldedOperator<TIn, TOut>;
 
 export type IAnyOperator = IYieldedOperator<any, unknown>;
-/** What an operator's generator gave last, or `undefined` if it has to go on. */
-export type IOperatorResult = ReturnType<IAnyOperator["next"]> | undefined;
+/** What an operator's generator gives: a message, or that it has finished. */
+export type IOperatorResult = ReturnType<IAnyOperator["next"]>;
 
 /** What an operator is given: an item, or that there are no more. */
 export type IOperatorInput = IteratorResult<unknown, undefined>;
