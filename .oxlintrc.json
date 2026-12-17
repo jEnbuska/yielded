@@ -21,11 +21,8 @@
         "caughtErrorsIgnorePattern": "^_"
       }
     ],
-    // `ParallelYielded` keeps its concurrency in a `_parallel` field
+    // Unused parameters start with `_`
     "eslint/no-underscore-dangle": "off",
-    // The parallel operators' `onNext`/`onDone` hooks are async generators by
-    // contract, and some only collect items without yielding any
-    "eslint/require-yield": "off",
     // Tests name cases after variables, such as the flow under test
     "vitest/valid-title": "off"
   },
