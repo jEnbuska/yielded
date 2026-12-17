@@ -4,7 +4,7 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 ## Public API
 
-- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded`, `ICreateOperator`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource`, `IYieldedOptions` and `IYieldedComposeOptions` types. Anything else in `src/` is internal and may change freely.
+- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded`, `ICreateOperator`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource`, `IYieldedOptions`, `IYieldedComposeOptions` and `IYieldedOrder` types. Anything else in `src/` is internal and may change freely.
 - A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK. The version number is the user's, in the release PR.
 
 ## The runner
@@ -16,23 +16,28 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 - **The output is always a `Promise`.** There is one pipeline, an async one, over sync and async sources alike, and no sync counterpart of anything. The library is for async work.
 - **Only `Yielded.resolve(operator)` awaits an item.** It wraps one operator and turns its `TAP`s and `WRITE`s of a `Promise` into `RESOLVE`s. Without it a `Promise` is an item, or an answer, like any other. So an operator whose callback gives an answer passes it through `TAP` (`filter`, `takeWhile`, `batch`, `tap`), and never branches on `Promise`s itself. A resolver's callback is never awaited.
 - **The end of the source is a `return()` at the operator's `READ`.** Its `finally` block is where it yields what it holds. Everything an operator gives, it yields: returning only finishes it. A failure, an abort included, is thrown at its `yield` instead, so an operator made of others can tell the two apart. One that holds something while it calls a callback drops that in a `catch` first, or `finally` would give it before the callback's error (`batch`).
-- **A runner takes operators through their items** (`runner/runner.ts`). It remembers what each one is doing (a step: paused, ready, waiting or done), and lets one go on at a time. A pipeline has one runner, and `Yielded.compose(…, { concurrent })` up to `concurrent`, each with its own copy of the operators and one item at a time: a runner of runners.
-- **The work furthest down always goes on first** (the maintainer's decision), between operators and between the runners in a block. That is one line, `findLastIndex` in `furthest`. A source is read only when nothing else can go on. It relies on two things: whoever can go on says so at once (`onReady`), not through another `Promise`, and `takeTurns` in `Yielded.ts` starts in a microtask, so that what settled together is known together.
-- **It pulls.** An operator goes on only once the one after it asks for an item, so one that wants nothing, such as `take(0)`, never reads the source. Only a block asks for an item while it works on others.
-- **`Yielded(…, { concurrent })` is one `compose` around all of its operators.** The options of `compose` are those of `Yielded` without `signal`.
-- **A block, what `Yielded.compose(…)` gives, is an operator like any other**, with two things of its own. It says `WAIT` instead of `READ`, which it can be woken from without an item, and it gets a `self`, through which the runner it is in gives its own runners their turn. Neither is for custom operators, so neither is in the README. They work the same inside a `resolve` and another block.
+- **A copy** (`runner/copy.ts`) is an operator's generator with what it is doing: paused, ready, waiting for an item, awaiting an answer, holding an item, failed or done. Everything that runs operators is made of copies, and reads their state. Waiting and awaiting are two states on purpose: a block can be woken from the first, never from the second.
+- **A runner** (`runner/runner.ts`) takes items through one copy of each operator. It pulls: an operator goes on only once the one after it wants an item, so one that wants nothing, such as `take(0)`, never reads the source. A pipeline has one runner.
+- **A block** is what `Yielded.compose(…)` gives: an operator like any other, with a crew inside that does the work (`blocks/block.ts`). `Yielded(…, { concurrent, order })` is one block around all of its operators. There are two crews:
+  - a **pool** (`blocks/pool.ts`), for the orders `"none"` and `"output"`: up to `concurrent` runners, each with one item, which don't wait for each other;
+  - a **line** (`blocks/line.ts`), for `"steps"` and `"one-per-step"`: the items go from operator to operator, and none overtakes another.
+- **The work furthest down always goes on first** (the maintainer's decision), in a runner, in a crew and between the runners of a pool. Each gives its `nextTurn()`, what the operator furthest down can do, and only `takeTurns` in `runner/pipeline.ts` takes turns, one at a time. The source is read when there is no other turn. It relies on two things: whoever can go on says so at once (`onReady`), not through another `Promise`, and `takeTurns` starts in a microtask, so that what settled together is known together.
+- **A block has two things of its own.** It says `WAIT` instead of `READ`, from which it can be woken without an item, and it gets a `self`, through which the runner it is in gives its crew a turn. Neither is for custom operators, so neither is in the README. They work the same inside a `resolve` and another block.
+- **An item that comes is kept until somebody takes it** (`arrived`, in a block and in the pipeline). Whoever wanted it can be busy with something else by then.
+- **With an order other than `"none"` the result is the same as with one item at a time**, errors included (for `"output"`, as long as no operator remembers anything). `tests/stress/random-orders.test.ts` checks that on random pipelines: run it after any change to a crew, a runner or a copy.
 - **No callback is called after an abort**, because `takeTurns` checks the signal before each turn. The listener only asks for a turn. Nothing waits for the source to close after one, because a source in the middle of a read may never do so. Without the `signal` option a pipeline has a signal of its own that nothing aborts.
-- **Anything can run in a concurrent `Yielded.compose(…)`** (`operators/compose.ts`), and it's up to the user not to put in it what gives a surprising result there (the maintainer's decision). A runner is started only when no other is free. The copies share what an operator remembers, so `take(2)` gives 2 items and an `index` counts all of them, but in the order the items get there. No operator gets special handling for that.
+- **Anything can run in a block**, and it's up to the user not to put in it what gives a surprising result there (the maintainer's decision). The copies share what an operator remembers, so `take(2)` gives 2 items and an `index` counts all of them, in the order the items get there. No operator gets special handling for that.
 - **The time an item takes in the runner itself doesn't matter** (the maintainer's decision): keep the code simple rather than fast. The work is in what is awaited.
 - **A resolver is an async function over the pipeline** (`resolvers/*.ts`), which reads it with `for await`. Leaving that loop early closes the source.
 - **The same operators and resolvers as before the runner, not the same behaviour.** A difference from the native Iterator helpers is not a bug by itself.
 
 Where things are:
 
-- `Yielded.ts`: the pipeline, with its source, its signal and whose turn it is, and the list of operators.
+- `Yielded.ts`: the `Yielded` function, with the list of operators.
 - `overloads.ts`: the typed signatures, for up to 30 operators. Its header says why they are overloads and why the longest comes first.
 - `types.ts`: the public types of the source, the options and the pipeline with its resolvers.
-- `runner/`: the protocol, with how an operator is stopped (`protocol.ts`), what takes operators through their items (`runner.ts`), how a pipeline's are started (`start.ts`), which arguments are the options (`options.ts`), what counts as a source and as a `signal`, and how a source is read and closed (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
+- `runner/`: the pipeline, with its source, its signal and whose turn it is (`pipeline.ts`), the protocol (`protocol.ts`), a copy of an operator (`copy.ts`), what takes items through them (`runner.ts`), which arguments are the options (`options.ts`), what counts as a source and as a `signal`, and how a source is read and closed (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
+- `blocks/`: what `Yielded.compose(…)` gives, with its two crews.
 - `operators/`, `resolvers/`: one generator per operator, and the resolvers grouped by what they do.
 
 Rules:

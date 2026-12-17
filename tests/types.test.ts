@@ -238,6 +238,12 @@ describe("compose", () => {
     Yielded.compose(toText, { signal });
     // @ts-expect-error not an option
     Yielded.compose(toText, { concurent: 2 });
+    Yielded.compose(toText, { order: "steps" });
+    Yielded([1], toText, { concurrent: 2, order: "output", signal });
+    // @ts-expect-error not an order
+    expect(() => Yielded.compose(toText, { order: "sideways" })).toThrow(
+      "sideways",
+    );
   });
 
   test("a block in a block, and a block in a resolve", () => {
