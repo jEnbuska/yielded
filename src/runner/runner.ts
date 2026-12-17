@@ -3,6 +3,13 @@
 import { isIdle, startCopy, wantsItem } from "./copy.ts";
 import type { IOperatorInput, IRunOperator } from "./protocol.ts";
 
+/** Something an operator can do now. */
+export type ITurn = {
+  /** Which operator. The highest is the furthest down. */
+  at: number;
+  take(): void;
+};
+
 export type IRunner = {
   /** Asks for an item, which is in `output` once it is there. */
   ask(): void;
@@ -15,10 +22,8 @@ export type IRunner = {
   give(input: IOperatorInput): void;
   /** Whether it has nothing in work, and only waits for an item. */
   isIdle(): boolean;
-  /** The furthest down that can go on, or -1. */
-  furthest(): number;
-  /** Lets that one go on. */
-  goOn(): void;
+  /** What to do next: what the operator furthest down can do. */
+  nextTurn(): ITurn | undefined;
   close(): void;
   fail(error: unknown): void;
 };
@@ -39,35 +44,38 @@ export function createRunner(
   /** Whoever comes after the last one wants an item. */
   let isAsked = false;
 
-  const isWanted = (index: number) =>
-    steps[index] === last ? isAsked : wantsItem(steps[index + 1]);
-
-  const canGoOn = (index: number) => {
-    const { state, isInsideReady } = steps[index]!;
-    switch (state) {
-      case "ready":
-        return true;
-      case "paused":
-        return isWanted(index) || isInsideReady;
-      case "holding":
-        // What the last one has is for `take`.
-        return (steps[index] !== last && isWanted(index)) || isInsideReady;
-      case "done":
-        return steps[index] !== last && isWanted(index);
-      default:
-        return isInsideReady;
-    }
-  };
-  const furthest = () => {
-    let index = steps.length - 1;
-    while (index >= 0 && !canGoOn(index)) index--;
-    return index;
-  };
   /** Closes the operators before `index`, the nearest first. */
   const closeBefore = (index: number) => {
     for (const step of steps.slice(0, index).reverse()) {
       if (step.state !== "done") step.close();
     }
+  };
+  const goOn = (index: number) => {
+    const step = steps[index]!;
+    step.goOn();
+    if (step.state === "failed") throw step.error;
+    if (step.state !== "done") return;
+    closeBefore(index);
+    const closing = onEnough?.();
+    if (closing) step.finishAfter(closing);
+  };
+
+  /** What operator `index` can do, if anything. */
+  const turnAt = (index: number) => {
+    const step = steps[index]!;
+    const next = steps[index + 1];
+    const isWanted = next ? wantsItem(next) : isAsked;
+    if (next && isWanted && step.state === "holding") {
+      return () => next.give({ done: false, value: step.take() });
+    }
+    if (next && isWanted && step.state === "done") {
+      return () => next.give({ done: true, value: undefined });
+    }
+    if (step.state === "ready" || (step.state === "paused" && isWanted)) {
+      return () => goOn(index);
+    }
+    if (step.isInsideReady) return () => step.goOnInside();
+    return undefined;
   };
 
   return {
@@ -84,31 +92,12 @@ export function createRunner(
     wantsItem: () => wantsItem(steps[0]),
     give: (input) => steps[0]!.give(input),
     isIdle: () => steps.every(isIdle),
-    furthest,
-    goOn() {
-      const index = furthest();
-      const step = steps[index]!;
-      const next = steps[index + 1];
-      if (step.state === "holding" && wantsItem(next)) {
-        return next!.give({ done: false, value: step.take() });
+    nextTurn() {
+      for (let at = steps.length - 1; at >= 0; at--) {
+        const take = turnAt(at);
+        if (take) return { at, take };
       }
-      if (step.state === "done") {
-        return next!.give({ done: true, value: undefined });
-      }
-      if (
-        step.state !== "ready" &&
-        !(step.state === "paused" && isWanted(index))
-      ) {
-        return step.goOnInside();
-      }
-      step.goOn();
-      // `goOn` has changed it, which TypeScript can't see.
-      const state = step.state as typeof last.state;
-      if (state === "failed") throw step.error;
-      if (state !== "done") return;
-      closeBefore(index);
-      const closing = onEnough?.();
-      if (closing) step.finishAfter(closing);
+      return undefined;
     },
     close: () => closeBefore(steps.length),
     fail(error) {

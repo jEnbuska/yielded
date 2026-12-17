@@ -38,7 +38,7 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
 >;
 
 /** What an operator gets of the options of the pipeline it is in. */
-export type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
+type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
 
 /**
  * Wait, for an item if `wantsItem`, or until something inside goes on. I get

@@ -1,29 +1,19 @@
-import { runBlock, type ICrew } from "../blocks/block.ts";
+import { runBlock } from "../blocks/block.ts";
 import { createLine } from "../blocks/line.ts";
 import { createPool } from "../blocks/pool.ts";
 import { splitOptions } from "../runner/options.ts";
-import type { ICreateOperator, IRunOperator } from "../runner/protocol.ts";
+import type { ICreateOperator } from "../runner/protocol.ts";
 import type { IYieldedComposeOptions, IYieldedOrder } from "../types.ts";
 import { assertIsCallback } from "../utils/callback.ts";
 import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
 import { map } from "./map.ts";
 
-type ICreateCrew = (
-  operators: IRunOperator<any>[],
-  count: number,
-  onReady: () => void,
-) => ICrew;
-
-const crews: Record<IYieldedOrder, ICreateCrew> = {
-  none: (operators, count, onReady) =>
-    createPool(operators, count, false, onReady),
-  output: (operators, count, onReady) =>
-    createPool(operators, count, true, onReady),
-  steps: (operators, count, onReady) =>
-    createLine(operators, count, false, onReady),
-  "one-per-step": (operators, count, onReady) =>
-    createLine(operators, count, true, onReady),
+const crews = {
+  none: createPool,
+  output: createPool,
+  steps: createLine,
+  "one-per-step": createLine,
 };
 
 /**
@@ -57,7 +47,9 @@ export function compose<TIn, TOut>(
     // Once, so that the copies share what an operator remembers.
     const copies = operators.map((operator) => operator(pipelineOptions));
     return function* runCompose(self) {
-      yield* runBlock(crews[order](copies, count, self.onReady), self);
+      const { onReady } = self;
+      const crew = crews[order]({ operators: copies, count, order, onReady });
+      yield* runBlock(crew, self);
     };
   };
 }

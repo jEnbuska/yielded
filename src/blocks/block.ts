@@ -4,12 +4,24 @@ import type {
   IOperatorInput,
   IOperatorSelf,
   IRunBlock,
+  IRunOperator,
 } from "../runner/protocol.ts";
+import type { ITurn } from "../runner/runner.ts";
+import type { IYieldedOrder } from "../types.ts";
+
+export type ICrewOptions = {
+  operators: IRunOperator<any>[];
+  /** How many items can be in work at once. */
+  count: number;
+  order: IYieldedOrder;
+  /** To be called at once when something can go on that had to wait. */
+  onReady(): void;
+};
 
 /** Takes items through the operators of a block, several at a time. */
 export type ICrew = {
-  /** The next thing to do inside: the furthest down that can go on. */
-  nextTurn(): (() => void) | undefined;
+  /** What to do next: what the operator furthest down can do. */
+  nextTurn(): ITurn | undefined;
   /** Whether it takes an item, or the end, now. */
   wantsItem(): boolean;
   give(input: IOperatorInput): void;
@@ -33,7 +45,7 @@ export function* runBlock(crew: ICrew, self: IOperatorSelf): IRunBlock {
   // One turn at a time, so that something further down the pipeline can go
   // on first.
   self.goOn = () => {
-    crew.nextTurn()?.();
+    crew.nextTurn()?.take();
     if (!crew.nextTurn()) return true;
     self.onReady();
     return !!crew.output();

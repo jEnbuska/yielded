@@ -1,6 +1,12 @@
-import { isIdle, startCopy, wantsItem, type ICopy } from "../runner/copy.ts";
+import {
+  isIdle,
+  isReady,
+  startCopy,
+  wantsItem,
+  type ICopy,
+} from "../runner/copy.ts";
 import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
-import type { ICrew } from "./block.ts";
+import type { ICrew, ICrewOptions } from "./block.ts";
 
 /** An operator in the line. */
 type IStation = {
@@ -11,13 +17,22 @@ type IStation = {
   free: ICopy[];
   /** A block takes items while it has others, so one copy of it is enough. */
   block?: ICopy;
-  /** A copy has returned, so there is no point in starting another. */
+  /** It needs no more copies: one has returned, or there can be only one. */
   hasEnough: boolean;
   /** No more items will come to it. */
   isEnded: boolean;
 };
 
-const end: IOperatorInput = { done: true, value: undefined };
+const copiesOf = ({ block, busy, free }: IStation) => [
+  ...(block ? [block] : []),
+  ...busy,
+  ...free,
+];
+/** The only one that can hand an item on to the next operator. */
+const firstOf = ({ block, busy }: IStation) => block ?? busy[0];
+const hasItems = ({ block, busy }: IStation) =>
+  busy.length > 0 || (!!block && !isIdle(block));
+const isDone = (station: IStation) => copiesOf(station).length === 0;
 
 /**
  * The items go from operator to operator in a line, and none overtakes
@@ -25,48 +40,41 @@ const end: IOperatorInput = { done: true, value: undefined };
  *
  * - `order: "steps"`: an operator can have several items, a copy for each, but
  *   only the first one in it goes on to the next. Up to `count` are in work;
- * - `order: "one-per-step"`: `isSingle`, there is one copy of each operator,
- *   with one item.
+ * - `order: "one-per-step"`: there is one copy of each operator, with one item.
  *
  * What the copies of an operator share, such as what `take` has left, is used
  * in the order of the items, so it works as it does with one item at a time.
  */
-export function createLine(
-  operators: IRunOperator<any>[],
-  count: number,
-  isSingle: boolean,
-  onReady: () => void,
-): ICrew {
-  const start = (station: IStation) =>
+export function createLine({
+  operators,
+  count,
+  order,
+  onReady,
+}: ICrewOptions): ICrew {
+  const startAt = (station: IStation) =>
     station.busy.push(startCopy(station.run, onReady));
-  const stations = operators.map((run): IStation => {
-    const station: IStation = {
-      run,
-      busy: [],
-      free: [],
-      hasEnough: isSingle,
-      isEnded: false,
-    };
-    // One that checks something in its generator throws here.
-    start(station);
-    return station;
-  });
-  const last = stations.at(-1)!;
 
-  /** The only one in a station that can go on to the next. */
-  const firstOf = ({ block, busy }: IStation) => block ?? busy[0];
-  const isDone = ({ block, busy, free }: IStation) =>
-    !block && busy.length + free.length === 0;
+  const stations = operators.map((run): IStation => ({
+    run,
+    busy: [],
+    free: [],
+    hasEnough: order === "one-per-step",
+    isEnded: false,
+  }));
+  // One that checks something in its generator throws here.
+  stations.forEach(startAt);
+  const entrance = stations[0]!;
+  const exit = stations.at(-1)!;
 
+  /** Whether one more item can be in work, at operator `index` or after it. */
   const hasRoom = (index: number) => {
     const inWork = stations.flatMap(({ busy }) => busy);
     if (index === 0) return inWork.length < count;
-    // One that only waits for the next operator to take its item doesn't
-    // count then. It may have many to give, and has to get rid of them.
-    const isWaiting = (copy: ICopy) =>
-      copy.state === "holding" && stations.some(({ busy }) => busy[0] === copy);
+    // One that waits for the next operator to take its item doesn't count
+    // then: it may have many to give, and has to get rid of them.
+    const waiting = stations.filter(({ busy }) => busy[0]?.state === "holding");
     return (
-      inWork.filter((copy) => !isWaiting(copy)).length < count ||
+      inWork.length - waiting.length < count ||
       stations.slice(index).every(({ busy }) => busy.length === 0)
     );
   };
@@ -81,119 +89,104 @@ export function createLine(
     copy.give(input);
   };
 
-  const closeCopies = (station: IStation) => {
-    const { block, busy, free } = station;
-    for (const copy of [...free, ...busy, ...(block ? [block] : [])].reverse())
-      copy.close();
-    station.block = undefined;
-    station.busy = [];
-    station.free = [];
-    station.hasEnough = true;
+  /** Drops what those before operator `index` have: nobody gets to it. */
+  const closeBefore = (index: number) => {
+    for (const station of stations.slice(0, index).reverse()) {
+      for (const copy of copiesOf(station)) copy.close();
+      station.block = undefined;
+      station.busy = [];
+      station.free = [];
+      station.hasEnough = true;
+    }
   };
-  /** Drops the items before that one: nobody gets to them. */
-  const closeBefore = (index: number) =>
-    stations.slice(0, index).reverse().forEach(closeCopies);
 
-  /** Lets a copy go on, and puts it where it belongs after that. */
+  /** Lets a copy go on, and moves it to where it belongs after that. */
   const goOn = (index: number, copy: ICopy) => {
     const station = stations[index]!;
     copy.goOn();
-    if (copy === station.block) {
-      if (copy.state === "done") station.block = undefined;
-    } else if (copy.state === "waiting" || copy.state === "done") {
-      station.busy = station.busy.filter((other) => other !== copy);
-      if (copy.state === "waiting" && copy.isBlock) station.block = copy;
-      else if (copy.state === "waiting") station.free.push(copy);
-    }
-    if (copy.state === "done") {
-      station.hasEnough = true;
-      if (isDone(station)) closeBefore(index);
-    }
     if (copy.state === "failed") {
-      // The items after it are dropped, and those before it go on.
-      const { busy, free } = station;
-      const later = busy.splice(busy.indexOf(copy) + 1);
-      for (const other of [...later, ...free]) other.close();
+      // The items after it are dropped. Those before it go on.
+      const later = station.busy.splice(station.busy.indexOf(copy) + 1);
+      for (const other of [...later, ...station.free]) other.close();
       station.free = [];
       station.hasEnough = true;
       closeBefore(index);
     }
+    if (copy.state !== "waiting" && copy.state !== "done") return;
+    station.busy = station.busy.filter((other) => other !== copy);
+    if (copy.state === "done") {
+      if (copy === station.block) station.block = undefined;
+      station.hasEnough = true;
+      if (isDone(station)) closeBefore(index);
+    } else if (copy.isBlock) station.block = copy;
+    else station.free.push(copy);
   };
 
-  /** What can be done at operator `index`, if anything. */
+  /** Whether it needs another copy, for an item that is there for it. */
+  const needsCopy = (index: number) => {
+    const { busy, free, block, hasEnough, isEnded } = stations[index]!;
+    if (block || hasEnough || isEnded) return false;
+    const canTake = free.length > 0 || busy.some((copy) => !copy.hasBegun);
+    const before = stations[index - 1];
+    const isWaitedFor = !before || firstOf(before)?.state === "holding";
+    return isWaitedFor && !canTake && hasRoom(index);
+  };
+
+  /** What operator `index` can do, if anything. */
   const turnAt = (index: number): (() => void) | undefined => {
     const station = stations[index]!;
     const { block, busy, free } = station;
     const next = stations[index + 1];
     const first = firstOf(station);
 
-    // Hand on an item, or the end.
-    if (first?.state === "holding" && next && takesItem(index + 1)) {
+    if (next && first?.state === "holding" && takesItem(index + 1)) {
       return () => giveTo(next, { done: false, value: first.take() });
     }
-    if (isDone(station) && next && !next.isEnded) {
+    if (next && !next.isEnded && isDone(station)) {
       return () => void (next.isEnded = true);
     }
-    // Go on with an answer, if it's the first, or with a new item.
-    const ready = [...(block ? [block] : []), ...busy].find(
-      (copy) =>
-        (copy.state === "ready" || copy.state === "paused") &&
-        (copy === first || copy.hasNewItem),
+    // Those behind the first one only get as far as their callback.
+    const goesOn = [first, ...busy].find(
+      (copy) => copy && isReady(copy) && (copy === first || copy.hasNewItem),
     );
-    if (ready) return () => goOn(index, ready);
+    if (goesOn) return () => goOn(index, goesOn);
     if (block?.isInsideReady) return () => block.goOnInside();
     if (station.isEnded && (free.length > 0 || wantsItem(block))) {
-      return () => giveTo(station, end);
+      return () => giveTo(station, { done: true, value: undefined });
     }
-    // Another copy, for an item that is there for it.
-    const isWaitedFor =
-      index === 0 || firstOf(stations[index - 1]!)?.state === "holding";
-    const canStart =
-      !block && !station.hasEnough && !station.isEnded && free.length === 0;
-    const hasNew = busy.some((copy) => !copy.hasBegun);
-    if (canStart && isWaitedFor && !hasNew && hasRoom(index)) {
-      return () => start(station);
-    }
+    if (needsCopy(index)) return () => void startAt(station);
     return undefined;
   };
 
   return {
     nextTurn() {
-      for (let index = stations.length - 1; index >= 0; index--) {
-        const turn = turnAt(index);
-        if (turn) return turn;
+      for (let at = stations.length - 1; at >= 0; at--) {
+        const take = turnAt(at);
+        if (take) return { at, take };
       }
       return undefined;
     },
-    wantsItem: () => !stations[0]!.isEnded && takesItem(0),
+    wantsItem: () => !entrance.isEnded && takesItem(0),
     give(input) {
-      if (input.done) stations[0]!.isEnded = true;
-      else giveTo(stations[0]!, input);
+      if (input.done) entrance.isEnded = true;
+      else giveTo(entrance, input);
     },
     output() {
-      const first = firstOf(last);
+      const first = firstOf(exit);
       if (first?.state === "holding") return { data: first.data };
-      const failedAt = stations.findIndex(
-        (station) => firstOf(station)?.state === "failed",
-      );
-      if (failedAt === -1 || isDone(last)) return undefined;
-      // It waits until every item before it is out.
-      const isOut = stations
-        .slice(failedAt + 1)
-        .every(({ block, busy }) => !busy.length && (!block || isIdle(block)));
-      return isOut ? { error: firstOf(stations[failedAt]!)!.error } : undefined;
+      if (isDone(exit)) return undefined;
+      const at = stations.findIndex((one) => firstOf(one)?.state === "failed");
+      // An error waits until every item before it is out.
+      if (at === -1 || stations.slice(at + 1).some(hasItems)) return undefined;
+      return { error: firstOf(stations[at]!)!.error };
     },
-    take: () => void firstOf(last)!.take(),
-    isIdle: () =>
-      stations.every(
-        ({ block, busy }) => !busy.length && (!block || isIdle(block)),
-      ),
-    isDone: () => isDone(last),
+    take: () => void firstOf(exit)!.take(),
+    isIdle: () => !stations.some(hasItems),
+    isDone: () => isDone(exit),
     close: () => closeBefore(stations.length),
     fail(error) {
-      for (const { block, busy, free } of stations.toReversed()) {
-        for (const copy of [...busy, ...free]) copy.fail(error);
-        block?.fail(error);
+      for (const station of stations.toReversed()) {
+        for (const copy of copiesOf(station)) copy.fail(error);
       }
     },
   };

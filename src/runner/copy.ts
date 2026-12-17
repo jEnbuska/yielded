@@ -192,6 +192,10 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
   return copy;
 }
 
+/** Whether it can go on by itself. */
+export const isReady = ({ state }: ICopy) =>
+  state === "ready" || state === "paused";
+
 /** Whether it takes an item now. */
 export const wantsItem = (copy?: ICopy) =>
   copy?.state === "waiting" && copy.wantsItem;
