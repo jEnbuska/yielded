@@ -49,7 +49,9 @@ function run(source: unknown, ...rest: unknown[]): unknown {
 
   /** The `next()` that is running. */
   let reading: PromiseWithResolvers<IOperatorInput> | undefined;
-  let wantsItem = false;
+  /** An item of the source, until the first operator takes it. */
+  let arrived: IOperatorInput | undefined;
+  let isSourceBusy = false;
   let isFinished = false;
   let isScheduled = false;
   /** An error from between two calls of `next()`. The later one gives it. */
@@ -61,11 +63,22 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       while (true) {
         if (isFinished) return;
         signal.throwIfAborted();
-        if (runner.furthest() !== -1) runner.goOn();
-        else if (wantsItem) {
-          wantsItem = false;
+        const output = runner.output();
+        if (reading && output) {
+          if (output.done) finish();
+          else runner.take();
+          reading.resolve(output);
+          reading = undefined;
+        } else if (runner.furthest() !== -1) {
+          runner.goOn();
+        } else if (arrived && runner.wantsItem()) {
+          runner.give(arrived);
+          arrived = undefined;
+        } else if (runner.wantsItem() && !isSourceBusy) {
+          isSourceBusy = true;
           readSource().then((input) => {
-            runner.give(input);
+            isSourceBusy = false;
+            arrived = input;
             schedule();
           }, stop);
         } else return;
@@ -82,22 +95,8 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     queueMicrotask(takeTurns);
   };
 
-  const runner = startPipeline(
-    source,
-    operators,
-    { signal },
-    {
-      onReady: schedule,
-      onWant: () => (wantsItem = true),
-      onOutput(output) {
-        if (output.done) finish();
-        reading!.resolve(output);
-      },
-      onEnd() {
-        wantsItem = false;
-        return closeSource();
-      },
-    },
+  const runner = startPipeline(source, operators, { signal }, schedule, () =>
+    closeSource(),
   );
   // In this order: a source that is refused throws here, before anything
   // listens.
@@ -136,11 +135,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     reading = Promise.withResolvers();
     runner.ask();
     schedule();
-    try {
-      return await reading.promise;
-    } finally {
-      reading = undefined;
-    }
+    return reading.promise;
   };
 
   // One call runs at a time, in the order they were made.

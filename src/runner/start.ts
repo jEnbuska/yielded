@@ -1,7 +1,7 @@
 // Starting the operators of a pipeline.
 import { ignoreError } from "../utils/ignoreError.ts";
 import type { ICreateOperator, IYieldedOperatorOptions } from "./protocol.ts";
-import { createRunner, type IRunner, type IRunnerEvents } from "./runner.ts";
+import { createRunner, type IRunner } from "./runner.ts";
 import { isIterator } from "./source.ts";
 
 /** Starts a pipeline's operators, and closes its source if one throws. */
@@ -9,12 +9,14 @@ export function startPipeline(
   source: unknown,
   operators: ICreateOperator<any>[],
   options: IYieldedOperatorOptions,
-  events: IRunnerEvents,
+  onReady: () => void,
+  onEnough: () => Promise<unknown> | undefined,
 ): IRunner {
   try {
     return createRunner(
       operators.map((operator) => operator(options)),
-      events,
+      onReady,
+      onEnough,
     );
   } catch (error) {
     // Nothing is opened yet, but a source that is an iterator was given open.

@@ -429,6 +429,38 @@ describe.each(inOrder)("a block with order: %j in another", (order) => {
   );
 });
 
+describe('order: "none"', () => {
+  test.each(["none", "output", "steps", "one-per-step"] as const)(
+    "loses no item with a block in it that has order: %j",
+    async (order) => {
+      const items = Array.from({ length: 20 }, (_, n) => n);
+      // Slow, so that an item comes while the block is busy with others.
+      const slowly = async function* () {
+        for (const item of items) {
+          await later(undefined, 2);
+          yield item;
+        }
+      };
+      const uneven = (by: number) =>
+        Yielded.resolve(Yielded.map((n: number) => later(n, (n * by) % 9)));
+      const inner = () =>
+        Yielded.resolve(
+          Yielded.compose(
+            uneven(5),
+            Yielded.map((n) => later(n, (n * 2) % 7)),
+            { concurrent: 4, order },
+          ),
+        );
+      for (const concurrent of [1, 2, 4]) {
+        const result = await Yielded(slowly(), inner(), uneven(7), inner(), {
+          concurrent,
+        }).toArray();
+        expect(result.toSorted((a, b) => a - b)).toEqual(items);
+      }
+    },
+  );
+});
+
 describe.each(["none", "output", "steps", "one-per-step"] as const)(
   "a resolve around a block with order: %j",
   (order) => {
