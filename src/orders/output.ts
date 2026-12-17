@@ -127,6 +127,7 @@ export function* runOutputOrdered(
         const input: IOperatorInput | undefined = yield {
           type: "WAIT",
           wantsItem,
+          isIdle: free.length + finished === runners.length,
         };
         if (input?.done) isEnded = true;
         else if (input && !hasFailed) free.shift()!(input);

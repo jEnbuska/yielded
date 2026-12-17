@@ -1,4 +1,5 @@
 import { runUnordered } from "../orders/none.ts";
+import { runOnePerStep } from "../orders/onePerStep.ts";
 import { runOutputOrdered } from "../orders/output.ts";
 import { splitOptions } from "../runner/options.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
@@ -11,6 +12,7 @@ import { map } from "./map.ts";
 const runInOrder = {
   none: runUnordered,
   output: runOutputOrdered,
+  "one-per-step": runOnePerStep,
 };
 
 /**
@@ -27,8 +29,13 @@ export function compose<TIn, TOut>(
   ...rest: unknown[]
 ): ICreateOperator<TIn, TOut> {
   const { operators, options } = splitOptions<IYieldedComposeOptions>(rest);
-  const count = toConcurrentCount(options?.concurrent ?? 1);
   const order = toOrder(options?.order);
+  // Its operators are the limit there, unless a lower one is given.
+  const usual = order === "one-per-step" ? Infinity : 1;
+  const count =
+    options?.concurrent === undefined
+      ? usual
+      : toConcurrentCount(options.concurrent);
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }

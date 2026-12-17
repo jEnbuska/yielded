@@ -4,14 +4,16 @@
  * Which items may overtake which, when several are in work at once:
  *
  * - `"none"`, the default: any can, and they come out as they're ready;
- * - `"output"`: any can inside, but they come out in the source's order.
+ * - `"output"`: any can inside, but they come out in the source's order;
+ * - `"one-per-step"`: none can, because each operator has one item at a time,
+ *   as on an assembly line.
  */
-export type IYieldedOrder = "none" | "output";
+export type IYieldedOrder = "none" | "output" | "one-per-step";
 
 export type IYieldedComposeOptions = {
   /**
    * How many items it works on at once: an integer from 1, the default, to 50.
-   * With more than 1, the items come out as they're ready.
+   * With the order "one-per-step" the default is as many as there are operators.
    */
   concurrent?: number;
   /** Which items may overtake which. */

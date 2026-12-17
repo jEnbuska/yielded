@@ -1,12 +1,19 @@
 import { describe, expect, test } from "vitest";
-import { Yielded, type IYieldedOrder } from "../src/index.ts";
+import {
+  Yielded,
+  type ICreateOperator,
+  type IYieldedOrder,
+} from "../src/index.ts";
 import { later, tracked, trackedAsync } from "./utils.ts";
 
 // The `order` option: which items may overtake which. `compose.test.ts` has
 // the default, "none".
 
 /** Those where the items come out in the source's order. */
-const inOrder: IYieldedOrder[] = ["output"];
+const inOrder: IYieldedOrder[] = ["output", "one-per-step"];
+
+/** Those where no item overtakes another anywhere. */
+const noOvertaking: IYieldedOrder[] = ["one-per-step"];
 
 const wait = (n: number) => later(n, n);
 const waiting = () => Yielded.resolve(Yielded.map(wait));
@@ -183,6 +190,145 @@ describe('order: "output"', () => {
     expect(log.reads).toBe(3);
     expect(await first).toEqual({ done: false, value: 1 });
     await result.return();
+  });
+});
+
+describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
+  const source = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  // Later items are often quicker than earlier ones.
+  const uneven = (): ICreateOperator<any> =>
+    Yielded.resolve(Yielded.map((n) => later(n, (Number(n) * 7) % 10)));
+
+  test.each([
+    ["take", () => Yielded.take(4)],
+    ["drop", () => Yielded.drop(4)],
+    ["dropLast", () => Yielded.dropLast(4)],
+    ["takeWhile", () => Yielded.takeWhile((n: number) => n !== 5)],
+    ["an index", () => Yielded.map((n: number, index) => n * 10 + index)],
+    ["batch", () => Yielded.batch((group: number[]) => group.length < 2)],
+    ["mapPairwise", () => Yielded.mapPairwise((a: number, b: number) => a - b)],
+    ["flatMap", () => Yielded.flatMap((n: number) => [n, n, n])],
+    [
+      "an awaited takeWhile",
+      () =>
+        Yielded.resolve(
+          Yielded.takeWhile((n: number) => later(n !== 5, 9 - n)),
+        ),
+    ],
+    [
+      "an awaited filter after a filter",
+      () =>
+        Yielded.compose(
+          Yielded.filter((n: number) => n !== 2),
+          Yielded.resolve(Yielded.filter((n) => later(n % 3 !== 0, 9 - n))),
+        ),
+    ],
+  ] as [string, () => ICreateOperator<any>][])(
+    "%s gives what it gives with one item at a time",
+    async (_name, create) => {
+      const operators = () => [uneven(), create(), uneven()] as const;
+      const result = await Yielded(source, ...operators()).toArray();
+      expect(
+        await Yielded(source, ...operators(), {
+          concurrent: 4,
+          order,
+        }).toArray(),
+      ).toEqual(result);
+    },
+  );
+
+  test("the callbacks of each operator are called in order", async () => {
+    const log: string[] = [];
+    await Yielded(
+      [1, 2, 3, 4],
+      noted("a", log, (n) => 12 - n * 3),
+      noted("b", log, (n) => 12 - n * 3),
+      { concurrent: 4, order },
+    ).consume();
+    for (const name of ["a", "b"]) {
+      expect(
+        log.filter((line) => line.startsWith(name) && line.endsWith("starts")),
+      ).toEqual([1, 2, 3, 4].map((n) => `${name} ${n} starts`));
+    }
+  });
+});
+
+describe('order: "one-per-step"', () => {
+  const step = (name: string, log: string[]) => noted(name, log, () => 10);
+
+  test("has one item in each operator, as on an assembly line", async () => {
+    const log: string[] = [];
+    await Yielded([1, 2, 3], step("a", log), step("b", log), step("c", log), {
+      order: "one-per-step",
+    }).consume();
+    const starts = log.filter((line) => line.endsWith("starts"));
+    expect(starts).toEqual([
+      "a 1 starts",
+      "b 1 starts",
+      "a 2 starts",
+      "c 1 starts",
+      "b 2 starts",
+      "a 3 starts",
+      "c 2 starts",
+      "b 3 starts",
+      "c 3 starts",
+    ]);
+    for (const name of ["a", "b", "c"]) {
+      const own = log.filter((line) => line.startsWith(name));
+      expect(own).toEqual(
+        [1, 2, 3].flatMap((n) => [`${name} ${n} starts`, `${name} ${n} ends`]),
+      );
+    }
+  });
+
+  test("`concurrent` can make it fewer", async () => {
+    const run = async (concurrent?: number) => {
+      const running = { now: 0, most: 0 };
+      const work = () =>
+        Yielded.resolve(
+          Yielded.map(async (n: number) => {
+            running.most = Math.max(running.most, ++running.now);
+            await later(undefined, 5);
+            running.now--;
+            return n;
+          }),
+        );
+      await Yielded([1, 2, 3, 4, 5, 6], work(), work(), work(), work(), {
+        concurrent,
+        order: "one-per-step",
+      }).consume();
+      return running.most;
+    };
+    expect(await run()).toBe(4);
+    expect(await run(2)).toBe(2);
+    expect(await run(1)).toBe(1);
+  });
+
+  test("an awaited batch has the groups its predicate allows", async () => {
+    const result = Yielded(
+      [1, 2, 3, 4, 5],
+      waiting(),
+      Yielded.resolve(Yielded.batch((group) => later(group.length < 2, 3))),
+      { order: "one-per-step" },
+    ).toArray();
+    expect(await result).toEqual([[1, 2], [3, 4], [5]]);
+  });
+
+  test("an operator holds its item until the next one is free", async () => {
+    const { source, log } = tracked();
+    const pipeline = Yielded(
+      source,
+      Yielded.map((n) => n),
+      Yielded.resolve(Yielded.map((n) => later(n, 30))),
+      { order: "one-per-step" },
+    );
+    const first = pipeline.next();
+    await later(undefined, 10);
+    // 1 is in the second operator, and 2 waits for it in the first.
+    expect(log.reads).toBe(2);
+    expect(await first).toEqual({ done: false, value: 1 });
+    await pipeline.return();
+    expect(log.closed).toBe(true);
   });
 });
 

@@ -42,10 +42,11 @@ export type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
 
 /**
  * Wait, for an item if `wantsItem`, or until something inside goes on. I get
- * the item or the end, or `undefined` if it isn't there yet. Only a block says
- * this, so it isn't among the messages for everyone.
+ * the item or the end, or `undefined` if it isn't there yet. `isIdle` says that
+ * there is nothing in work inside. Only a block says this, so it isn't among
+ * the messages for everyone.
  */
-type IWaitOperator = { type: "WAIT"; wantsItem: boolean };
+type IWaitOperator = { type: "WAIT"; wantsItem: boolean; isIdle: boolean };
 
 /** How a block and the runner it is in reach each other, between messages. */
 export type IOperatorSelf = {
