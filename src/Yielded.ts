@@ -17,6 +17,7 @@ import type {
   IYieldedParallel,
   IYieldedPipe,
 } from "./overloads.ts";
+import { listenForAbort } from "./runner/abort.ts";
 import {
   close,
   fail,
@@ -108,23 +109,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   // A Promise's source is opened at the first read, once it has resolved.
   let iterator = isPromisedSource(source) ? undefined : open(source);
   let isSourceOpen = true;
-
-  // The loop awaits one thing at a time, so one listener is enough: it rejects
-  // whatever that is.
-  let interrupt: (reason: unknown) => void = () => {};
-  const onAbort = () => interrupt(signal.reason);
-  signal.addEventListener("abort", onAbort);
-  // Once nothing more is read, or a signal that lives on would keep all of this.
-  const stopListening = () => signal.removeEventListener("abort", onAbort);
-  /** Awaits `value`, or rejects as soon as the signal is aborted. */
-  const orAbort = <T>(value: T) =>
-    new Promise<Awaited<T>>((settle, reject) => {
-      interrupt = reject;
-      Promise.resolve(value).then(settle, reject);
-      // What gave `value` may have aborted it, before this was listening.
-      signal.throwIfAborted();
-    });
-
+  const { orAbort, stopListening } = listenForAbort(signal);
   const readSource = async (): Promise<IOperatorInput> => {
     try {
       iterator ??= open(await orAbort(source));
