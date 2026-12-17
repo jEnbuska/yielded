@@ -123,25 +123,23 @@ function run(source: unknown, ...rest: unknown[]): unknown {
 
       // Then move: back for an item, or on with one, or on with the end.
       const message = result.value;
-      if (message?.type === "READ") {
-        if (index === 0) input = await orAbort(readSource());
-        else {
-          // That one stopped at its last WRITE, and has no item to get.
-          index--;
-          input = goOn;
-        }
-        continue;
-      }
-      if (message?.type === "WRITE") {
+      if (message?.type === "READ" && index === 0) {
+        input = await orAbort(readSource());
+      } else if (message?.type === "READ") {
+        // That one stopped at its last WRITE, and has no item to get.
+        index--;
+        input = goOn;
+      } else if (message?.type === "WRITE") {
+        index++;
         input = { done: false, value: message.data };
       } else if (result.done) {
         // First, so the source is closed before any later callback runs.
         await orAbort(closeBefore(index));
+        index++;
         input = { done: true, value: undefined };
       } else {
         throw unexpectedMessage(message);
       }
-      index++;
     }
     // Out after the last operator.
     return input;

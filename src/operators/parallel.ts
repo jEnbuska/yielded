@@ -90,24 +90,25 @@ export function* parallel<TIn, TOut>(
 
         // Then move: back for an item, or on with one, or on with the end.
         const message = result.value;
-        if (message?.type === "READ") {
+        if (message?.type === "READ" && index === 0) {
           // Only `run` can read, and it does so for one copy at a time.
-          if (index === 0) return void idle.push(copy);
+          idle.push(copy);
+          return;
+        } else if (message?.type === "READ") {
           index--;
           input = goOn;
-          continue;
-        }
-        if (message?.type === "WRITE") {
+        } else if (message?.type === "WRITE") {
+          index++;
           input = { done: false, value: message.data };
         } else if (result.done) {
           for (const before of generators.slice(0, index).reverse()) {
             close(before);
           }
+          index++;
           input = { done: true, value: undefined };
         } else {
           throw unexpectedMessage(message);
         }
-        index++;
       }
       // Out after the last operator. A copy that has finished is done with.
       if (!input.done) ready.push({ copy, data: input.value });
