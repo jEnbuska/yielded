@@ -40,6 +40,7 @@ export function* parallel<TIn, TOut>(
   ...operators: ICreateOperator<any>[]
 ): IYieldedOperator<TIn, TOut> {
   const count = toParallelCount(parallelCount);
+  // A copy needs an operator to start at.
   if (operators.length === 0) operators = [() => map((item) => item)];
   const last = operators.length - 1;
 
@@ -56,13 +57,18 @@ export function* parallel<TIn, TOut>(
   const ready: { copy: ICopy; data: unknown }[] = [];
   /** Copies that need the next item. */
   const idle: ICopy[] = [];
+  /** How many copies are running their operators, or awaiting for them. */
   let working = 0;
+  /** In an object, because `undefined` can be thrown too. */
   let failure: { error: unknown } | undefined;
+  /** What the runner awaits when there is nothing to give, nor room to read. */
   let lessWork = Promise.withResolvers<void>();
 
   /**
    * The loops of `Yielded.ts` over one copy, from its operator `index` on,
    * until the copy has an item to give, needs the next one or has finished.
+   * Nothing awaits it and it never rejects: it leaves the copy in `ready` or
+   * `idle`, or an error in `failure`, for `run` to find.
    */
   const work = async (copy: ICopy, index: number, input: IOperatorInput) => {
     const { generators, started } = copy;
@@ -83,6 +89,8 @@ export function* parallel<TIn, TOut>(
         ) {
           const { type, data } = result.value;
           const answer: unknown = type === "RESOLVE" ? await data : data;
+          // The abort may have come while it waited, and next() calls
+          // callbacks.
           signal.throwIfAborted();
           result = generator.next(answer);
         }
@@ -90,6 +98,7 @@ export function* parallel<TIn, TOut>(
         // Then move: back for an item, or on with one, or on with the end.
         const message = result.value;
         if (message?.type === "READ") {
+          // Only `run` can read, and it does so for one copy at a time.
           if (index === 0) return void idle.push(copy);
           index--;
           input = goOn;
@@ -110,6 +119,7 @@ export function* parallel<TIn, TOut>(
       // Out after the last operator. A copy that has finished is done with.
       if (!input.done) ready.push({ copy, data: input.value });
     } catch (error) {
+      // The first one is the one to report.
       failure ??= { error };
     } finally {
       working--;
@@ -117,6 +127,10 @@ export function* parallel<TIn, TOut>(
     }
   };
 
+  /**
+   * Whether this generator is stopped at its READ. A return() there means that
+   * the source has ended, and anywhere else that the block is being closed.
+   */
   let isReading = false;
   let isEnded = false;
   function* run(): IYieldedOperator<TIn, TOut> {
@@ -124,12 +138,15 @@ export function* parallel<TIn, TOut>(
       const output = ready.shift();
       if (output) {
         yield { type: "WRITE", data: output.data as TOut };
+        // After a failure, what is ready is given, but nothing more is started.
         if (!failure) void work(output.copy, last, goOn);
       } else if (failure) {
         throw failure.error;
       } else if (idle.length > 0) {
         let input: IOperatorInput = { done: true, value: undefined };
         if (!isEnded) {
+          // The copy stays in `idle` meanwhile: if the source ends here, it is
+          // told so with the others.
           isReading = true;
           input = { done: false, value: yield { type: "READ" } };
           isReading = false;
@@ -140,6 +157,7 @@ export function* parallel<TIn, TOut>(
       } else if (copies.length < count && !isEnded) {
         void work(start(), last, goOn);
       } else if (working > 0) {
+        // A new one each time, since the last one has resolved.
         lessWork = Promise.withResolvers();
         yield { type: "RESOLVE", data: lessWork.promise };
       } else return;
@@ -171,6 +189,8 @@ export function* parallel<TIn, TOut>(
     for (const generator of everyGenerator()) fail(generator, error);
     throw error;
   } finally {
+    // A copy that still awaits something finds its operators closed, so it
+    // calls no further callback.
     for (const generator of everyGenerator()) close(generator);
   }
 }

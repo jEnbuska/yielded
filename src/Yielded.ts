@@ -81,6 +81,7 @@ function split(rest: unknown[]) {
  */
 function run(source: unknown, ...rest: unknown[]): unknown {
   const { operators, signal } = split(rest);
+  // The loop needs an operator to start at.
   if (operators.length === 0) operators.push(() => map((item) => item));
   const generators: IAnyOperator[] = [];
   /** The first message of each, until the loop gets to it. */
@@ -93,7 +94,8 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       started.push(generator.next());
     }
   } catch (error) {
-    // A source that is an iterator is open already.
+    // Nothing is opened yet, but a source that is an iterator was given open.
+    // `error` is what is thrown, also if closing it throws or rejects.
     if (isIterator(source)) {
       new Promise((settle) => settle(source.return?.())).catch(ignoreError);
     }
@@ -103,9 +105,10 @@ function run(source: unknown, ...rest: unknown[]): unknown {
 
   // A Promise's source is opened at the first read, once it has resolved.
   let iterator = isPromisedSource(source) ? undefined : open(source);
-  // A source that has ended or thrown is finished, and isn't closed again.
   let isSourceOpen = true;
   const readSource = async (): Promise<IOperatorInput> => {
+    // Until the read has worked: one that throws here has failed, and a failed
+    // iterator isn't closed, just as `for…of` doesn't close it.
     isSourceOpen = false;
     iterator ??= open(await source);
     const item = await iterator.next();
@@ -114,6 +117,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   };
   const closeSource = async () => {
     if (!isSourceOpen) return;
+    // Before the call, so it is closed only once, even if that throws.
     isSourceOpen = false;
     await iterator?.return?.();
   };
@@ -131,15 +135,18 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     while (index <= last) {
       signal.throwIfAborted();
       const generator = generators[index]!;
+      // The end is a return(), so a `finally` block can give what it holds.
       let result =
         started[index] ??
         (input.done ? generator.return() : generator.next(input.value));
+      // Only once: from now on the operator itself says what is next.
       started[index] = undefined;
 
       // Stay at this operator while it only wants an answer.
       while (result.value?.type === "TAP" || result.value?.type === "RESOLVE") {
         const { type, data } = result.value;
         const answer: unknown = type === "RESOLVE" ? await data : data;
+        // The abort may have come while it waited, and next() calls callbacks.
         signal.throwIfAborted();
         result = generator.next(answer);
       }
@@ -149,6 +156,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       if (message?.type === "READ") {
         if (index === 0) input = await readSource();
         else {
+          // That one stopped at its last WRITE, and has no item to get.
           index--;
           input = goOn;
         }
@@ -157,6 +165,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       if (message?.type === "WRITE") {
         input = { done: false, value: message.data };
       } else if (result.done) {
+        // First, so the source is closed before any later callback runs.
         await closeBefore(index);
         input = { done: true, value: undefined };
       } else {
@@ -182,9 +191,11 @@ function run(source: unknown, ...rest: unknown[]): unknown {
         try {
           return await read();
         } catch (error) {
+          // Or a later next() would go on from the message of a closed one.
           started.length = 0;
           for (const generator of generators.toReversed())
             fail(generator, error);
+          // `error` is the one to report, also if closing fails.
           await closeSource().catch(ignoreError);
           throw error;
         }
@@ -192,6 +203,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     return: () =>
       inTurn(async () => {
         started.length = 0;
+        // Every one of them.
         await closeBefore(generators.length);
         return { done: true, value: undefined };
       }),

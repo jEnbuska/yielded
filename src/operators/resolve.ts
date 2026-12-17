@@ -19,6 +19,7 @@ function* resolving(
       return;
     }
     switch (message.type) {
+      // For the runner, which awaits a RESOLVE itself.
       case "READ":
       case "RESOLVE":
         result = generator.next(yield message);
@@ -56,6 +57,7 @@ export function* resolve<TIn, TOut = TIn>(
     throw error;
   } finally {
     // The source ended at a READ: the operator may hold something to give.
+    // After an error it is closed already, and gives nothing.
     yield* resolving(generator, generator.return());
   }
 }
