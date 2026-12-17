@@ -30,8 +30,7 @@ import { createResult } from "./runner/result.ts";
 import {
   assertIsAbortSignal,
   isIterator,
-  isPromisedSource,
-  open,
+  openSource,
 } from "./runner/source.ts";
 import { startPipeline } from "./runner/start.ts";
 import type { IYieldedOptions } from "./types.ts";
@@ -88,29 +87,10 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   const { generators, started } = startPipeline(source, operators, signal);
   const last = generators.length - 1;
 
-  // A Promise's source is opened at the first read, once it has resolved.
-  let iterator = isPromisedSource(source) ? undefined : open(source);
-  let isSourceOpen = true;
+  // In this order: a source that is refused throws here, before anything
+  // listens.
+  const { readSource, closeSource } = openSource(source);
   const { orAbort, stopListening } = listenForAbort(signal);
-  const readSource = async (): Promise<IOperatorInput> => {
-    try {
-      iterator ??= open(await orAbort(source));
-      const item = await orAbort(iterator.next());
-      if (item.done) isSourceOpen = false;
-      return item;
-    } catch (error) {
-      // A source that failed isn't closed, just as `for…of` doesn't close it.
-      // After an abort it hasn't failed: it is still reading.
-      if (!signal.aborted) isSourceOpen = false;
-      throw error;
-    }
-  };
-  const closeSource = async () => {
-    if (!isSourceOpen) return;
-    // Before the call, so it is closed only once, even if that throws.
-    isSourceOpen = false;
-    await iterator?.return?.();
-  };
   /** Closes what operator `index` reads from, the nearest first. */
   const closeBefore = async (index: number) => {
     for (const generator of generators.slice(0, index).reverse()) {
@@ -144,7 +124,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       // Then move: back for an item, or on with one, or on with the end.
       const message = result.value;
       if (message?.type === "READ") {
-        if (index === 0) input = await readSource();
+        if (index === 0) input = await orAbort(readSource());
         else {
           // That one stopped at its last WRITE, and has no item to get.
           index--;

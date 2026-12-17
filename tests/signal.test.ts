@@ -179,6 +179,16 @@ describe("async work", () => {
     expect(log).toEqual(["read", "closed"]);
   });
 
+  test("a source whose Promise resolves after the abort is never opened", async () => {
+    const { source, log } = trackedAsync();
+    const promised = later(source, 15);
+    await expect(Yielded(promised, aborting()).toArray()).rejects.toBe(
+      "enough",
+    );
+    await later(undefined, 30);
+    expect(log.reads).toBe(0);
+  });
+
   test("what rejects after the abort is not an unhandled rejection", async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
@@ -231,6 +241,8 @@ describe("async work", () => {
     expect(listeners()).toBe(0);
 
     // One that is refused at the start never adds it.
+    const notASource = 1 as unknown as number[];
+    expect(() => Yielded(notASource, { signal })).toThrow(TypeError);
     expect(() => Yielded([1], Yielded.take(-1), { signal })).toThrow(
       RangeError,
     );

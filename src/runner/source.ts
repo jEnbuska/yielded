@@ -1,7 +1,8 @@
 // What Yielded takes as its source and as its `signal` option.
 import { describe } from "../utils/describe.ts";
+import type { IOperatorInput } from "./protocol.ts";
 
-export type IAnyIterator = Iterator<unknown> | AsyncIterator<unknown>;
+type IAnyIterator = Iterator<unknown> | AsyncIterator<unknown>;
 
 function isObject(value: unknown): value is object {
   return (
@@ -34,7 +35,7 @@ export function isIterator(value: unknown): value is Iterator<unknown> {
  * Opens a source: its sync iterator if it has one, else its async one, and an
  * iterator as it is. A Promise is awaited first, by the loop.
  */
-export function open(source: unknown): IAnyIterator {
+function open(source: unknown): IAnyIterator {
   if (isIterable(source)) return source[Symbol.iterator]();
   if (isAsyncIterable(source)) return source[Symbol.asyncIterator]();
   if (isIterator(source)) return source;
@@ -44,8 +45,40 @@ export function open(source: unknown): IAnyIterator {
 }
 
 /** A Promise of a source, which is opened once it has resolved. */
-export function isPromisedSource(source: unknown): source is Promise<unknown> {
+function isPromisedSource(source: unknown): source is Promise<unknown> {
   return !isIterable(source) && source instanceof Promise;
+}
+
+/** Opens the source of a pipeline, which reads it and closes it. */
+export function openSource(source: unknown) {
+  // A Promise's source is opened at the first read, once it has resolved.
+  let iterator = isPromisedSource(source) ? undefined : open(source);
+  let isOpen = true;
+  return {
+    async readSource(): Promise<IOperatorInput> {
+      try {
+        if (!iterator) {
+          const resolved = await source;
+          // An abort may have closed the pipeline while this waited.
+          if (!isOpen) return { done: true, value: undefined };
+          iterator = open(resolved);
+        }
+        const item = await iterator.next();
+        if (item.done) isOpen = false;
+        return item;
+      } catch (error) {
+        // A source that failed isn't closed, just as `for…of` doesn't close it.
+        isOpen = false;
+        throw error;
+      }
+    },
+    async closeSource() {
+      if (!isOpen) return;
+      // Before the call, so it is closed only once, even if that throws.
+      isOpen = false;
+      await iterator?.return?.();
+    },
+  };
 }
 
 /**

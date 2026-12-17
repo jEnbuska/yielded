@@ -29,7 +29,7 @@ Where things are:
 - `Yielded.ts`: the runner, with its loop, and the list of operators.
 - `overloads.ts`: the typed signatures, for up to 30 operators. Its header says why they are overloads and why the longest comes first.
 - `types.ts`: the public types of the source, the options and the pipeline with its resolvers.
-- `runner/`: the protocol, with how an operator is stopped (`protocol.ts`), how the operators are started (`start.ts`), what counts as a source and as a `signal` (`source.ts`), how an abort interrupts what is awaited (`abort.ts`), and what `Yielded(…)` returns (`result.ts`).
+- `runner/`: the protocol, with how an operator is stopped (`protocol.ts`), how the operators are started (`start.ts`), what counts as a source and as a `signal`, and how a source is read and closed (`source.ts`), how an abort interrupts what is awaited (`abort.ts`), and what `Yielded(…)` returns (`result.ts`).
 - `operators/`, `resolvers/`: one generator per operator, and the resolvers grouped by what they do.
 
 Rules:
