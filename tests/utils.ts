@@ -82,8 +82,8 @@ export function traced<TIn, TOut>(
   name: string,
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, TOut> {
-  return function* () {
-    const generator = operator();
+  return function* (signal) {
+    const generator = operator(signal);
     let result = generator.next();
     while (!result.done) {
       trace.push(`${name} ${result.value.type}`);

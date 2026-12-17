@@ -85,7 +85,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   const started: IOperatorResult[] = [];
   try {
     for (const operator of operators) {
-      const generator = operator();
+      const generator = operator(signal);
       generators.push(generator);
       // One that refuses its arguments throws here.
       started.push(generator.next());
@@ -205,8 +205,17 @@ const startable =
     operator: (...args: TArgs) => TOperator,
   ) =>
   (...args: TArgs) =>
-  () =>
+  (_signal: AbortSignal) =>
     operator(...args);
+
+/** The same for an operator that starts others, which it gives the signal. */
+const startableWithSignal =
+  <TArgs extends unknown[], TOperator>(
+    operator: (signal: AbortSignal, ...args: TArgs) => TOperator,
+  ) =>
+  (...args: TArgs) =>
+  (signal: AbortSignal) =>
+    operator(signal, ...args);
 
 const yieldedOperators = {
   /** Gives what `mapper(item, index)` returns for each item. */
@@ -238,7 +247,7 @@ const yieldedOperators = {
    * The same operator, with its callback's `Promise`s awaited, one at a time
    * and in order, unless it's inside `Yielded.parallel(count, …)`.
    */
-  resolve: startable(resolve),
+  resolve: startableWithSignal(resolve),
   /**
    * One operator made of its own: it runs up to `count` copies of them, so up
    * to `count` items are in flight at once, and gives each on as it's ready,
@@ -246,7 +255,7 @@ const yieldedOperators = {
    * before, such as `take`, `batch` or an `index`, remembers those of its own
    * copy.
    */
-  parallel: startable(parallel) as IYieldedParallel,
+  parallel: startableWithSignal(parallel) as IYieldedParallel,
 };
 
 /**

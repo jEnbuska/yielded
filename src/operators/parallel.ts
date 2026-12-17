@@ -33,6 +33,7 @@ type ICopy = {
  * `take`, `batch` or an `index`, remembers those of its own copy.
  */
 export function* parallel<TIn, TOut>(
+  signal: AbortSignal,
   parallelCount: number,
   ...operators: ICreateOperator<any>[]
 ): IYieldedOperator<TIn, TOut> {
@@ -42,7 +43,7 @@ export function* parallel<TIn, TOut>(
 
   const copies: ICopy[] = [];
   const start = () => {
-    const generators = operators.map((operator) => operator());
+    const generators = operators.map((operator) => operator(signal));
     const started = generators.map((generator) => generator.next());
     const copy: ICopy = { generators, started };
     copies.push(copy);
@@ -71,6 +72,7 @@ export function* parallel<TIn, TOut>(
     working++;
     try {
       while (true) {
+        if (signal.aborted) throw signal.reason;
         const generator = generators[index]!;
         const { value: message } =
           started[index] ??

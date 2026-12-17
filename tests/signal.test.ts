@@ -1,8 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { Yielded } from "../src/index.ts";
+import { Yielded, type ICreateOperator } from "../src/index.ts";
 import { later, tracked, trackedAsync } from "./utils.ts";
 
 // The `signal` option: Yielded(source, …operators, { signal }).
+
+/** Untyped, for the blocks whose operators are spread. */
+const parallel = Yielded.parallel as (
+  count: number,
+  ...operators: ICreateOperator<any>[]
+) => ICreateOperator<any>;
 
 describe("a sync source", () => {
   test("rejects with the signal's reason at the read after the abort, and closes the source", async () => {
@@ -109,6 +115,47 @@ describe("async work", () => {
     expect(log.reads).toBe(readsAtAbort);
     expect(log.closed).toBe(true);
   });
+
+  test.each([
+    ["a block", Yielded.parallel],
+    [
+      "a block in a block",
+      (count: number, ...operators: ICreateOperator<any>[]) =>
+        parallel(1, parallel(count, ...operators)),
+    ],
+    [
+      "a block in a resolve",
+      (count: number, ...operators: ICreateOperator<any>[]) =>
+        Yielded.resolve(parallel(count, ...operators)),
+    ],
+  ] as [string, typeof parallel][])(
+    "%s calls no further callback after the abort, and rejects once one item has settled",
+    async (_name, block) => {
+      const controller = new AbortController();
+      const { source, log } = tracked();
+      const calls: string[] = [];
+      const settled: number[] = [];
+      const step = (name: string) =>
+        Yielded.resolve(
+          Yielded.map(async (n: number) => {
+            calls.push(`${name} ${n}`);
+            await later(undefined, n * 20);
+            settled.push(n);
+            return n;
+          }),
+        );
+      const result = Yielded(source, block(2, step("first"), step("second")), {
+        signal: controller.signal,
+      }).toArray();
+      setTimeout(() => controller.abort(), 5);
+      const error = await result.catch((reason: unknown) => reason);
+      expect(error).toBe(controller.signal.reason);
+      expect(settled).toEqual([1]);
+      expect(log.closed).toBe(true);
+      await later(undefined, 60);
+      expect(calls).toEqual(["first 1", "first 2"]);
+    },
+  );
 
   test("rejects without reading when the signal is aborted already", async () => {
     const { source, log } = trackedAsync();

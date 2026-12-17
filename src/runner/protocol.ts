@@ -39,12 +39,12 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
 /**
  * What `Yielded(…)` takes as an operator: a function that starts one. A
  * pipeline calls it once, and `Yielded.parallel(count, …)` up to `count`
- * times, once for each item it has in flight.
+ * times, once for each item it has in flight. It gets the pipeline's signal,
+ * which is never aborted when the pipeline was given none.
  */
-export type ICreateOperator<TIn, TOut = TIn> = () => IYieldedOperator<
-  TIn,
-  TOut
->;
+export type ICreateOperator<TIn, TOut = TIn> = (
+  signal: AbortSignal,
+) => IYieldedOperator<TIn, TOut>;
 
 export type IAnyOperator = IYieldedOperator<any, unknown>;
 /** What an operator's generator gave last, or `undefined` if it has to go on. */

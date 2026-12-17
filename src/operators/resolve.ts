@@ -41,9 +41,10 @@ function* resolving(
  * `Yielded.parallel(count, …)`.
  */
 export function* resolve<TIn, TOut = TIn>(
+  signal: AbortSignal,
   operator: ICreateOperator<TIn, TOut>,
 ): IYieldedOperator<TIn, Awaited<TOut>> {
-  const generator = operator();
+  const generator = operator(signal);
   try {
     yield* resolving(generator, generator.next());
   } catch (error) {
