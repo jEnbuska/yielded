@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { getEventListeners } from "node:events";
+import { describe, expect, test, vi } from "vitest";
 import { Yielded, type ICreateOperator } from "../src/index.ts";
 import { later, tracked, trackedAsync } from "./utils.ts";
 
@@ -40,7 +41,7 @@ describe("a sync source", () => {
 });
 
 describe("async work", () => {
-  test("rejects with the signal's reason once what is running has settled", async () => {
+  test("rejects with the signal's reason, and drops what is running", async () => {
     const controller = new AbortController();
     const { source, log } = tracked();
     const settled: number[] = [];
@@ -54,7 +55,8 @@ describe("async work", () => {
     const error = await result.catch((reason: unknown) => reason);
     expect(error).toBe(controller.signal.reason);
     expect(error).toHaveProperty("name", "AbortError");
-    // Item 2 was running at the abort: it is waited for, and then dropped.
+    await later(undefined, 60);
+    // Item 2 was running at the abort, and goes no further once it settles.
     expect(settled).toEqual([1]);
     expect(log).toEqual({ reads: 2, closed: true });
   });
@@ -99,6 +101,142 @@ describe("async work", () => {
     expect(log).toEqual({ reads: 3, closed: true });
   });
 
+  /** Never settles, as a request that hangs. */
+  const hang = () => new Promise<never>(() => {});
+  const asyncSource = (
+    next: () => Promise<IteratorResult<number, undefined>>,
+    onReturn?: () => Promise<IteratorResult<number, undefined>>,
+  ): AsyncIterable<number> => ({
+    [Symbol.asyncIterator]: () => ({ next, return: onReturn }),
+  });
+  const aborting = () => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort("enough"), 5);
+    return { signal: controller.signal };
+  };
+
+  test.each([
+    [
+      "a callback",
+      () => Yielded([1], Yielded.resolve(Yielded.map(hang)), aborting()),
+    ],
+    [
+      "a block",
+      () =>
+        Yielded(
+          [1, 2, 3],
+          Yielded.parallel(2, Yielded.resolve(Yielded.map(hang))),
+          aborting(),
+        ),
+    ],
+    ["a source's next()", () => Yielded(asyncSource(hang), aborting())],
+    ["a Promise of a source", () => Yielded(hang(), aborting())],
+    [
+      "closing the source",
+      () =>
+        Yielded(
+          asyncSource(async () => ({ done: false, value: 1 }), hang),
+          Yielded.take(1),
+          aborting(),
+        ),
+    ],
+  ] as [string, () => { toArray(): Promise<unknown> }][])(
+    "an abort interrupts %s that never settles",
+    async (_name, create) => {
+      await expect(create().toArray()).rejects.toBe("enough");
+    },
+  );
+
+  test("an abort from a callback that then never settles interrupts it", async () => {
+    const controller = new AbortController();
+    const result = Yielded(
+      [1],
+      Yielded.resolve(
+        Yielded.map(() => {
+          controller.abort("enough");
+          return hang();
+        }),
+      ),
+      { signal: controller.signal },
+    ).toArray();
+    await expect(result).rejects.toBe("enough");
+  });
+
+  test("an async source in the middle of a read is closed once that is done", async () => {
+    const log: string[] = [];
+    const source = (async function* () {
+      try {
+        await later(undefined, 20);
+        log.push("read");
+        yield 1;
+      } finally {
+        log.push("closed");
+      }
+    })();
+    await expect(Yielded(source, aborting()).toArray()).rejects.toBe("enough");
+    expect(log).toEqual([]);
+    await later(undefined, 30);
+    expect(log).toEqual(["read", "closed"]);
+  });
+
+  test("what rejects after the abort is not an unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const fail = () =>
+        later(undefined, 15).then(() => Promise.reject("late"));
+      const failing = Yielded.resolve(Yielded.map(fail));
+      await expect(Yielded([1], failing, aborting()).toArray()).rejects.toBe(
+        "enough",
+      );
+      await expect(
+        Yielded([1, 2], Yielded.parallel(2, failing), aborting()).toArray(),
+      ).rejects.toBe("enough");
+      await expect(
+        Yielded(asyncSource(fail), aborting()).toArray(),
+      ).rejects.toBe("enough");
+      await later(undefined, 30);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
+  test("a pipeline adds one listener, and removes it when it ends", async () => {
+    const { signal } = new AbortController();
+    const added = vi.spyOn(signal, "addEventListener");
+    const listeners = () => getEventListeners(signal, "abort").length;
+    const double = Yielded.resolve(Yielded.map((n: number) => later(n * 2)));
+    const create = () => Yielded([1, 2, 3], double, { signal });
+
+    const read = create();
+    await read.next();
+    await read.next();
+    expect(listeners()).toBe(1);
+    await read.toArray();
+    expect(listeners()).toBe(0);
+    expect(added).toHaveBeenCalledTimes(1);
+
+    const returned = create();
+    await returned.next();
+    await returned.return();
+    expect(listeners()).toBe(0);
+
+    const fail = () => {
+      throw new Error("failed");
+    };
+    const failed = Yielded([1], Yielded.map(fail), { signal });
+    await expect(failed.toArray()).rejects.toThrow("failed");
+    expect(listeners()).toBe(0);
+
+    // One that is refused at the start never adds it.
+    expect(() => Yielded([1], Yielded.take(-1), { signal })).toThrow(
+      RangeError,
+    );
+    expect(listeners()).toBe(0);
+  });
+
   test("stops a parallel block", async () => {
     const controller = new AbortController();
     const { source, log } = tracked();
@@ -129,7 +267,7 @@ describe("async work", () => {
         Yielded.resolve(parallel(count, ...operators)),
     ],
   ] as [string, typeof parallel][])(
-    "%s calls no further callback after the abort, and rejects once one item has settled",
+    "%s rejects at the abort, and calls no further callback",
     async (_name, block) => {
       const controller = new AbortController();
       const { source, log } = tracked();
@@ -150,7 +288,7 @@ describe("async work", () => {
       setTimeout(() => controller.abort(), 5);
       const error = await result.catch((reason: unknown) => reason);
       expect(error).toBe(controller.signal.reason);
-      expect(settled).toEqual([1]);
+      expect(settled).toEqual([]);
       expect(log.closed).toBe(true);
       await later(undefined, 60);
       expect(calls).toEqual(["first 1", "first 2"]);

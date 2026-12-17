@@ -189,7 +189,9 @@ try {
 }
 ```
 
-- The pipeline rejects with the signal's `reason` once what it is awaiting has settled, and closes its source. It doesn't interrupt an item that is running, and gives nothing on after the abort. No callback is called after the abort, in a `Yielded.parallel(count, …)` block either: it rejects once the first of the running callbacks has settled. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
+- The pipeline rejects with the signal's `reason` at once, whatever it is awaiting, and closes its source. No callback is called after the abort, in a `Yielded.parallel(count, …)` block either.
+- A callback that is running goes on in the background, and what it gives is dropped. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
+- It doesn't wait for the source to close: an async source that is in the middle of a read closes once that read is done.
 - A signal that is aborted already stops the pipeline before it reads anything.
 
 ### The pipeline is an async iterator
