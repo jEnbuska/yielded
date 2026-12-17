@@ -90,6 +90,25 @@ await Yielded(
 
 Once `take(3)` has its three items the source is closed, so a generator's `finally` block runs.
 
+When you don't know how many items you need, `takeWhile` stops at the first one you don't want. Over a source in order, such as a history with the newest first, the rest is never read:
+
+```ts
+async function* commits() {
+  yield { sha: "d4e", message: "Fix a typo" };
+  yield { sha: "c3d", message: "Add a resolver" };
+  yield { sha: "b2c", message: "Release 1.2.0" };
+  yield { sha: "a1b", message: "Never read" };
+}
+const lastRelease = "b2c";
+
+await Yielded(
+  commits(),
+  Yielded.takeWhile((commit) => commit.sha !== lastRelease),
+  Yielded.map((commit) => commit.message),
+).toArray();
+// => ["Fix a typo", "Add a resolver"]
+```
+
 ### `Yielded.resolve(operator)` awaits
 
 A `Promise` a callback returns is an item like any other. `Yielded.resolve(operator)` is the same operator with its callback's `Promise`s awaited:
@@ -155,7 +174,7 @@ await Yielded(
 // => [10, 30]
 ```
 
-- **Each copy remembers only its own items.** So `take`, `takeWhile`, `drop`, `dropLast`, `batch`, `mapPairwise` and a callback's `index` count per copy: a `take(2)` in a block of 3 can give 6 items. Put them before or after the block to count all of the items.
+- **Each copy remembers only its own items.** So `take`, `takeWhile`, `drop`, `dropLast`, `batch`, `mapPairwise` and a callback's `index` count per copy: a `take(2)` in a block of 3 can give 6 items. Put them before or after the block to count all of the items. `takeWhile` goes before it: after the block the items come in the order they're ready, so it could stop too early.
 - One that isn't in a `Yielded.resolve(…)` is not awaited, as outside the block. With nothing to await, every item goes through the first copy.
 - `count` is for the whole block, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
 - The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
