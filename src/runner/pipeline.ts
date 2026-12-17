@@ -18,22 +18,7 @@ import { assertIsAbortSignal, isIterator, openSource } from "./source.ts";
  * comes after all of them.
  */
 export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
-  const { operators: all, options } = splitOptions<IYieldedOptions>(rest);
-  // All of them in one, which has the runners. It also gives the runner here
-  // an operator to start at when there are none.
-  const operators =
-    options?.concurrent !== undefined ||
-    options?.order !== undefined ||
-    all.length === 0
-      ? [compose(...all, { ...options })]
-      : all;
-  // Without one, a signal of its own that nothing aborts: a shared one would
-  // hold on to the listener of each pipeline that isn't read to its end.
-  const signal =
-    options?.signal === undefined
-      ? new AbortController().signal
-      : options.signal;
-  assertIsAbortSignal(signal);
+  const { operators, signal } = readArguments(rest);
 
   /** The `next()` that is running. */
   let reading: PromiseWithResolvers<IOperatorInput> | undefined;
@@ -148,6 +133,21 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
         return { done: true, value: undefined };
       }),
   });
+}
+
+/** What comes after the source: the operators, and the options at the end. */
+function readArguments(rest: unknown[]) {
+  const { operators, options = {} } = splitOptions<IYieldedOptions>(rest);
+  // Without one, a signal of its own that nothing aborts: a shared one would
+  // hold on to the listener of each pipeline that isn't read to its end.
+  const { signal = new AbortController().signal, ...composeOptions } = options;
+  assertIsAbortSignal(signal);
+  const { concurrent, order } = composeOptions;
+  const isBlock = concurrent !== undefined || order !== undefined;
+  // One block of all of them does the work then. It is also there when there
+  // are none, because the runner needs an operator to start at.
+  if (!isBlock && operators.length > 0) return { operators, signal };
+  return { operators: [compose(...operators, composeOptions)], signal };
 }
 
 /** Starts the operators, and closes the source if one throws. */
