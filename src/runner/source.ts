@@ -1,5 +1,6 @@
 // What Yielded takes as its source and as its `signal` option.
 import { describe } from "../utils/describe.ts";
+import { ignoreError } from "../utils/ignoreError.ts";
 import type { IOperatorInput } from "./protocol.ts";
 
 type IAnyIterator = Iterator<unknown> | AsyncIterator<unknown>;
@@ -54,6 +55,7 @@ export function openSource(source: unknown) {
   // A Promise's source is opened at the first read, once it has resolved.
   let iterator = isPromisedSource(source) ? undefined : open(source);
   let isOpen = true;
+  let isReading = false;
   return {
     async readSource(): Promise<IOperatorInput> {
       try {
@@ -63,20 +65,29 @@ export function openSource(source: unknown) {
           if (!isOpen) return { done: true, value: undefined };
           iterator = open(resolved);
         }
+        isReading = true;
         const item = await iterator.next();
+        isReading = false;
         if (item.done) isOpen = false;
         return item;
       } catch (error) {
+        // Closed in the meantime, so nobody waits for this read any more.
+        if (!isOpen) return { done: true, value: undefined };
         // A source that failed isn't closed, just as `for…of` doesn't close it.
+        isReading = false;
         isOpen = false;
         throw error;
       }
     },
-    async closeSource() {
-      if (!isOpen) return;
-      // Before the call, so it is closed only once, even if that throws.
+    /** Gives a `Promise` if closing it is something to wait for. */
+    closeSource(): Promise<unknown> | undefined {
+      if (!isOpen) return undefined;
       isOpen = false;
-      await iterator?.return?.();
+      const closing = new Promise((settle) => settle(iterator?.return?.()));
+      if (!isReading) return closing;
+      // One in the middle of a read closes after that, if ever.
+      closing.catch(ignoreError);
+      return undefined;
     },
   };
 }

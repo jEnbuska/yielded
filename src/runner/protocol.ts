@@ -40,8 +40,28 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
 /** The options of the pipeline an operator is in, with every one filled in. */
 export type IYieldedOperatorOptions = Required<IYieldedOptions>;
 
-/** Starts one copy of an operator. */
-export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
+/**
+ * Wait, for an item if `wantsItem`, or until something inside goes on. I get
+ * the item or the end, or `undefined` if it isn't there yet. Only a block says
+ * this, so it isn't among the messages for everyone.
+ */
+export type IWaitOperator = { type: "WAIT"; wantsItem: boolean };
+
+/** How a block and the runner it is in reach each other, between messages. */
+export type IOperatorSelf = {
+  /** The block calls this at once when something in it can go on. */
+  onReady(): void;
+  /**
+   * The runner calls this when it's the block's turn: one of its own runners
+   * goes on. It gives `true` if the block has something to say after that.
+   */
+  goOn?(): boolean;
+};
+
+/** Starts one copy of an operator. Only a block needs `self`. */
+export type IRunOperator<TIn, TOut = TIn> = (
+  self: IOperatorSelf,
+) => Generator<IYieldedHandleNext<TOut> | IWaitOperator, void, TIn>;
 
 /**
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
@@ -54,14 +74,12 @@ export type ICreateOperator<TIn, TOut = TIn> = (
   options: IYieldedOperatorOptions,
 ) => IRunOperator<TIn, TOut>;
 
-export type IAnyOperator = IYieldedOperator<any, unknown>;
+export type IAnyOperator = ReturnType<IRunOperator<any, unknown>>;
 /** What an operator's generator gives: a message, or that it has finished. */
 export type IOperatorResult = ReturnType<IAnyOperator["next"]>;
 
 /** What an operator is given: an item, or that there are no more. */
 export type IOperatorInput = IteratorResult<unknown, undefined>;
-/** For one that wrote an item, and is asked for the next. */
-export const goOn: IOperatorInput = { done: false, value: undefined };
 
 /** Stops an operator, and drops what it still has to give. */
 export function close(operator: IAnyOperator) {

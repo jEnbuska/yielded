@@ -1,0 +1,172 @@
+import { describe, expect, test } from "vitest";
+import { Yielded } from "../src/index.ts";
+import { later } from "./utils.ts";
+
+// Who goes on when several can: always the work furthest down the pipeline.
+
+/** Gives each of `items` after `ms`, and notes when it does. */
+async function* slowly(items: number[], ms: number, log: string[]) {
+  for (const item of items) {
+    await later(undefined, ms);
+    log.push(`read ${item}`);
+    yield item;
+  }
+}
+const take = (ms: number) =>
+  Yielded.resolve(Yielded.map((n: number) => later(n, ms)));
+
+describe("the work furthest down goes on first", () => {
+  test("an item that is ready in a block doesn't wait for the source", async () => {
+    const log: string[] = [];
+    await Yielded(
+      slowly([1, 2, 3], 40, log),
+      Yielded.concurrent(3, take(5)),
+    ).forEach((item) => log.push(`out ${item}`));
+    expect(log).toEqual([
+      "read 1",
+      "out 1",
+      "read 2",
+      "out 2",
+      "read 3",
+      "out 3",
+    ]);
+  });
+
+  test("nor for an operator before the block", async () => {
+    const log: string[] = [];
+    await Yielded(
+      [1, 2, 3],
+      take(40),
+      Yielded.tap((item) => log.push(`into the block ${item}`)),
+      Yielded.concurrent(3, take(5)),
+    ).forEach((item) => log.push(`out ${item}`));
+    expect(log).toEqual([
+      "into the block 1",
+      "out 1",
+      "into the block 2",
+      "out 2",
+      "into the block 3",
+      "out 3",
+    ]);
+  });
+
+  test("with two blocks, each goes on while the other waits", async () => {
+    const log: string[] = [];
+    await Yielded(
+      slowly([1, 2, 3], 40, log),
+      Yielded.concurrent(2, take(5)),
+      Yielded.tap((item) => log.push(`between ${item}`)),
+      Yielded.concurrent(2, take(5)),
+    ).forEach((item) => log.push(`out ${item}`));
+    expect(log).toEqual(
+      [1, 2, 3].flatMap((n) => [`read ${n}`, `between ${n}`, `out ${n}`]),
+    );
+  });
+
+  test.each([
+    ["first", 10],
+    ["last", 0],
+  ])(
+    "when two waits end at once, the one further down goes on first, though it began %s",
+    async (_name, ms) => {
+      const gate = Promise.withResolvers<void>();
+      const log: string[] = [];
+      const gated =
+        (item: number, at: number, wait: number) => async (n: number) => {
+          if (n === item) {
+            await later(undefined, wait);
+            await gate.promise;
+          }
+          return n + at;
+        };
+      const result = Yielded(
+        [1, 2],
+        Yielded.resolve(Yielded.map(gated(2, 0, ms))),
+        Yielded.tap((n) => log.push(`before the block ${n}`)),
+        Yielded.concurrent(
+          2,
+          Yielded.resolve(Yielded.map(gated(1, 0, 10 - ms))),
+          Yielded.tap((n) => log.push(`in the block ${n}`)),
+        ),
+        Yielded.tap((n) => log.push(`after the block ${n}`)),
+      ).toArray();
+      await later(undefined, 30);
+      expect(log.splice(0)).toEqual(["before the block 1"]);
+      gate.resolve();
+      expect(await result).toEqual([1, 2]);
+      expect(log).toEqual([
+        "in the block 1",
+        "after the block 1",
+        "before the block 2",
+        "in the block 2",
+        "after the block 2",
+      ]);
+    },
+  );
+
+  test("the items in a block go on while the pipeline's reader is busy", async () => {
+    const log: string[] = [];
+    const step = (name: string) =>
+      Yielded.resolve(
+        Yielded.map((n: number) => {
+          log.push(`${name} ${n}`);
+          return later(n, 5);
+        }),
+      );
+    const pipeline = Yielded(
+      [1, 2],
+      Yielded.concurrent(2, step("first"), step("second"), step("third")),
+    );
+    await pipeline.next();
+    log.length = 0;
+    await later(undefined, 30);
+    const before = [...log];
+    expect(await pipeline.next()).toEqual({ done: false, value: 2 });
+    // Item 2 was through already, whether or not anyone asked for it.
+    expect(log).toEqual(before);
+  });
+
+  test("a stop after the block doesn't wait for a read that is running", async () => {
+    const log: string[] = [];
+    const started = performance.now();
+    const source = slowly([1], 1, log);
+    const never = (async function* () {
+      yield* source;
+      await later(undefined, 300);
+      yield 2;
+    })();
+    expect(await Yielded(never, Yielded.concurrent(2, take(5))).first()).toBe(
+      1,
+    );
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  test("a read that fails after the source was closed is nobody's error", async () => {
+    const failing = (async function* () {
+      yield 1;
+      await later(undefined, 20);
+      throw new Error("too late");
+    })();
+    const result = await Yielded(
+      failing,
+      Yielded.concurrent(2, take(1)),
+      Yielded.take(1),
+      // Still busy when the read fails.
+      Yielded.batch(() => true),
+      Yielded.resolve(Yielded.map((group) => later(group, 60))),
+    ).toArray();
+    expect(result).toEqual([[1]]);
+  });
+
+  test("an error before a block rejects, though items in it still wait", async () => {
+    const error = new Error("source");
+    const failing = (async function* () {
+      yield 1;
+      await later(undefined, 5);
+      throw error;
+    })();
+    await expect(
+      Yielded(failing, Yielded.concurrent(2, take(200))).toArray(),
+    ).rejects.toBe(error);
+  });
+});

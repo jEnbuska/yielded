@@ -178,7 +178,7 @@ await Yielded(
 - A `batch` with an awaited predicate can get more into a group than the predicate allows, because other items are added while it waits.
 - One that isn't in a `Yielded.resolve(…)` is not awaited, as outside the block. With nothing to await, every item goes through the first copy.
 - `count` is for the whole block, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
-- The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
+- The work furthest down the pipeline always goes on first. So an item that is ready goes out at once, even while the source, or an operator before the block, is still working on the next one.
 - When an item rejects, the items that were ready before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
 
 ### Stopping with a signal

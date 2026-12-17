@@ -352,6 +352,25 @@ describe("an operator's arguments", () => {
     },
   );
 
+  test("one that throws at the start after a block leaves nothing running", async () => {
+    const errors: unknown[] = [];
+    const onError = (error: unknown) => errors.push(error);
+    process.on("uncaughtException", onError);
+    try {
+      const block = Yielded.concurrent(
+        2,
+        Yielded.map((n: number) => n),
+      );
+      expect(() => Yielded([1], Yielded.resolve(block), refusing)).toThrow(
+        RangeError,
+      );
+      await later(undefined, 5);
+      expect(errors).toEqual([]);
+    } finally {
+      process.off("uncaughtException", onError);
+    }
+  });
+
   test("flatMap rejects with a TypeError for a mapper that returns a string or a plain value", async () => {
     const text = Yielded(
       [1],

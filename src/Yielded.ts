@@ -12,16 +12,7 @@ import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
 import type { IYieldedConcurrent, IYieldedPipe } from "./overloads.ts";
-import { listenForAbort } from "./runner/abort.ts";
-import {
-  close,
-  fail,
-  goOn,
-  unexpectedMessage,
-  type ICreateOperator,
-  type IOperatorInput,
-  type IOperatorResult,
-} from "./runner/protocol.ts";
+import type { ICreateOperator, IOperatorInput } from "./runner/protocol.ts";
 import { createResult } from "./runner/result.ts";
 import {
   assertIsAbortSignal,
@@ -57,106 +48,116 @@ function split(rest: unknown[]) {
 }
 
 /**
- * The runner. To it there is a source, a signal, and operators:
+ * The pipeline: a source, a signal, and a runner with the operators, to which
  * `Yielded.concurrent(count, …)` is one like any other.
  *
- * One value is in the pipeline at a time: `input`, at the operator `index`.
- * The inner loop stays at that operator while it only wants an answer:
- *
- * - TAP: its data, as it is;
- * - RESOLVE: what its data resolves to.
- *
- * The outer loop moves one operator at a time, and never skips one:
- *
- * - READ: back to the operator before it, or to the source before the first;
- * - WRITE: on to the next operator with the item, or out after the last;
- * - it has returned: what is before it is closed, and the next operator is told
- *   that there is nothing more, as it is when the source ends.
- *
- * It starts at the last operator, so one that wants nothing, such as
- * `take(0)`, never reaches the source.
+ * `next()` asks the last operator for an item, and one that wants nothing,
+ * such as `take(0)`, never reaches the source. From there on `takeTurns` lets
+ * one operator go on at a time, always the furthest down that can. The source
+ * comes after all of them.
  */
 function run(source: unknown, ...rest: unknown[]): unknown {
   const { operators, signal } = split(rest);
-  // The loop needs an operator to start at.
+  // The runner needs an operator to start at.
   if (operators.length === 0) operators.push(map((item) => item));
-  const { generators, started } = startPipeline(source, operators, { signal });
-  const last = generators.length - 1;
 
+  /** The `next()` that is running. */
+  let reading: PromiseWithResolvers<IOperatorInput> | undefined;
+  let wantsItem = false;
+  let isFinished = false;
+  let isScheduled = false;
+  /** An error from between two calls of `next()`. The later one gives it. */
+  let failure: { error: unknown } | undefined;
+
+  const takeTurns = () => {
+    isScheduled = false;
+    try {
+      while (true) {
+        if (isFinished) return;
+        signal.throwIfAborted();
+        if (runner.furthest() !== -1) runner.goOn();
+        else if (wantsItem) {
+          wantsItem = false;
+          readSource().then((input) => {
+            runner.give(input);
+            schedule();
+          }, stop);
+        } else return;
+      }
+    } catch (error) {
+      stop(error);
+    }
+  };
+  // Not at once: what settles at the same time is then known too, and the
+  // furthest down of it goes first.
+  const schedule = () => {
+    if (isScheduled) return;
+    isScheduled = true;
+    queueMicrotask(takeTurns);
+  };
+
+  const runner = startPipeline(
+    source,
+    operators,
+    { signal },
+    {
+      onReady: schedule,
+      onWant: () => (wantsItem = true),
+      onOutput(output) {
+        if (output.done) finish();
+        reading!.resolve(output);
+      },
+      onEnd() {
+        wantsItem = false;
+        return closeSource();
+      },
+    },
+  );
   // In this order: a source that is refused throws here, before anything
   // listens.
   const { readSource, closeSource } = openSource(source);
-  const { orAbort, stopListening } = listenForAbort(signal);
-  /** Closes what operator `index` reads from, the nearest first. */
-  const closeBefore = async (index: number) => {
-    for (const generator of generators.slice(0, index).reverse()) {
-      close(generator);
-    }
-    await closeSource();
+  signal.addEventListener("abort", schedule);
+
+  const finish = () => {
+    isFinished = true;
+    // Or a signal that lives on would keep the pipeline.
+    signal.removeEventListener("abort", schedule);
+  };
+  const stop = (error: unknown) => {
+    if (isFinished) return;
+    finish();
+    runner.fail(error);
+    const reject = () => {
+      if (reading) reading.reject(error);
+      else failure = { error };
+    };
+    const closing = closeSource();
+    // `error` is the one to report, also if closing fails. After an abort
+    // nothing waits for the source, which may never close.
+    if (signal.aborted) closing?.catch(ignoreError);
+    if (signal.aborted || !closing) reject();
+    else closing.then(reject, reject);
   };
 
-  const read = async (): Promise<IOperatorInput> => {
-    let index = last;
-    let input: IOperatorInput = goOn;
-    while (index <= last) {
-      signal.throwIfAborted();
-      const generator = generators[index]!;
-      const first = started[index];
-      let result: IOperatorResult;
-      if (first) {
-        // Only once: from now on the operator itself says what is next.
-        started[index] = undefined;
-        result = first;
-      } else if (input.done) {
-        // The end is a return(), so a `finally` block can give what it holds.
-        result = generator.return();
-      } else {
-        result = generator.next(input.value);
-      }
-
-      // Stay at this operator while it only wants an answer.
-      while (result.value?.type === "TAP" || result.value?.type === "RESOLVE") {
-        const { type, data } = result.value;
-        const answer: unknown = type === "RESOLVE" ? await orAbort(data) : data;
-        // A callback whose answer this is may have aborted it.
-        signal.throwIfAborted();
-        result = generator.next(answer);
-      }
-
-      // Then move: on with the end, back for an item, or on with one.
-      if (result.done) {
-        // First, so the source is closed before any later callback runs.
-        await orAbort(closeBefore(index));
-        index++;
-        input = { done: true, value: undefined };
-        continue;
-      }
-      // Optional, for a bare `yield`.
-      const message = result.value;
-      switch (message?.type) {
-        case "READ":
-          if (index === 0) {
-            input = await orAbort(readSource());
-          } else {
-            // That one stopped at its last WRITE, and has no item to get.
-            index--;
-            input = goOn;
-          }
-          break;
-        case "WRITE":
-          index++;
-          input = { done: false, value: message.data };
-          break;
-        default:
-          throw unexpectedMessage(message);
-      }
+  const next = async (): Promise<IOperatorInput> => {
+    if (failure) {
+      const { error } = failure;
+      failure = undefined;
+      throw error;
     }
-    // Out after the last operator.
-    return input;
+    signal.throwIfAborted();
+    if (isFinished) return { done: true, value: undefined };
+    reading = Promise.withResolvers();
+    runner.ask();
+    schedule();
+    try {
+      return await reading.promise;
+    } finally {
+      reading = undefined;
+    }
   };
 
-  // One call runs at a time, in the order they were made: the loop is in
-  // the middle of an operator while it awaits.
+  // One call runs at a time, in the order they were made.
   let running: Promise<unknown> = Promise.resolve();
   const inTurn = (call: () => Promise<IOperatorInput>) => {
     const result = running.then(call);
@@ -164,31 +165,12 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     return result;
   };
   return createResult({
-    next: () =>
-      inTurn(async () => {
-        try {
-          const result = await read();
-          if (result.done) stopListening();
-          return result;
-        } catch (error) {
-          stopListening();
-          // Or a later next() would go on from the message of a closed one.
-          started.length = 0;
-          for (const generator of generators.toReversed())
-            fail(generator, error);
-          // `error` is the one to report, also if closing fails.
-          const closing = closeSource().catch(ignoreError);
-          // A source that is still reading closes after that, if ever.
-          if (!signal.aborted) await closing;
-          throw error;
-        }
-      }),
+    next: () => inTurn(next),
     return: () =>
       inTurn(async () => {
-        stopListening();
-        started.length = 0;
-        // Every one of them.
-        await closeBefore(generators.length);
+        finish();
+        runner.close();
+        await closeSource();
         return { done: true, value: undefined };
       }),
   });

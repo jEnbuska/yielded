@@ -3,7 +3,7 @@ import {
   unexpectedMessage,
   type IAnyOperator,
   type ICreateOperator,
-  type IYieldedOperator,
+  type IRunOperator,
 } from "../runner/protocol.ts";
 import { assertIsCallback } from "../utils/callback.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
@@ -12,13 +12,14 @@ import { isPromiseLike } from "../utils/isPromiseLike.ts";
 function* resolving(
   generator: IAnyOperator,
   result: ReturnType<IAnyOperator["next"]>,
-): IYieldedOperator<any, any> {
+): ReturnType<IRunOperator<any, any>> {
   while (!result.done) {
     // Optional, for a bare `yield`.
     const message = result.value;
     switch (message?.type) {
       // For the runner, which awaits a RESOLVE itself.
       case "READ":
+      case "WAIT":
       case "RESOLVE":
         result = generator.next(yield message);
         break;
@@ -49,8 +50,8 @@ export function resolve<TIn, TOut = TIn>(
   assertIsCallback("resolve", "operator", operator);
   return function createResolve(options) {
     const runOperator = operator(options);
-    return function* runResolve() {
-      const generator = runOperator();
+    return function* runResolve(self) {
+      const generator = runOperator(self);
       try {
         yield* resolving(generator, generator.next());
       } catch (error) {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Yielded, type ICreateOperator } from "../src/index.ts";
-import { later, traced, tracked } from "./utils.ts";
+import { later, tracked } from "./utils.ts";
 
 // Yielded.concurrent(count, …operators) runs up to `count` copies of its operators,
 // each with one item at a time, and gives each item on as it's ready.
@@ -348,72 +348,69 @@ describe("the copies of a block share what an operator remembers", () => {
   });
 });
 
-describe("what a block asks of the runner", () => {
-  test("READ while there is room, then RESOLVE until less is in work", async () => {
-    const trace: string[] = [];
-    const wait = (n: number) => later(n, n);
+describe("a block reads and gives", () => {
+  /** Notes each read, and what comes out. */
+  const noted = (items: number[]) => {
+    const log: string[] = [];
+    const source = (function* () {
+      for (const item of items) {
+        log.push(`read ${item}`);
+        yield item;
+      }
+    })();
+    return { log, source, out: Yielded.tap((n) => log.push(`out ${n}`)) };
+  };
+
+  test("the next item as soon as there is room for it, and not before", async () => {
+    const { log, source, out } = noted([30, 10, 50, 70, 90]);
     const result = Yielded(
-      [30, 10, 50, 70, 90],
-      traced(
-        trace,
-        "block",
-        Yielded.concurrent(
-          2,
-          Yielded.resolve(Yielded.map(wait)),
-          Yielded.filter((n) => n !== 10),
-          // The block awaits this one too, without a word to the runner.
-          Yielded.resolve(Yielded.map((n) => later(n))),
-        ),
+      source,
+      Yielded.concurrent(
+        2,
+        Yielded.resolve(Yielded.map((n) => later(n, n))),
+        Yielded.filter((n) => n !== 10),
+        Yielded.resolve(Yielded.map((n) => later(n))),
       ),
+      out,
       Yielded.take(2),
     ).toArray();
     expect(await result).toEqual([30, 50]);
-    expect(trace).toEqual([
-      "block TAP",
-      "block READ", // 30
-      "block READ", // 10
-      "block RESOLVE", // until 10 is left out
-      "block READ", // 50
-      "block RESOLVE", // until 30 is ready
-      "block WRITE",
-      "block READ", // 70
-      "block RESOLVE", // until 50 is ready
-      "block WRITE",
+    expect(log).toEqual([
+      "read 30",
+      "read 10",
+      "read 50", // once 10 is left out
+      "out 30",
+      "read 70",
+      "out 50",
     ]);
   });
 
-  test("WRITE before anything else, while an item is ready", async () => {
-    const trace: string[] = [];
+  test("gives what is ready before it reads more", async () => {
+    const { log, source, out } = noted([1, 2, 3, 4, 5]);
     const gate = later(undefined, 5);
     const result = Yielded(
-      [1, 2, 3, 4, 5],
-      traced(
-        trace,
-        "block",
-        Yielded.concurrent(
-          2,
-          Yielded.resolve(
-            // 1 and 2 are ready at once, and the others later.
-            Yielded.map((n: number) =>
-              n > 2 ? later(n, n) : gate.then(() => n),
-            ),
+      source,
+      Yielded.concurrent(
+        2,
+        // 1 and 2 are ready at once, and the others later.
+        Yielded.resolve(
+          Yielded.map((n: number) =>
+            n > 2 ? later(n, n) : gate.then(() => n),
           ),
         ),
       ),
+      out,
       Yielded.take(3),
     ).toArray();
     expect(await result).toEqual([1, 2, 3]);
-    expect(trace).toEqual([
-      "block TAP",
-      "block READ",
-      "block READ",
-      "block RESOLVE",
-      "block WRITE",
-      "block WRITE",
-      "block READ",
-      "block READ",
-      "block RESOLVE",
-      "block WRITE",
+    expect(log).toEqual([
+      "read 1",
+      "read 2",
+      "out 1",
+      "out 2",
+      "read 3",
+      "read 4",
+      "out 3",
     ]);
   });
 });
