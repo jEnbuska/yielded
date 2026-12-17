@@ -4,6 +4,8 @@ import type {
   IAnyOperator,
   ICreateOperator,
   IOperatorResult,
+  IRunOperator,
+  IYieldedOperatorOptions,
 } from "./protocol.ts";
 import { isIterator } from "./source.ts";
 
@@ -13,13 +15,10 @@ export type IStarted = {
   started: (IOperatorResult | undefined)[];
 };
 
-/** Starts each operator, up to its first message. */
-export function startOperators(
-  operators: ICreateOperator<any>[],
-  signal: AbortSignal,
-): IStarted {
-  const generators = operators.map((operator) => operator(signal));
-  // One that refuses its arguments throws here.
+/** Starts a copy of each operator, up to its first message. */
+export function startOperators(operators: IRunOperator<any>[]): IStarted {
+  const generators = operators.map((operator) => operator());
+  // One that checks something in its generator throws here.
   const started = generators.map((generator) => generator.next());
   return { generators, started };
 }
@@ -28,10 +27,10 @@ export function startOperators(
 export function startPipeline(
   source: unknown,
   operators: ICreateOperator<any>[],
-  signal: AbortSignal,
+  options: IYieldedOperatorOptions,
 ): IStarted {
   try {
-    return startOperators(operators, signal);
+    return startOperators(operators.map((operator) => operator(options)));
   } catch (error) {
     // Nothing is opened yet, but a source that is an iterator was given open.
     // `error` is what is thrown, also if closing it throws or rejects.

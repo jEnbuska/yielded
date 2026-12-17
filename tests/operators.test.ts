@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Yielded } from "../src/index.ts";
+import { Yielded, type IYieldedOperator } from "../src/index.ts";
 import { later, sources, tracked } from "./utils.ts";
 
 // What each operator gives, over a sync and an async source, and what it
@@ -304,10 +304,13 @@ describe("an operator's arguments", () => {
     ["take", () => Yielded.take(NaN)],
     ["drop", () => Yielded.drop(-1)],
     ["dropLast", () => Yielded.dropLast(-1)],
-  ])("%s throws a RangeError for a count it can't use", (name, create) => {
-    expect(() => Yielded([1], create())).toThrow(RangeError);
-    expect(() => Yielded([1], create())).toThrow(`${name}(count)`);
-  });
+  ])(
+    "%s throws a RangeError at once for a count it can't use",
+    (name, create) => {
+      expect(create).toThrow(RangeError);
+      expect(create).toThrow(`${name}(count)`);
+    },
+  );
 
   test.each([
     ["map", Yielded.map],
@@ -317,20 +320,30 @@ describe("an operator's arguments", () => {
     ["flatMap", Yielded.flatMap],
     ["mapPairwise", Yielded.mapPairwise],
     ["batch", Yielded.batch],
+    ["resolve", Yielded.resolve],
+    ["concurrent", (operator: any) => Yielded.concurrent(2, operator)],
   ] as [string, (callback: any) => any][])(
-    "%s throws a TypeError for a callback that isn't a function",
+    "%s throws a TypeError at once for a callback that isn't a function",
     (name, create) => {
-      expect(() => Yielded([1], create("no"))).toThrow(TypeError);
-      expect(() => Yielded([1], create("no"))).toThrow(`${name}(`);
+      expect(() => create("no")).toThrow(TypeError);
+      expect(() => create("no")).toThrow(`${name}(`);
     },
   );
 
+  const refuse = () => {
+    throw new RangeError("refused");
+  };
+  const refusing = () =>
+    function* (): IYieldedOperator<number> {
+      refuse();
+      yield { type: "READ" };
+    };
   test.each([
-    ["on its own", () => Yielded.take(-1)],
-    ["in a resolve", () => Yielded.resolve(Yielded.take(-1))],
-    ["in a block", () => Yielded.concurrent(2, Yielded.take(-1))],
+    ["on its own", () => refusing],
+    ["in a resolve", () => Yielded.resolve(refusing)],
+    ["in a block", () => Yielded.concurrent(2, refusing)],
   ])(
-    "a refused argument %s closes the source it was given",
+    "an operator that throws at the start %s closes the source it was given",
     (_where, create) => {
       const { source, log } = tracked([1, 2]);
       source.next();

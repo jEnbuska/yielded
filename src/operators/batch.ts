@@ -1,36 +1,48 @@
 import { assertIsCallback } from "../utils/callback.ts";
-import { type IYieldedOperator } from "../runner/protocol.ts";
+import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
  * Groups items into arrays. `predicate` gets the group so far and the next
  * item, and a falsy value from it gives the group on and starts a new one
  * with that item. The last group is given when the source ends.
  */
-export function* batch<T>(
+export function batch<T>(
   predicate: (acc: T[], next: T, index: number) => unknown,
-): IYieldedOperator<T, T[]> {
+): ICreateOperator<T, T[]> {
   assertIsCallback("batch", "predicate", predicate);
-  let index = 0;
-  let data: T[] = [];
-  try {
-    while (true) {
-      const next = yield { type: "READ" };
-      if (data.length > 0) {
-        const fits = yield { type: "TAP", data: predicate(data, next, index) };
-        if (!fits) {
+  return function createBatch() {
+    let nextIndex = 0;
+    let group: T[] = [];
+    let copies = 0;
+    return function* runBatch() {
+      copies++;
+      try {
+        while (true) {
+          const next = yield { type: "READ" };
+          const index = nextIndex++;
+          let fits: unknown = true;
+          if (group.length > 0) {
+            fits = yield { type: "TAP", data: predicate(group, next, index) };
+          }
+          if (fits) {
+            group.push(next);
+            continue;
+          }
+          // The new group first: another copy may add to it during the WRITE.
+          const data = group;
+          group = [next];
           yield { type: "WRITE", data };
-          data = [];
+        }
+      } catch (error) {
+        // Or `finally` would give the group before the error.
+        group = [];
+        throw error;
+      } finally {
+        // The source ended. The last copy gives what all of them held.
+        if (--copies === 0 && group.length > 0) {
+          yield { type: "WRITE", data: group };
         }
       }
-      data.push(next);
-      index++;
-    }
-  } catch (error) {
-    // Or `finally` would give the group before the error.
-    data = [];
-    throw error;
-  } finally {
-    // The source ended.
-    if (data.length > 0) yield { type: "WRITE", data };
-  }
+    };
+  };
 }

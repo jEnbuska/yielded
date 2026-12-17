@@ -11,12 +11,7 @@ import { concurrent } from "./operators/concurrent.ts";
 import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
-import type {
-  IYieldedFilter,
-  IYieldedFlat,
-  IYieldedConcurrent,
-  IYieldedPipe,
-} from "./overloads.ts";
+import type { IYieldedConcurrent, IYieldedPipe } from "./overloads.ts";
 import { listenForAbort } from "./runner/abort.ts";
 import {
   close,
@@ -84,8 +79,8 @@ function split(rest: unknown[]) {
 function run(source: unknown, ...rest: unknown[]): unknown {
   const { operators, signal } = split(rest);
   // The loop needs an operator to start at.
-  if (operators.length === 0) operators.push(() => map((item) => item));
-  const { generators, started } = startPipeline(source, operators, signal);
+  if (operators.length === 0) operators.push(map((item) => item));
+  const { generators, started } = startPipeline(source, operators, { signal });
   const last = generators.length - 1;
 
   // In this order: a source that is refused throws here, before anything
@@ -199,66 +194,44 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   });
 }
 
-/**
- * `Yielded.map(mapper)` is a function that starts `map(mapper)`: a generator
- * can't be copied, and `Yielded.concurrent` runs several of each operator.
- */
-const startable =
-  <TArgs extends unknown[], TOperator>(
-    operator: (...args: TArgs) => TOperator,
-  ) =>
-  (...args: TArgs) =>
-  (_signal: AbortSignal) =>
-    operator(...args);
-
-/** The same for an operator that starts others, which it gives the signal. */
-const startableWithSignal =
-  <TArgs extends unknown[], TOperator>(
-    operator: (signal: AbortSignal, ...args: TArgs) => TOperator,
-  ) =>
-  (...args: TArgs) =>
-  (signal: AbortSignal) =>
-    operator(signal, ...args);
-
 const yieldedOperators = {
   /** Gives what `mapper(item, index)` returns for each item. */
-  map: startable(map),
+  map,
   /** Gives the items `predicate(item, index)` returns a truthy value for. */
-  filter: startable(filter) as IYieldedFilter,
+  filter,
   /** Calls `callback(item, index)` with each item, and gives it unchanged. */
-  tap: startable(tap),
+  tap,
   /** Gives the first `count` items, then closes the source. */
-  take: startable(take),
+  take,
   /** Gives items until `predicate(item, index)` is falsy for one. */
-  takeWhile: startable(takeWhile),
+  takeWhile,
   /** Gives every item after the first `count`. */
-  drop: startable(drop),
+  drop,
   /** Gives every item but the last `count`. */
-  dropLast: startable(dropLast),
+  dropLast,
   /** Gives the items of each item that is an array, `depth` levels deep. */
-  flat: startable(flat) as IYieldedFlat,
+  flat,
   /** Gives each item of the iterable `mapper(item, index)` returns. */
-  flatMap: startable(flatMap),
+  flatMap,
   /** Gives what `mapper(previous, next)` returns for each pair of items. */
-  mapPairwise: startable(mapPairwise),
+  mapPairwise,
   /**
    * Gives arrays of items: a falsy `predicate(group, next, index)` starts a
    * new one.
    */
-  batch: startable(batch),
+  batch,
   /**
    * The same operator, with its callback's `Promise`s awaited, one at a time
    * and in order, unless it's inside `Yielded.concurrent(count, …)`.
    */
-  resolve: startableWithSignal(resolve),
+  resolve,
   /**
    * One operator made of its own: it runs up to `count` copies of them, so up
    * to `count` items are in flight at once, and gives each on as it's ready,
-   * so not in the source's order. An operator that remembers the items
-   * before, such as `take`, `batch` or an `index`, remembers those of its own
-   * copy.
+   * so not in the source's order. The copies share what an operator
+   * remembers, such as what `take` has left or an `index`.
    */
-  concurrent: startableWithSignal(concurrent) as IYieldedConcurrent,
+  concurrent: concurrent as IYieldedConcurrent,
 };
 
 /**

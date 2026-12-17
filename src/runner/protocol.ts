@@ -1,6 +1,7 @@
 // What an operator says to the runner, and what it gets back for it.
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
+import type { IYieldedOptions } from "../types.ts";
 
 /** Read the next item for me. I get it back. */
 type ReadOperator = { type: "READ" };
@@ -36,15 +37,22 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
   TIn
 >;
 
+/** The options of the pipeline an operator is in, with every one filled in. */
+export type IYieldedOperatorOptions = Required<IYieldedOptions>;
+
+/** Starts one copy of an operator. */
+export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
+
 /**
- * What `Yielded(…)` takes as an operator: a function that starts one. A
- * pipeline calls it once, and `Yielded.concurrent(count, …)` up to `count`
- * times, once for each item it has in flight. It gets the pipeline's signal,
- * which is never aborted when the pipeline was given none.
+ * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
+ * Each `Yielded(…)` calls it once, so what an operator remembers starts from
+ * the beginning every time. What it returns starts a copy of the operator: one
+ * in a pipeline, and up to `count` in a `Yielded.concurrent(count, …)`, which
+ * share what is declared outside the generator.
  */
 export type ICreateOperator<TIn, TOut = TIn> = (
-  signal: AbortSignal,
-) => IYieldedOperator<TIn, TOut>;
+  options: IYieldedOperatorOptions,
+) => IRunOperator<TIn, TOut>;
 
 export type IAnyOperator = IYieldedOperator<any, unknown>;
 /** What an operator's generator gives: a message, or that it has finished. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Yielded } from "../src/index.ts";
+import { Yielded, type ICreateOperator } from "../src/index.ts";
 import { later, traced, tracked } from "./utils.ts";
 
 // Yielded.concurrent(count, …operators) runs up to `count` copies of its operators,
@@ -166,7 +166,7 @@ describe("a concurrent block", () => {
     expect(promises).toEqual([expect.any(Promise), expect.any(Promise)]);
   });
 
-  test("gives what each copy holds when the source ends", async () => {
+  test("gives what its copies hold together when the source ends", async () => {
     const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
@@ -176,7 +176,7 @@ describe("a concurrent block", () => {
         Yielded.batch(() => true),
       ),
     ).toArray();
-    expect((await result).toSorted()).toEqual([[10], [20], [30]]);
+    expect(await result).toEqual([[10, 20, 30]]);
   });
 
   test.each([
@@ -207,7 +207,7 @@ describe("a concurrent block", () => {
     expect(await result).toEqual([5, 15, 40]);
   });
 
-  test("each copy has its own take, and the source is closed after the last", async () => {
+  test("its copies share a take, and the source is closed after the last", async () => {
     const { source, log } = tracked();
     const { mapper } = slow();
     const result = Yielded(
@@ -218,8 +218,8 @@ describe("a concurrent block", () => {
         Yielded.take(2),
       ),
     ).toArray();
-    expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(log).toEqual({ reads: 6, closed: true });
+    expect((await result).toSorted()).toEqual([1, 2]);
+    expect(log).toEqual({ reads: 2, closed: true });
   });
 
   test("with nothing to await runs every item through one copy", async () => {
@@ -271,6 +271,80 @@ describe("a concurrent block", () => {
     ).toArray();
     expect(await result).toEqual([1, 2, 3]);
     expect(log.most).toBe(1);
+  });
+});
+
+describe("the copies of a block share what an operator remembers", () => {
+  const source = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  // Later items are often ready before earlier ones.
+  const wait = () =>
+    Yielded.resolve(Yielded.map((n: number) => later(n, n % 3 === 1 ? 20 : 4)));
+  const sorted = (items: number[]) => items.toSorted((a, b) => a - b);
+
+  test.each([
+    [
+      "a block",
+      (operator: ICreateOperator<any>) =>
+        Yielded.concurrent(3, wait(), operator),
+    ],
+    [
+      "a block in a block",
+      (operator: ICreateOperator<any>) =>
+        Yielded.concurrent(2, Yielded.concurrent(2, wait(), operator)),
+    ],
+    [
+      "a block in a resolve",
+      (operator: ICreateOperator<any>) =>
+        Yielded.resolve(Yielded.concurrent(3, wait(), operator)),
+    ],
+  ] as [string, (operator: ICreateOperator<any>) => ICreateOperator<any>][])(
+    "in %s",
+    async (_name, inBlock) => {
+      const run = (operator: ICreateOperator<any>) =>
+        Yielded(source, inBlock(operator)).toArray();
+      expect(sorted(await run(Yielded.take(2)))).toEqual([1, 2]);
+      expect(sorted(await run(Yielded.drop(2)))).toEqual([3, 4, 5, 6, 7, 8, 9]);
+      expect(await run(Yielded.dropLast(2))).toHaveLength(7);
+      expect(sorted(await run(Yielded.map((_item, index) => index)))).toEqual([
+        0, 1, 2, 3, 4, 5, 6, 7, 8,
+      ]);
+      expect(
+        await run(Yielded.mapPairwise((a: number, b: number) => [a, b])),
+      ).toHaveLength(8);
+      const groups = await run(
+        Yielded.batch((group: number[]) => group.length < 2),
+      );
+      expect(groups.map((group: number[]) => group.length)).toEqual([
+        2, 2, 2, 2, 1,
+      ]);
+      expect(sorted(groups.flat())).toEqual(source);
+    },
+  );
+
+  test("takeWhile stops all of them", async () => {
+    const log = tracked();
+    const result = await Yielded(
+      log.source,
+      Yielded.concurrent(
+        3,
+        Yielded.resolve(Yielded.map((n) => later(n, 5))),
+        Yielded.takeWhile((n) => n !== 4),
+      ),
+    ).toArray();
+    expect(result).toEqual([1, 2, 3]);
+    expect(log.log.closed).toBe(true);
+  });
+
+  test("an awaited batch loses no item, though a group can get too large", async () => {
+    const groups = await Yielded(
+      source,
+      Yielded.concurrent(
+        3,
+        wait(),
+        Yielded.resolve(Yielded.batch((group) => later(group.length < 2, 3))),
+      ),
+    ).toArray();
+    expect(sorted(groups.flat())).toEqual(source);
   });
 });
 

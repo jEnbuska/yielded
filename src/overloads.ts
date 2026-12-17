@@ -97,15 +97,3 @@ export interface IYieldedConcurrent {
   <T0, T1>(concurrentCount: number, o1: Op<T0, T1>): Op<T0, T1>;
   <T0>(concurrentCount: number): Op<T0, T0>;
 }
-
-// `filter` has two signatures and `flat` a default depth, which TypeScript
-// doesn't carry over to the functions that start them.
-export interface IYieldedFilter {
-  <T, TOut extends T>(
-    predicate: (next: T, index: number) => next is TOut,
-  ): Op<T, TOut>;
-  <T>(predicate: (next: T, index: number) => unknown): Op<T, T>;
-}
-export type IYieldedFlat = <T, const Depth extends number = 1>(
-  depth?: Depth,
-) => Op<T, FlatArray<T[], Depth>>;

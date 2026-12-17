@@ -82,13 +82,16 @@ export function traced<TIn, TOut>(
   name: string,
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, TOut> {
-  return function* (signal) {
-    const generator = operator(signal);
-    let result = generator.next();
-    while (!result.done) {
-      trace.push(`${name} ${result.value.type}`);
-      result = generator.next(yield result.value);
-    }
-    trace.push(`${name} DONE`);
+  return (options) => {
+    const run = operator(options);
+    return function* () {
+      const generator = run();
+      let result = generator.next();
+      while (!result.done) {
+        trace.push(`${name} ${result.value.type}`);
+        result = generator.next(yield result.value);
+      }
+      trace.push(`${name} DONE`);
+    };
   };
 }

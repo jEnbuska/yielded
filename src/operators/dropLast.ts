@@ -1,19 +1,19 @@
 import { toCount } from "../utils/count.ts";
-import { type IYieldedOperator } from "../runner/protocol.ts";
+import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
  * Gives every item but the last `count`. It holds `count` items back, so each
  * item is given `count` reads late.
  */
-export function* dropLast<T>(count: number): IYieldedOperator<T> {
+export function dropLast<T>(count: number): ICreateOperator<T> {
   const size = toCount("dropLast", count);
-  const held: T[] = [];
-
-  while (true) {
-    const next = yield { type: "READ" };
-    held.push(next);
-    if (held.length > size) {
-      yield { type: "WRITE", data: held.shift()! };
-    }
-  }
+  return function createDropLast() {
+    const held: T[] = [];
+    return function* runDropLast() {
+      while (true) {
+        held.push(yield { type: "READ" });
+        if (held.length > size) yield { type: "WRITE", data: held.shift()! };
+      }
+    };
+  };
 }

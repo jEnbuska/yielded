@@ -5,6 +5,7 @@ import {
   type ICreateOperator,
   type IYieldedOperator,
 } from "../runner/protocol.ts";
+import { assertIsCallback } from "../utils/callback.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 
 /** Runs `generator` on from `result`, and awaits each `Promise` it gives. */
@@ -42,19 +43,24 @@ function* resolving(
  * item. One is awaited at a time, in order, unless it's inside
  * `Yielded.concurrent(count, …)`.
  */
-export function* resolve<TIn, TOut = TIn>(
-  signal: AbortSignal,
+export function resolve<TIn, TOut = TIn>(
   operator: ICreateOperator<TIn, TOut>,
-): IYieldedOperator<TIn, Awaited<TOut>> {
-  const generator = operator(signal);
-  try {
-    yield* resolving(generator, generator.next());
-  } catch (error) {
-    fail(generator, error);
-    throw error;
-  } finally {
-    // The source ended at a READ: the operator may hold something to give.
-    // After an error it is closed already, and gives nothing.
-    yield* resolving(generator, generator.return());
-  }
+): ICreateOperator<TIn, Awaited<TOut>> {
+  assertIsCallback("resolve", "operator", operator);
+  return function createResolve(options) {
+    const runOperator = operator(options);
+    return function* runResolve() {
+      const generator = runOperator();
+      try {
+        yield* resolving(generator, generator.next());
+      } catch (error) {
+        fail(generator, error);
+        throw error;
+      } finally {
+        // The source ended at a READ: the operator may hold something to give.
+        // After an error it is closed already, and gives nothing.
+        yield* resolving(generator, generator.return());
+      }
+    };
+  };
 }

@@ -174,7 +174,8 @@ await Yielded(
 // => [10, 30]
 ```
 
-- **Each copy remembers only its own items.** So `take`, `takeWhile`, `drop`, `dropLast`, `batch`, `mapPairwise` and a callback's `index` count per copy: a `take(2)` in a block of 3 can give 6 items. Put them before or after the block to count all of the items. `takeWhile` goes before it: after the block the items come in the order they're ready, so it could stop too early.
+- **The copies share what an operator remembers.** So `take(2)` in a block gives 2 items, however many copies there are, and a callback's `index` counts all of the items. But an operator sees the items in the order they get to it, and a quick one can overtake a slow one. Put an operator that depends on the order before the block: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`.
+- A `batch` with an awaited predicate can get more into a group than the predicate allows, because other items are added while it waits.
 - One that isn't in a `Yielded.resolve(…)` is not awaited, as outside the block. With nothing to await, every item goes through the first copy.
 - `count` is for the whole block, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
 - The block reads its next item while others are in flight, and an item that has settled is given on once that read is back. Only a slow async source makes that noticeable.
@@ -287,11 +288,11 @@ await Yielded([1, 3]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"), ["even"]);
 
 ## Errors
 
-An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument to `Yielded(…)` or to an operator throws at once, when `Yielded(…)` is called.
+An error a callback or a source throws, or a `Promise` rejects with in a `Yielded.resolve(…)`, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument throws at once, at the call it is given to: `Yielded.take(-1)` throws by itself.
 
 ## Writing an operator
 
-An operator is a sync generator function, which a pipeline starts. It yields a message that says what it needs next:
+An operator does its work in a sync generator. The generator yields a message that says what it needs next:
 
 | Message                     | Meaning                                                                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -302,52 +303,57 @@ An operator is a sync generator function, which a pipeline starts. It yields a m
 
 Everything it gives, it yields. It is finished when it returns, and the source is closed then; a value it returns is ignored. Anything else it yields, or a bare `yield`, rejects the pipeline with a `TypeError`.
 
-```ts
-import { Yielded, type IYieldedOperator } from "@jenbuska/yielded";
+Around the generator there are two functions, so an operator has three levels. Each level is there for something:
 
-function* everyOther<T>(): IYieldedOperator<T> {
-  while (true) {
-    const data = yield { type: "READ" };
-    yield { type: "WRITE", data };
-    yield { type: "READ" };
-  }
+```ts
+import { Yielded, type ICreateOperator } from "@jenbuska/yielded";
+
+/** Gives every `step`th item. */
+function every<T>(step: number): ICreateOperator<T> {
+  // 1. When you write `every(2)`: check the arguments.
+  if (!(step >= 1)) throw new RangeError(`every(step): got ${step}`);
+
+  return () => {
+    // 2. Once for each `Yielded(…)`: what the operator remembers.
+    let index = 0;
+
+    return function* () {
+      // 3. The work.
+      while (true) {
+        const data = yield { type: "READ" };
+        if (index++ % step === 0) yield { type: "WRITE", data };
+      }
+    };
+  };
 }
 
+const everyOther = every(2);
 await Yielded(["a", "b", "c", "d", "e"], everyOther).toArray();
 // => ["a", "c", "e"]
+await Yielded(["f", "g", "h"], everyOther).toArray();
+// => ["f", "h"]
 ```
 
-Pass the function itself, not a call of it. One that takes arguments goes in a function that calls it:
-
-```ts
-function* repeat<T>(times: number): IYieldedOperator<T> {
-  while (true) {
-    const data = yield { type: "READ" };
-    for (let n = 0; n < times; n++) yield { type: "WRITE", data };
-  }
-}
-
-await Yielded(["a", "b"], () => repeat(2)).toArray();
-// => ["a", "a", "b", "b"]
-```
-
-Its code up to the first `yield` runs when `Yielded(…)` is called, so that's the place to check its arguments.
+- **The second level** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets the pipeline's options, `({ signal }) => …`, with a `signal` that is always there.
+- **The generator** runs once in a pipeline, and up to `count` times side by side in a `Yielded.concurrent(count, …)`. Those copies share the second level, as they do for the library's own operators. So change what they share in one go, with no `yield` between reading and writing it: another copy can run during a `yield`.
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
 
 ```ts
-function* withTotal(): IYieldedOperator<number> {
+const withTotal = () => {
   let total = 0;
-  try {
-    while (true) {
-      const data = yield { type: "READ" };
-      total += data;
-      yield { type: "WRITE", data };
+  return function* () {
+    try {
+      while (true) {
+        const data = yield { type: "READ" };
+        total += data;
+        yield { type: "WRITE", data };
+      }
+    } finally {
+      yield { type: "WRITE", data: total };
     }
-  } finally {
-    yield { type: "WRITE", data: total };
-  }
-}
+  };
+};
 
 await Yielded([1, 2, 3], withTotal).toArray();
 // => [1, 2, 3, 6]
