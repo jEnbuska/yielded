@@ -3,21 +3,16 @@ import {
   fail,
   goOn,
   unexpectedMessage,
-  type IAnyOperator,
   type ICreateOperator,
   type IOperatorInput,
-  type IOperatorResult,
   type IYieldedOperator,
 } from "../runner/protocol.ts";
+import { startOperators, type IStarted } from "../runner/start.ts";
 import { toParallelCount } from "../utils/count.ts";
 import { map } from "./map.ts";
 
 /** One copy of the block's operators, which takes one item at a time. */
-type ICopy = {
-  generators: IAnyOperator[];
-  /** The first message of each, until the copy's work gets to it. */
-  started: IOperatorResult[];
-};
+type ICopy = IStarted;
 
 /**
  * `Yielded.parallel(count, …operators)`: an operator like any other, made of
@@ -46,9 +41,7 @@ export function* parallel<TIn, TOut>(
 
   const copies: ICopy[] = [];
   const start = () => {
-    const generators = operators.map((operator) => operator(signal));
-    const started = generators.map((generator) => generator.next());
-    const copy: ICopy = { generators, started };
+    const copy = startOperators(operators, signal);
     copies.push(copy);
     return copy;
   };

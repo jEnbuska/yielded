@@ -23,10 +23,8 @@ import {
   fail,
   goOn,
   unexpectedMessage,
-  type IAnyOperator,
   type ICreateOperator,
   type IOperatorInput,
-  type IOperatorResult,
 } from "./runner/protocol.ts";
 import { createResult } from "./runner/result.ts";
 import {
@@ -35,6 +33,7 @@ import {
   isPromisedSource,
   open,
 } from "./runner/source.ts";
+import { startPipeline } from "./runner/start.ts";
 import type { IYieldedOptions } from "./types.ts";
 import { ignoreError } from "./utils/ignoreError.ts";
 
@@ -86,24 +85,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   const { operators, signal } = split(rest);
   // The loop needs an operator to start at.
   if (operators.length === 0) operators.push(() => map((item) => item));
-  const generators: IAnyOperator[] = [];
-  /** The first message of each, until the loop gets to it. */
-  const started: IOperatorResult[] = [];
-  try {
-    for (const operator of operators) {
-      const generator = operator(signal);
-      generators.push(generator);
-      // One that refuses its arguments throws here.
-      started.push(generator.next());
-    }
-  } catch (error) {
-    // Nothing is opened yet, but a source that is an iterator was given open.
-    // `error` is what is thrown, also if closing it throws or rejects.
-    if (isIterator(source)) {
-      new Promise((settle) => settle(source.return?.())).catch(ignoreError);
-    }
-    throw error;
-  }
+  const { generators, started } = startPipeline(source, operators, signal);
   const last = generators.length - 1;
 
   // A Promise's source is opened at the first read, once it has resolved.
