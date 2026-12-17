@@ -20,9 +20,11 @@ import type {
 import {
   close,
   fail,
+  goOn,
   unexpectedMessage,
   type IAnyOperator,
   type ICreateOperator,
+  type IOperatorInput,
   type IOperatorResult,
 } from "./runner/protocol.ts";
 import { createResult } from "./runner/result.ts";
@@ -37,8 +39,6 @@ import { ignoreError } from "./utils/ignoreError.ts";
 
 /** Never aborted, so the loop checks a signal whether or not one was given. */
 const defaultSignal = new AbortController().signal;
-
-type IResult = IteratorResult<unknown, undefined>;
 
 /**
  * The options are the last argument, when it isn't an operator. A generator
@@ -63,16 +63,18 @@ function split(rest: unknown[]) {
  * The runner. To it there is a source, a signal, and operators:
  * `Yielded.parallel(count, …)` is one like any other.
  *
- * One value is in the pipeline at a time: `data`, at the operator `index`. The
- * loop in `read` gives it to that operator, and the message it gets back says
- * where to go next:
+ * One value is in the pipeline at a time: `input`, at the operator `index`.
+ * The inner loop stays at that operator while it only wants an answer:
  *
- * - READ: to the operator before it, or to the source before the first;
- * - WRITE: to the next operator with the item, or out after the last;
- * - TAP: to the same one, with its data as it is;
- * - RESOLVE: to the same one, with what its data resolves to;
- * - no message: it has returned, so it has finished. What is before it is
- *   closed, and the next operator is told that there is nothing more.
+ * - TAP: its data, as it is;
+ * - RESOLVE: what its data resolves to.
+ *
+ * The outer loop moves one operator at a time, and never skips one:
+ *
+ * - READ: back to the operator before it, or to the source before the first;
+ * - WRITE: on to the next operator with the item, or out after the last;
+ * - it has returned: what is before it is closed, and the next operator is told
+ *   that there is nothing more, as it is when the source ends.
  *
  * It starts at the last operator, so one that wants nothing, such as
  * `take(0)`, never reaches the source.
@@ -103,6 +105,13 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   let iterator = isPromisedSource(source) ? undefined : open(source);
   // A source that has ended or thrown is finished, and isn't closed again.
   let isSourceOpen = true;
+  const readSource = async (): Promise<IOperatorInput> => {
+    isSourceOpen = false;
+    iterator ??= open(await source);
+    const item = await iterator.next();
+    isSourceOpen = !item.done;
+    return item;
+  };
   const closeSource = async () => {
     if (!isSourceOpen) return;
     isSourceOpen = false;
@@ -116,61 +125,52 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     await closeSource();
   };
 
-  const read = async (): Promise<IResult> => {
+  const read = async (): Promise<IOperatorInput> => {
     let index = last;
-    let data: unknown;
-    let isEnded = false;
+    let input: IOperatorInput = goOn;
     while (true) {
       signal.throwIfAborted();
       const generator = generators[index]!;
-      const { done, value: message } =
-        started[index] ?? (isEnded ? generator.return() : generator.next(data));
+      let result =
+        started[index] ??
+        (input.done ? generator.return() : generator.next(input.value));
       started[index] = undefined;
-      data = undefined;
-      isEnded = false;
-      if (!message) {
-        if (!done) throw unexpectedMessage(message);
-        await closeBefore(index);
-        if (index === last) return { done: true, value: undefined };
-        index++;
-        isEnded = true;
+
+      // Stay at this operator while it only wants an answer.
+      while (result.value?.type === "TAP" || result.value?.type === "RESOLVE") {
+        const { type, data } = result.value;
+        const answer: unknown = type === "RESOLVE" ? await data : data;
+        signal.throwIfAborted();
+        result = generator.next(answer);
+      }
+
+      // Then move: back for an item, or on with one, or on with the end.
+      const message = result.value;
+      if (message?.type === "READ") {
+        if (index === 0) input = await readSource();
+        else {
+          index--;
+          input = goOn;
+        }
         continue;
       }
-      switch (message.type) {
-        case "READ": {
-          if (index > 0) {
-            index--;
-            break;
-          }
-          isSourceOpen = false;
-          iterator ??= open(await source);
-          const item = await iterator.next();
-          isEnded = item.done === true;
-          isSourceOpen = !isEnded;
-          data = item.value;
-          break;
-        }
-        case "WRITE":
-          if (index === last) return { done: false, value: message.data };
-          index++;
-          data = message.data;
-          break;
-        case "TAP":
-          data = message.data;
-          break;
-        case "RESOLVE":
-          data = await message.data;
-          break;
-        default:
-          throw unexpectedMessage(message);
+      if (message?.type === "WRITE") {
+        input = { done: false, value: message.data };
+      } else if (result.done) {
+        await closeBefore(index);
+        input = { done: true, value: undefined };
+      } else {
+        throw unexpectedMessage(message);
       }
+      if (index === last) return input;
+      index++;
     }
   };
 
   // One call runs at a time, in the order they were made: the loop is in
   // the middle of an operator while it awaits.
   let running: Promise<unknown> = Promise.resolve();
-  const inTurn = (call: () => Promise<IResult>) => {
+  const inTurn = (call: () => Promise<IOperatorInput>) => {
     const result = running.then(call);
     running = result.catch(ignoreError);
     return result;

@@ -51,6 +51,11 @@ export type IAnyOperator = IYieldedOperator<any, unknown>;
 /** What an operator's generator gave last, or `undefined` if it has to go on. */
 export type IOperatorResult = ReturnType<IAnyOperator["next"]> | undefined;
 
+/** What an operator is given: an item, or that there are no more. */
+export type IOperatorInput = IteratorResult<unknown, undefined>;
+/** For one that wrote an item, and is asked for the next. */
+export const goOn: IOperatorInput = { done: false, value: undefined };
+
 /** Stops an operator, and drops what it still has to give. */
 export function close(operator: IAnyOperator) {
   // One that yields in a `finally` block takes more than one return.
@@ -69,7 +74,7 @@ export function fail(operator: IAnyOperator, error: unknown) {
 }
 
 /** For a message that isn't one of the protocol's, or a bare `yield`. */
-export function unexpectedMessage(message: never): TypeError {
+export function unexpectedMessage(message: unknown): TypeError {
   const got = message
     ? `${describe((message as { type?: unknown }).type)} as its type`
     : describe(message);

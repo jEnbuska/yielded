@@ -318,7 +318,12 @@ describe("what a block asks of the runner", () => {
         "block",
         Yielded.parallel(
           2,
-          Yielded.resolve(Yielded.map((n: number) => gate.then(() => n))),
+          Yielded.resolve(
+            // 1 and 2 are ready at once, and the others later.
+            Yielded.map((n: number) =>
+              n > 2 ? later(n, n) : gate.then(() => n),
+            ),
+          ),
         ),
       ),
       Yielded.take(3),

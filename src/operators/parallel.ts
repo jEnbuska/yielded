@@ -1,9 +1,11 @@
 import {
   close,
   fail,
+  goOn,
   unexpectedMessage,
   type IAnyOperator,
   type ICreateOperator,
+  type IOperatorInput,
   type IOperatorResult,
   type IYieldedOperator,
 } from "../runner/protocol.ts";
@@ -59,62 +61,54 @@ export function* parallel<TIn, TOut>(
   let lessWork = Promise.withResolvers<void>();
 
   /**
-   * The loop of `Yielded.ts` over one copy, from its operator `index` on,
+   * The loops of `Yielded.ts` over one copy, from its operator `index` on,
    * until the copy has an item to give, needs the next one or has finished.
    */
-  const work = async (
-    copy: ICopy,
-    index: number,
-    data?: unknown,
-    isEnded = false,
-  ) => {
+  const work = async (copy: ICopy, index: number, input: IOperatorInput) => {
     const { generators, started } = copy;
     working++;
     try {
       while (true) {
         signal.throwIfAborted();
         const generator = generators[index]!;
-        const { done, value: message } =
+        let result =
           started[index] ??
-          (isEnded ? generator.return() : generator.next(data));
+          (input.done ? generator.return() : generator.next(input.value));
         started[index] = undefined;
-        data = undefined;
-        isEnded = false;
-        if (!message) {
-          if (!done) throw unexpectedMessage(message);
+
+        // Stay at this operator while it only wants an answer.
+        while (
+          result.value?.type === "TAP" ||
+          result.value?.type === "RESOLVE"
+        ) {
+          const { type, data } = result.value;
+          const answer: unknown = type === "RESOLVE" ? await data : data;
+          signal.throwIfAborted();
+          result = generator.next(answer);
+        }
+
+        // Then move: back for an item, or on with one, or on with the end.
+        const message = result.value;
+        if (message?.type === "READ") {
+          if (index === 0) return void idle.push(copy);
+          index--;
+          input = goOn;
+          continue;
+        }
+        if (message?.type === "WRITE") {
+          const { data } = message;
+          if (index === last) return void ready.push({ copy, data });
+          input = { done: false, value: data };
+        } else if (result.done) {
           for (const before of generators.slice(0, index).reverse()) {
             close(before);
           }
           if (index === last) return;
-          index++;
-          isEnded = true;
-          continue;
+          input = { done: true, value: undefined };
+        } else {
+          throw unexpectedMessage(message);
         }
-        switch (message.type) {
-          case "READ":
-            if (index === 0) {
-              idle.push(copy);
-              return;
-            }
-            index--;
-            break;
-          case "WRITE":
-            data = message.data;
-            if (index === last) {
-              ready.push({ copy, data });
-              return;
-            }
-            index++;
-            break;
-          case "TAP":
-            data = message.data;
-            break;
-          case "RESOLVE":
-            data = await message.data;
-            break;
-          default:
-            throw unexpectedMessage(message);
-        }
+        index++;
       }
     } catch (error) {
       failure ??= { error };
@@ -131,21 +125,21 @@ export function* parallel<TIn, TOut>(
       const output = ready.shift();
       if (output) {
         yield { type: "WRITE", data: output.data as TOut };
-        if (!failure) void work(output.copy, last);
+        if (!failure) void work(output.copy, last, goOn);
       } else if (failure) {
         throw failure.error;
       } else if (idle.length > 0) {
-        let item: TIn | undefined;
+        let input: IOperatorInput = { done: true, value: undefined };
         if (!isEnded) {
           isReading = true;
-          item = yield { type: "READ" };
+          input = { done: false, value: yield { type: "READ" } };
           isReading = false;
           // One in work may have failed in the meantime.
           if (failure) continue;
         }
-        void work(idle.shift()!, 0, item, isEnded);
+        void work(idle.shift()!, 0, input);
       } else if (copies.length < count && !isEnded) {
-        void work(start(), last);
+        void work(start(), last, goOn);
       } else if (working > 0) {
         lessWork = Promise.withResolvers();
         yield { type: "RESOLVE", data: lessWork.promise };
@@ -160,7 +154,7 @@ export function* parallel<TIn, TOut>(
     try {
       // Nothing is run before the first read.
       yield { type: "TAP", data: undefined };
-      void work(first, last);
+      void work(first, last, goOn);
       yield* run();
     } catch (error) {
       // The read itself failed: the source didn't end.
