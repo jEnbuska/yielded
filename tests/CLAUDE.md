@@ -8,7 +8,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 - [`resolvers.test.ts`](resolvers.test.ts): what each resolver returns, and that one that has its answer closes the source.
 - [`runner.test.ts`](runner.test.ts): what the runner itself decides: its sources, what it reads and closes, that only `Yielded.resolve(…)` awaits, where errors go, that what a caller's own operator can do, and the pipeline as an async iterator.
 - [`compose.test.ts`](compose.test.ts): `Yielded.compose(…)`: what it gives without options, using it again, and with `{ concurrent }` the order, how many items are in flight, what its copies share, reading ahead, when it reads and gives, errors.
-- [`order.test.ts`](order.test.ts): who goes on when several can: the work furthest down.
+- [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the work furthest down.
 - [`signal.test.ts`](signal.test.ts): the `signal` option.
 - [`types.test.ts`](types.test.ts): the types, with `expectTypeOf` and `@ts-expect-error`. Its pipelines do run, so give them real values.
 - [`stress/`](stress): large inputs (`pnpm test:perf`).

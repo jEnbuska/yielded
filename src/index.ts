@@ -4,6 +4,7 @@ export type {
   IYielded,
   IYieldedComposeOptions,
   IYieldedOptions,
+  IYieldedOrder,
   IYieldedSource,
 } from "./types.ts";
 export type {

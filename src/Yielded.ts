@@ -34,8 +34,10 @@ function run(source: unknown, ...rest: unknown[]): unknown {
   // All of them in one, which has the runners. It also gives the runner here
   // an operator to start at when there are none.
   const operators =
-    options?.concurrent !== undefined || all.length === 0
-      ? [compose(...all, { concurrent: options?.concurrent })]
+    options?.concurrent !== undefined ||
+    options?.order !== undefined ||
+    all.length === 0
+      ? [compose(...all, { ...options })]
       : all;
   // Without one, a signal of its own that nothing aborts: a shared one would
   // hold on to the listener of each pipeline that isn't read to its end.

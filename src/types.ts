@@ -1,11 +1,21 @@
 // The public types of what `Yielded(…)` takes and returns.
 
+/**
+ * Which items may overtake which, when several are in work at once:
+ *
+ * - `"none"`, the default: any can, and they come out as they're ready;
+ * - `"output"`: any can inside, but they come out in the source's order.
+ */
+export type IYieldedOrder = "none" | "output";
+
 export type IYieldedComposeOptions = {
   /**
    * How many items it works on at once: an integer from 1, the default, to 50.
    * With more than 1, the items come out as they're ready.
    */
   concurrent?: number;
+  /** Which items may overtake which. */
+  order?: IYieldedOrder;
 };
 
 export type IYieldedOptions = IYieldedComposeOptions & {

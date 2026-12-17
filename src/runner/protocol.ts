@@ -45,7 +45,7 @@ export type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
  * the item or the end, or `undefined` if it isn't there yet. Only a block says
  * this, so it isn't among the messages for everyone.
  */
-export type IWaitOperator = { type: "WAIT"; wantsItem: boolean };
+type IWaitOperator = { type: "WAIT"; wantsItem: boolean };
 
 /** How a block and the runner it is in reach each other, between messages. */
 export type IOperatorSelf = {
@@ -57,6 +57,13 @@ export type IOperatorSelf = {
    */
   goOn?(): boolean;
 };
+
+/** The generator of a block. */
+export type IRunBlock = Generator<
+  IYieldedHandleNext<any> | IWaitOperator,
+  void,
+  any
+>;
 
 /** Starts one copy of an operator. Only a block needs `self`. */
 export type IRunOperator<TIn, TOut = TIn> = (
