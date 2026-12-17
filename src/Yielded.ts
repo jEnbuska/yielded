@@ -121,7 +121,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
     let data: unknown;
     let isEnded = false;
     while (true) {
-      if (signal.aborted) throw signal.reason;
+      signal.throwIfAborted();
       const generator = generators[index]!;
       const { value: message } =
         started[index] ?? (isEnded ? generator.return() : generator.next(data));

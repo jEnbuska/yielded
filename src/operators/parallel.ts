@@ -72,7 +72,7 @@ export function* parallel<TIn, TOut>(
     working++;
     try {
       while (true) {
-        if (signal.aborted) throw signal.reason;
+        signal.throwIfAborted();
         const generator = generators[index]!;
         const { value: message } =
           started[index] ??
