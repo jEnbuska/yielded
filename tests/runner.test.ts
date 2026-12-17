@@ -397,16 +397,7 @@ describe("an operator", () => {
     expect(await Yielded([7, 8], twice).toArray()).toEqual([7, 7, 8, 8]);
   });
 
-  test("gives what it holds when the source ends, returned or yielded", async () => {
-    function* returned(): IYieldedOperator<number> {
-      let total = 0;
-      try {
-        while (true) total += yield { type: "READ" };
-      } finally {
-        // oxlint-disable-next-line no-unsafe-finally
-        return { type: "WRITE", data: total };
-      }
-    }
+  test("gives what it holds when the source ends", async () => {
     function* yielded(): IYieldedOperator<number> {
       const held: number[] = [];
       try {
@@ -416,7 +407,6 @@ describe("an operator", () => {
       }
     }
     const plusOne = () => Yielded.map((n: number) => n + 1);
-    expect(await Yielded([1, 2], returned, plusOne()).toArray()).toEqual([4]);
     expect(await Yielded([1, 2], yielded, plusOne()).toArray()).toEqual([3, 2]);
     expect(
       await Yielded([1, 2], Yielded.resolve(yielded), plusOne()).toArray(),

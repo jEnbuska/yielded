@@ -26,11 +26,11 @@ export function* batch<T>(
       index++;
     }
   } catch (error) {
+    // Or `finally` would give the group before the error.
     data = [];
     throw error;
   } finally {
-    // The source ended. `catch` keeps this from hiding an error.
-    // oxlint-disable-next-line no-unsafe-finally
-    if (data.length > 0) return { type: "WRITE", data };
+    // The source ended.
+    if (data.length > 0) yield { type: "WRITE", data };
   }
 }

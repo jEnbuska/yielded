@@ -23,17 +23,16 @@ export type IYieldedHandleNext<TOut> =
 
 /**
  * One step of a pipeline, running: a sync generator that yields what it needs
- * next. It is finished when it returns, and only then: a bare `yield` is an
- * error.
+ * next. Everything it gives, it yields. It is finished when it returns, which
+ * gives nothing, and only then: a bare `yield` is an error.
  *
  * When the source ends, the generator is returned at its `READ`, so a
- * `finally` block is where it gives what it still holds: by returning a last
- * `WRITE`, or by yielding. When the pipeline fails, the error is thrown at
- * its `yield` instead.
+ * `finally` block is where it yields what it still holds. When the pipeline
+ * fails, the error is thrown at its `yield` instead.
  */
 export type IYieldedOperator<TIn, TOut = TIn> = Generator<
   IYieldedHandleNext<TOut>,
-  void | WriteOperator<TOut>,
+  void,
   TIn
 >;
 

@@ -12,13 +12,10 @@ function* resolving(
   generator: IAnyOperator,
   result: ReturnType<IAnyOperator["next"]>,
 ): IYieldedOperator<any, any> {
-  while (true) {
-    const { done, value: message } = result;
-    if (!message) {
-      if (!done) throw unexpectedMessage(message);
-      return;
-    }
-    switch (message.type) {
+  while (!result.done) {
+    // Optional, for a bare `yield`.
+    const message = result.value;
+    switch (message?.type) {
       // For the runner, which awaits a RESOLVE itself.
       case "READ":
       case "RESOLVE":

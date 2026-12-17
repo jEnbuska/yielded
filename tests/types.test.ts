@@ -1,5 +1,10 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
-import { Yielded, type ICreateOperator, type IYielded } from "../src/index.ts";
+import {
+  Yielded,
+  type ICreateOperator,
+  type IYielded,
+  type IYieldedOperator,
+} from "../src/index.ts";
 
 // The types of Yielded(source, …operators, options?): what each operator's
 // callback gets with no annotation, and what the pipeline and its resolvers
@@ -347,6 +352,15 @@ describe("what doesn't type-check", () => {
       // @ts-expect-error the step before gives strings
       Yielded.map((n: number) => n + 1),
     );
+  });
+
+  test("an operator that returns an item instead of yielding it", () => {
+    function* returning(): IYieldedOperator<number> {
+      const data = yield { type: "READ" };
+      // @ts-expect-error returning only finishes it
+      return { type: "WRITE", data };
+    }
+    void returning;
   });
 
   test("a resolver's result used without awaiting it", () => {

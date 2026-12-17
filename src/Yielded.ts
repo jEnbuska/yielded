@@ -122,15 +122,15 @@ function run(source: unknown, ...rest: unknown[]): unknown {
       }
 
       // Then move: on with the end, back for an item, or on with one.
-      const message = result.value;
-      // One that returns a last WRITE is done too, but has that to give first.
-      if (result.done && !message) {
+      if (result.done) {
         // First, so the source is closed before any later callback runs.
         await orAbort(closeBefore(index));
         index++;
         input = { done: true, value: undefined };
         continue;
       }
+      // Optional, for a bare `yield`.
+      const message = result.value;
       switch (message?.type) {
         case "READ":
           if (index === 0) {

@@ -206,6 +206,20 @@ describe("batch", () => {
     const resolved = Yielded([1, 2], Yielded.resolve(Yielded.batch(fail)));
     await expect(resolved.toArray()).rejects.toBe(error);
   });
+
+  test("gives no unfinished group on before that error", async () => {
+    const groups: number[][] = [];
+    const result = Yielded(
+      [1, 2, 3],
+      Yielded.batch((_group: number[], next: number) => {
+        if (next === 3) throw new Error("predicate");
+        return true;
+      }),
+      Yielded.tap((group) => groups.push(group)),
+    ).toArray();
+    await expect(result).rejects.toThrow("predicate");
+    expect(groups).toEqual([]);
+  });
 });
 
 describe("resolve awaits what an operator's callback gives", () => {
