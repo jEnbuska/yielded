@@ -7,49 +7,22 @@ import { flat } from "./operators/flat.ts";
 import { flatMap } from "./operators/flatMap.ts";
 import { map } from "./operators/map.ts";
 import { mapPairwise } from "./operators/mapPairwise.ts";
-import { concurrent } from "./operators/concurrent.ts";
+import { compose } from "./operators/compose.ts";
 import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
-import type { IYieldedConcurrent, IYieldedPipe } from "./overloads.ts";
-import type { ICreateOperator, IOperatorInput } from "./runner/protocol.ts";
+import type { IYieldedCompose, IYieldedPipe } from "./overloads.ts";
+import type { IOperatorInput } from "./runner/protocol.ts";
+import { splitOptions } from "./runner/options.ts";
 import { createResult } from "./runner/result.ts";
-import {
-  assertIsAbortSignal,
-  isIterator,
-  openSource,
-} from "./runner/source.ts";
+import { assertIsAbortSignal, openSource } from "./runner/source.ts";
 import { startPipeline } from "./runner/start.ts";
 import type { IYieldedOptions } from "./types.ts";
 import { ignoreError } from "./utils/ignoreError.ts";
 
 /**
- * The options are the last argument, when it isn't an operator. A generator
- * isn't either: it's an operator that was called, which can't be started.
- */
-function split(rest: unknown[]) {
-  const last = rest.at(-1);
-  const hasOptions =
-    rest.length > 0 && typeof last !== "function" && !isIterator(last);
-  const options = (hasOptions ? last : undefined) as
-    | IYieldedOptions
-    | undefined;
-  // Without one, a signal of its own that nothing aborts: a shared one would
-  // hold on to the listener of each pipeline that isn't read to its end.
-  const signal =
-    options?.signal === undefined
-      ? new AbortController().signal
-      : options.signal;
-  assertIsAbortSignal(signal);
-  const operators = (
-    hasOptions ? rest.slice(0, -1) : rest
-  ) as ICreateOperator<any>[];
-  return { operators, signal };
-}
-
-/**
  * The pipeline: a source, a signal, and a runner with the operators, to which
- * `Yielded.concurrent(count, …)` is one like any other.
+ * `Yielded.compose(…)` is one like any other.
  *
  * `next()` asks the last operator for an item, and one that wants nothing,
  * such as `take(0)`, never reaches the source. From there on `takeTurns` lets
@@ -57,9 +30,20 @@ function split(rest: unknown[]) {
  * comes after all of them.
  */
 function run(source: unknown, ...rest: unknown[]): unknown {
-  const { operators, signal } = split(rest);
-  // The runner needs an operator to start at.
-  if (operators.length === 0) operators.push(map((item) => item));
+  const { operators: all, options } = splitOptions<IYieldedOptions>(rest);
+  // All of them in one, which has the runners. It also gives the runner here
+  // an operator to start at when there are none.
+  const operators =
+    options?.concurrent !== undefined || all.length === 0
+      ? [compose(...all, { concurrent: options?.concurrent })]
+      : all;
+  // Without one, a signal of its own that nothing aborts: a shared one would
+  // hold on to the listener of each pipeline that isn't read to its end.
+  const signal =
+    options?.signal === undefined
+      ? new AbortController().signal
+      : options.signal;
+  assertIsAbortSignal(signal);
 
   /** The `next()` that is running. */
   let reading: PromiseWithResolvers<IOperatorInput> | undefined;
@@ -204,16 +188,15 @@ const yieldedOperators = {
   batch,
   /**
    * The same operator, with its callback's `Promise`s awaited, one at a time
-   * and in order, unless it's inside `Yielded.concurrent(count, …)`.
+   * and in order, unless it's in a `Yielded.compose(…, { concurrent })`.
    */
   resolve,
   /**
-   * One operator made of its own: it runs up to `count` copies of them, so up
-   * to `count` items are in flight at once, and gives each on as it's ready,
-   * so not in the source's order. The copies share what an operator
-   * remembers, such as what `take` has left or an `index`.
+   * One operator made of several, to give them a name or to use them again.
+   * With `{ concurrent: count }` it works on up to `count` items at once, and
+   * gives each on as it's ready, so not in the source's order.
    */
-  concurrent: concurrent as IYieldedConcurrent,
+  compose: compose as IYieldedCompose,
 };
 
 /**

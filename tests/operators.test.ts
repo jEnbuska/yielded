@@ -321,7 +321,7 @@ describe("an operator's arguments", () => {
     ["mapPairwise", Yielded.mapPairwise],
     ["batch", Yielded.batch],
     ["resolve", Yielded.resolve],
-    ["concurrent", (operator: any) => Yielded.concurrent(2, operator)],
+    ["compose", (operator: any) => Yielded.compose(operator, Yielded.take(1))],
   ] as [string, (callback: any) => any][])(
     "%s throws a TypeError at once for a callback that isn't a function",
     (name, create) => {
@@ -341,7 +341,7 @@ describe("an operator's arguments", () => {
   test.each([
     ["on its own", () => refusing],
     ["in a resolve", () => Yielded.resolve(refusing)],
-    ["in a block", () => Yielded.concurrent(2, refusing)],
+    ["in a block", () => Yielded.compose(refusing, { concurrent: 2 })],
   ])(
     "an operator that throws at the start %s closes the source it was given",
     (_where, create) => {
@@ -357,9 +357,9 @@ describe("an operator's arguments", () => {
     const onError = (error: unknown) => errors.push(error);
     process.on("uncaughtException", onError);
     try {
-      const block = Yielded.concurrent(
-        2,
+      const block = Yielded.compose(
         Yielded.map((n: number) => n),
+        { concurrent: 2 },
       );
       expect(() => Yielded([1], Yielded.resolve(block), refusing)).toThrow(
         RangeError,

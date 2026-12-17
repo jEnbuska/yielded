@@ -6,10 +6,7 @@ import { later, tracked, trackedAsync } from "./utils.ts";
 // The `signal` option: Yielded(source, …operators, { signal }).
 
 /** Untyped, for the blocks whose operators are spread. */
-const concurrent = Yielded.concurrent as (
-  count: number,
-  ...operators: ICreateOperator<any>[]
-) => ICreateOperator<any>;
+const compose = Yielded.compose as (...rest: unknown[]) => ICreateOperator<any>;
 
 describe("a sync source", () => {
   test("rejects with the signal's reason at the read after the abort, and closes the source", async () => {
@@ -125,7 +122,9 @@ describe("async work", () => {
       () =>
         Yielded(
           [1, 2, 3],
-          Yielded.concurrent(2, Yielded.resolve(Yielded.map(hang))),
+          Yielded.compose(Yielded.resolve(Yielded.map(hang)), {
+            concurrent: 2,
+          }),
           aborting(),
         ),
     ],
@@ -201,7 +200,11 @@ describe("async work", () => {
         "enough",
       );
       await expect(
-        Yielded([1, 2], Yielded.concurrent(2, failing), aborting()).toArray(),
+        Yielded(
+          [1, 2],
+          Yielded.compose(failing, { concurrent: 2 }),
+          aborting(),
+        ).toArray(),
       ).rejects.toBe("enough");
       await expect(
         Yielded(asyncSource(fail), aborting()).toArray(),
@@ -254,7 +257,9 @@ describe("async work", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.concurrent(2, Yielded.resolve(Yielded.map((n) => later(n, 10)))),
+      Yielded.compose(Yielded.resolve(Yielded.map((n) => later(n, 10))), {
+        concurrent: 2,
+      }),
       { signal: controller.signal },
     ).consume();
     setTimeout(() => controller.abort(), 35);
@@ -267,18 +272,30 @@ describe("async work", () => {
   });
 
   test.each([
-    ["a block", Yielded.concurrent],
+    [
+      "a block",
+      (count: number, ...operators: ICreateOperator<any>[]) =>
+        compose(...operators, { concurrent: count }),
+    ],
     [
       "a block in a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        concurrent(1, concurrent(count, ...operators)),
+        compose(compose(...operators, { concurrent: count }), {
+          concurrent: 1,
+        }),
     ],
     [
       "a block in a resolve",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        Yielded.resolve(concurrent(count, ...operators)),
+        Yielded.resolve(compose(...operators, { concurrent: count })),
     ],
-  ] as [string, typeof concurrent][])(
+  ] as [
+    string,
+    (
+      count: number,
+      ...operators: ICreateOperator<any>[]
+    ) => ICreateOperator<any>,
+  ][])(
     "%s rejects at the abort, and calls no further callback",
     async (_name, block) => {
       const controller = new AbortController();

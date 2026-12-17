@@ -4,42 +4,44 @@ import type {
   IWaitOperator,
   IYieldedHandleNext,
 } from "../runner/protocol.ts";
+import { splitOptions } from "../runner/options.ts";
 import { createRunner, type IRunner } from "../runner/runner.ts";
+import type { IYieldedComposeOptions } from "../types.ts";
 import { assertIsCallback } from "../utils/callback.ts";
 import { toConcurrentCount } from "../utils/count.ts";
 import { map } from "./map.ts";
 
 /**
- * `Yielded.concurrent(count, …operators)`: an operator like any other, made of
- * its own, which takes what the first of them takes and gives what the last
- * one gives. It has up to `count` runners, each with its own copy of the
- * operators and one item at a time. What it does is the first of these that it
- * can:
+ * `Yielded.compose(…operators, { concurrent })`: an operator like any other,
+ * made of several, which takes what the first of them takes and gives what the
+ * last one gives. It has one runner, or up to `concurrent`, each with its own
+ * copy of the operators and one item at a time. What it does is the first of
+ * these that it can:
  *
  * - WRITE: an item is ready, so give it on;
  * - start another runner, if none is free for the next item;
  * - WAIT: for an item, if a runner is free, or for one in work to go on.
  *
- * So it gives the items in the order they're ready, not the source's. Anything
- * can run in it. The copies share what an operator remembers, such as what
- * `take` has left or an `index`, but it sees the items in the order they get
- * to it.
+ * So with more than one it gives the items in the order they're ready, not the
+ * source's. Anything can run in it. The copies share what an operator
+ * remembers, such as what `take` has left or an `index`, but it sees the items
+ * in the order they get to it.
  */
-export function concurrent<TIn, TOut>(
-  concurrentCount: number,
-  ...operators: ICreateOperator<any>[]
+export function compose<TIn, TOut>(
+  ...rest: unknown[]
 ): ICreateOperator<TIn, TOut> {
-  const count = toConcurrentCount(concurrentCount);
+  const { operators, options } = splitOptions<IYieldedComposeOptions>(rest);
+  const count = toConcurrentCount(options?.concurrent ?? 1);
   for (const operator of operators) {
-    assertIsCallback("concurrent", "operator", operator);
+    assertIsCallback("compose", "operator", operator);
   }
   // A runner needs an operator to start at.
-  if (operators.length === 0) operators = [map((item) => item)];
+  if (operators.length === 0) operators.push(map((item) => item));
 
-  return function createConcurrent(options) {
+  return function createCompose(pipelineOptions) {
     // Once, so that the copies share what an operator remembers.
-    const copies = operators.map((operator) => operator(options));
-    return function* runConcurrent(
+    const copies = operators.map((operator) => operator(pipelineOptions));
+    return function* runCompose(
       self,
     ): Generator<IYieldedHandleNext<TOut> | IWaitOperator, void, any> {
       const runners: IRunner[] = [];

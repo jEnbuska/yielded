@@ -37,8 +37,8 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
   TIn
 >;
 
-/** The options of the pipeline an operator is in, with every one filled in. */
-export type IYieldedOperatorOptions = Required<IYieldedOptions>;
+/** What an operator gets of the options of the pipeline it is in. */
+export type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
 
 /**
  * Wait, for an item if `wantsItem`, or until something inside goes on. I get
@@ -67,7 +67,7 @@ export type IRunOperator<TIn, TOut = TIn> = (
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
  * Each `Yielded(…)` calls it once, so what an operator remembers starts from
  * the beginning every time. What it returns starts a copy of the operator: one
- * in a pipeline, and up to `count` in a `Yielded.concurrent(count, …)`, which
+ * in a pipeline, and up to `concurrent` in a `Yielded.compose(…, { concurrent })`, which
  * share what is declared outside the generator.
  */
 export type ICreateOperator<TIn, TOut = TIn> = (

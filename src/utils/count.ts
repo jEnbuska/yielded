@@ -53,13 +53,13 @@ export function toCount(method: string, count: number): number {
 }
 
 /**
- * Validates the `count` argument of `concurrent(count)`: an integer from 1 to
+ * Validates the `concurrent` option: an integer from 1 to
  * 50. Anything else, a fraction or a string included, throws a `RangeError`.
  */
 export function toConcurrentCount(count: number): number {
   if (!Number.isInteger(count) || count < 1 || count > MAX_CONCURRENT) {
     throw new RangeError(
-      `concurrent(count): count must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
+      `{ concurrent }: concurrent must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
     );
   }
   return count;

@@ -185,16 +185,16 @@ describe("operators", () => {
   });
 });
 
-describe("concurrent", () => {
+describe("compose", () => {
   test("its operators get their types from the pipeline around it", () => {
     const result = Yielded(
       ["a", "b"],
       Yielded.map((url) => url.trim()),
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         Yielded.resolve(Yielded.map((url) => load(url))),
         Yielded.filter((response) => response.ok),
         Yielded.map((response) => response.size),
+        { concurrent: 3 },
       ),
       Yielded.map((size) => size / 1024),
     );
@@ -204,22 +204,22 @@ describe("concurrent", () => {
   test("a block without a resolve keeps its types", () => {
     const result = Yielded(
       [1],
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.map((n) => String(n)),
+        { concurrent: 2 },
       ),
     );
     expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
-    expectTypeOf(Yielded([1], Yielded.concurrent(2))).toEqualTypeOf<
-      IYielded<number>
-    >();
+    expectTypeOf(
+      Yielded([1], Yielded.compose({ concurrent: 2 })),
+    ).toEqualTypeOf<IYielded<number>>();
   });
 
   test("takes what its first operator takes and gives what its last one gives", () => {
-    const block = Yielded.concurrent(
-      2,
+    const block = Yielded.compose(
       Yielded.resolve(Yielded.map(load)),
       Yielded.map((response) => response.size),
+      { concurrent: 2 },
     );
     expectTypeOf(block).toEqualTypeOf<ICreateOperator<string, number>>();
     expectTypeOf(Yielded(["a"], block)).toEqualTypeOf<IYielded<number>>();
@@ -227,22 +227,37 @@ describe("concurrent", () => {
     Yielded([1], block);
   });
 
+  test("its options are optional, and have no signal", () => {
+    const block = Yielded.compose(
+      Yielded.map((n: number) => String(n)),
+      Yielded.map((text) => text.length > 1),
+    );
+    expectTypeOf(block).toEqualTypeOf<ICreateOperator<number, boolean>>();
+    const toText = Yielded.map((n: number) => String(n));
+    // @ts-expect-error the signal is the pipeline's
+    Yielded.compose(toText, { signal });
+    // @ts-expect-error not an option
+    Yielded.compose(toText, { concurent: 2 });
+  });
+
   test("a block in a block, and a block in a resolve", () => {
     const nested = Yielded(
       ["a"],
-      Yielded.concurrent(
-        3,
-        Yielded.concurrent(2, Yielded.resolve(Yielded.map((url) => load(url)))),
+      Yielded.compose(
+        Yielded.compose(Yielded.resolve(Yielded.map((url) => load(url))), {
+          concurrent: 2,
+        }),
         Yielded.map((response) => response.size),
+        { concurrent: 3 },
       ),
     );
     expectTypeOf(nested).toEqualTypeOf<IYielded<number>>();
     const resolved = Yielded(
       ["a"],
       Yielded.resolve(
-        Yielded.concurrent(
-          3,
+        Yielded.compose(
           Yielded.map((url) => load(url)),
+          { concurrent: 3 },
         ),
       ),
       Yielded.map((response) => response.size),
@@ -254,10 +269,10 @@ describe("concurrent", () => {
     const isText = (item: unknown): item is string => typeof item === "string";
     const result = Yielded(
       ["a", 1],
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         Yielded.filter(isText),
         Yielded.resolve(Yielded.filter(async (text) => text.length > 0)),
+        { concurrent: 3 },
       ),
     );
     expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
@@ -266,7 +281,7 @@ describe("concurrent", () => {
   test("operators that don't fit each other are rejected", () => {
     const toText = Yielded.map((n: number) => String(n));
     // @ts-expect-error the operator before gives strings
-    Yielded.concurrent(2, toText, toText);
+    Yielded.compose(toText, toText, { concurrent: 2 });
   });
 });
 

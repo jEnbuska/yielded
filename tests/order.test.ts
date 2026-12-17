@@ -20,7 +20,7 @@ describe("the work furthest down goes on first", () => {
     const log: string[] = [];
     await Yielded(
       slowly([1, 2, 3], 40, log),
-      Yielded.concurrent(3, take(5)),
+      Yielded.compose(take(5), { concurrent: 3 }),
     ).forEach((item) => log.push(`out ${item}`));
     expect(log).toEqual([
       "read 1",
@@ -38,7 +38,7 @@ describe("the work furthest down goes on first", () => {
       [1, 2, 3],
       take(40),
       Yielded.tap((item) => log.push(`into the block ${item}`)),
-      Yielded.concurrent(3, take(5)),
+      Yielded.compose(take(5), { concurrent: 3 }),
     ).forEach((item) => log.push(`out ${item}`));
     expect(log).toEqual([
       "into the block 1",
@@ -54,9 +54,9 @@ describe("the work furthest down goes on first", () => {
     const log: string[] = [];
     await Yielded(
       slowly([1, 2, 3], 40, log),
-      Yielded.concurrent(2, take(5)),
+      Yielded.compose(take(5), { concurrent: 2 }),
       Yielded.tap((item) => log.push(`between ${item}`)),
-      Yielded.concurrent(2, take(5)),
+      Yielded.compose(take(5), { concurrent: 2 }),
     ).forEach((item) => log.push(`out ${item}`));
     expect(log).toEqual(
       [1, 2, 3].flatMap((n) => [`read ${n}`, `between ${n}`, `out ${n}`]),
@@ -83,10 +83,10 @@ describe("the work furthest down goes on first", () => {
         [1, 2],
         Yielded.resolve(Yielded.map(gated(2, 0, ms))),
         Yielded.tap((n) => log.push(`before the block ${n}`)),
-        Yielded.concurrent(
-          2,
+        Yielded.compose(
           Yielded.resolve(Yielded.map(gated(1, 0, 10 - ms))),
           Yielded.tap((n) => log.push(`in the block ${n}`)),
+          { concurrent: 2 },
         ),
         Yielded.tap((n) => log.push(`after the block ${n}`)),
       ).toArray();
@@ -115,7 +115,9 @@ describe("the work furthest down goes on first", () => {
       );
     const pipeline = Yielded(
       [1, 2],
-      Yielded.concurrent(2, step("first"), step("second"), step("third")),
+      Yielded.compose(step("first"), step("second"), step("third"), {
+        concurrent: 2,
+      }),
     );
     await pipeline.next();
     log.length = 0;
@@ -135,9 +137,9 @@ describe("the work furthest down goes on first", () => {
       await later(undefined, 300);
       yield 2;
     })();
-    expect(await Yielded(never, Yielded.concurrent(2, take(5))).first()).toBe(
-      1,
-    );
+    expect(
+      await Yielded(never, Yielded.compose(take(5), { concurrent: 2 })).first(),
+    ).toBe(1);
     expect(performance.now() - started).toBeLessThan(200);
   });
 
@@ -149,7 +151,7 @@ describe("the work furthest down goes on first", () => {
     })();
     const result = await Yielded(
       failing,
-      Yielded.concurrent(2, take(1)),
+      Yielded.compose(take(1), { concurrent: 2 }),
       Yielded.take(1),
       // Still busy when the read fails.
       Yielded.batch(() => true),
@@ -166,7 +168,7 @@ describe("the work furthest down goes on first", () => {
       throw error;
     })();
     await expect(
-      Yielded(failing, Yielded.concurrent(2, take(200))).toArray(),
+      Yielded(failing, Yielded.compose(take(200), { concurrent: 2 })).toArray(),
     ).rejects.toBe(error);
   });
 });

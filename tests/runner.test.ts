@@ -151,7 +151,9 @@ describe("the runner reads only what the last operator needs", () => {
       traced(
         trace,
         "1",
-        Yielded.concurrent(2, Yielded.resolve(Yielded.map(later<number>))),
+        Yielded.compose(Yielded.resolve(Yielded.map(later<number>)), {
+          concurrent: 2,
+        }),
       ),
       traced(
         trace,
@@ -472,7 +474,7 @@ describe("an operator", () => {
     const tap = () => Yielded.tap((n: number) => seen.push(n));
     const pipeline = Yielded(
       [1],
-      Yielded.concurrent(2, Yielded.resolve(prepend), tap()),
+      Yielded.compose(Yielded.resolve(prepend), tap(), { concurrent: 2 }),
     );
     expect(seen).toEqual([]);
     expect(await pipeline.toArray()).toEqual([0, 1]);
@@ -487,7 +489,7 @@ describe("an operator", () => {
     const message = 'READ, WRITE, TAP or RESOLVE message, but got "NEXT"';
     await expect(Yielded([1], wrong).toArray()).rejects.toThrow(message);
     await expect(
-      Yielded([1], Yielded.concurrent(2, wrong)).toArray(),
+      Yielded([1], Yielded.compose(wrong, { concurrent: 2 })).toArray(),
     ).rejects.toThrow(message);
     // `resolve` runs it up to its first message at the start.
     expect(() => Yielded([1], Yielded.resolve(wrong))).toThrow(message);
@@ -515,7 +517,10 @@ describe("an operator", () => {
       Yielded([1], Yielded.resolve(bare("resolve"))).toArray(),
     ).rejects.toThrow(message);
     await expect(
-      Yielded([1], Yielded.concurrent(2, bare("concurrent"))).toArray(),
+      Yielded(
+        [1],
+        Yielded.compose(bare("concurrent"), { concurrent: 2 }),
+      ).toArray(),
     ).rejects.toThrow(message);
     expect(closed).toEqual(["alone", "resolve", "concurrent"]);
   });

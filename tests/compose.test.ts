@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import { Yielded, type ICreateOperator } from "../src/index.ts";
 import { later, tracked } from "./utils.ts";
 
-// Yielded.concurrent(count, …operators) runs up to `count` copies of its operators,
-// each with one item at a time, and gives each item on as it's ready.
+// Yielded.compose(…operators, { concurrent }): one operator made of several,
+// which has up to `concurrent` copies of them, each with one item at a time.
 
 /** A mapper that takes `ms(n)` milliseconds and records how many run at once. */
 function slow(ms: (n: number) => number = () => 10) {
@@ -18,12 +18,109 @@ function slow(ms: (n: number) => number = () => 10) {
   return { mapper, log };
 }
 
-describe("a resolve inside concurrent", () => {
+describe("without options", () => {
+  test("gives what its operators give when they are written out", async () => {
+    const operators = () =>
+      [
+        Yielded.map((n: number) => n + 1),
+        Yielded.resolve(Yielded.filter((n: number) => later(n !== 3))),
+        Yielded.flatMap((n: number) => [n, n]),
+        Yielded.drop<number>(1),
+      ] as const;
+    const source = [1, 2, 3, 4];
+    const written = await Yielded(source, ...operators()).toArray();
+    const composed = Yielded.compose(...operators());
+    expect(written).toEqual([2, 4, 4, 5, 5]);
+    expect(await Yielded(source, composed).toArray()).toEqual(written);
+  });
+
+  test("has one item at a time, and reads only what is asked for", async () => {
+    const { source, log } = tracked();
+    const { mapper, log: running } = slow();
+    const composed = Yielded.compose(
+      Yielded.resolve(Yielded.map(mapper)),
+      Yielded.resolve(Yielded.map(mapper)),
+    );
+    const pipeline = Yielded(source, composed);
+    expect(log.reads).toBe(0);
+    expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+    await later(undefined, 20);
+    expect(log.reads).toBe(1);
+    expect(running.most).toBe(1);
+    await pipeline.return();
+    expect(log.closed).toBe(true);
+  });
+
+  test("with no operators gives the items as they are", async () => {
+    expect(await Yielded([1, 2], Yielded.compose()).toArray()).toEqual([1, 2]);
+  });
+});
+
+describe("the concurrent option of a pipeline", () => {
+  test("is for all of its operators", async () => {
+    const { mapper, log } = slow((n) => n);
+    const result = Yielded(
+      [30, 10, 20, 5],
+      Yielded.resolve(Yielded.map(mapper)),
+      Yielded.take(3),
+      { concurrent: 3 },
+    ).toArray();
+    expect(await result).toEqual([10, 20, 30]);
+    expect(log.most).toBe(3);
+  });
+
+  test("goes with a signal", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked();
+    const result = Yielded(
+      source,
+      Yielded.resolve(Yielded.map((n) => later(n, 50))),
+      { concurrent: 2, signal: controller.signal },
+    ).toArray();
+    setTimeout(() => controller.abort("enough"), 5);
+    await expect(result).rejects.toBe("enough");
+    expect(log).toEqual({ reads: 2, closed: true });
+  });
+
+  test("works with no operators, and with undefined", async () => {
+    expect(await Yielded([1, 2], { concurrent: 2 }).toArray()).toEqual([1, 2]);
+    expect(
+      await Yielded([1, 2], Yielded.take(1), {
+        concurrent: undefined,
+      }).toArray(),
+    ).toEqual([1]);
+  });
+});
+
+describe("a composed operator", () => {
+  test("starts from the beginning in each pipeline, and each time it's in one", async () => {
+    const firstTwo = Yielded.compose(Yielded.take<number>(2), {
+      concurrent: 2,
+    });
+    expect(await Yielded([1, 2, 3], firstTwo).toArray()).toEqual([1, 2]);
+    expect(await Yielded([4, 5, 6], firstTwo).toArray()).toEqual([4, 5]);
+    expect(await Yielded([7, 8, 9], firstTwo, firstTwo).toArray()).toEqual([
+      7, 8,
+    ]);
+  });
+
+  test("takes arguments from a function around it", async () => {
+    const multiplesOf = (n: number) =>
+      Yielded.compose(
+        Yielded.map((item: number) => item * n),
+        Yielded.filter((item) => item % 2 === 0),
+      );
+    expect(await Yielded([1, 2], multiplesOf(3)).toArray()).toEqual([6]);
+    expect(await Yielded([1, 2], multiplesOf(2)).toArray()).toEqual([2, 4]);
+  });
+});
+
+describe("a resolve in a concurrent one", () => {
   test("gives each item as it settles, not in the source's order", async () => {
     const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
-      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), { concurrent: 3 }),
     ).toArray();
     expect(await result).toEqual([10, 20, 30]);
   });
@@ -32,7 +129,7 @@ describe("a resolve inside concurrent", () => {
     const { mapper, log } = slow();
     const result = Yielded(
       [1, 2, 3, 4, 5, 6, 7],
-      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), { concurrent: 3 }),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(log.most).toBe(3);
@@ -42,7 +139,7 @@ describe("a resolve inside concurrent", () => {
     const { mapper, log } = slow((n) => (n === 1 ? 40 : 5));
     const result = Yielded(
       [1, 2, 3, 4],
-      Yielded.concurrent(2, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), { concurrent: 2 }),
     ).toArray();
     expect(await result).toEqual([2, 3, 4, 1]);
     expect(log.most).toBe(2);
@@ -63,7 +160,7 @@ describe("a resolve inside concurrent", () => {
     const { mapper } = slow();
     const result = Yielded(
       source,
-      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), { concurrent: 3 }),
       Yielded.take(1),
     ).toArray();
     expect(await result).toEqual([1]);
@@ -74,11 +171,11 @@ describe("a resolve inside concurrent", () => {
     const { mapper, log } = slow((n) => 5 + n);
     const result = Yielded(
       [1, 2, 3, 4, 5, 6],
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.resolve(Yielded.map(mapper)),
         Yielded.filter((n) => n !== 3),
         Yielded.resolve(Yielded.map(mapper)),
+        { concurrent: 2 },
       ),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 4, 5, 6]);
@@ -94,10 +191,10 @@ describe("a resolve inside concurrent", () => {
     };
     await Yielded(
       [40, 5],
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.resolve(Yielded.map(step("first"))),
         Yielded.resolve(Yielded.map(step("second"))),
+        { concurrent: 2 },
       ),
     ).consume();
     expect(order).toEqual(["first 5", "second 5", "first 40", "second 40"]);
@@ -108,7 +205,9 @@ describe("a resolve inside concurrent", () => {
     const after = slow();
     const result = Yielded(
       [1, 2, 3, 4],
-      Yielded.concurrent(4, Yielded.resolve(Yielded.map(inside.mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(inside.mapper)), {
+        concurrent: 4,
+      }),
       Yielded.resolve(Yielded.map(after.mapper)),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 3, 4]);
@@ -121,9 +220,11 @@ describe("a resolve inside concurrent", () => {
     const numbers = Array.from({ length: 12 }, (_, index) => index);
     const result = Yielded(
       numbers,
-      Yielded.concurrent(
-        3,
-        Yielded.concurrent(2, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(
+        Yielded.compose(Yielded.resolve(Yielded.map(mapper)), {
+          concurrent: 2,
+        }),
+        { concurrent: 3 },
       ),
     ).toArray();
     expect((await result).toSorted((a, b) => a - b)).toEqual(numbers);
@@ -139,7 +240,7 @@ describe("a resolve inside concurrent", () => {
     const { mapper, log } = slow((n) => n);
     const result = Yielded(
       source,
-      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), { concurrent: 3 }),
     ).toArray();
     expect(await result).toEqual([10, 20, 30]);
     expect(log.most).toBe(3);
@@ -150,18 +251,18 @@ describe("a concurrent block", () => {
   test("awaits nothing that isn't in a resolve", async () => {
     const result = Yielded(
       [1, 2],
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         Yielded.map((n) => n * 2),
+        { concurrent: 3 },
       ),
     ).toArray();
     expect(await result).toEqual([2, 4]);
-    expect(await Yielded([1, 2], Yielded.concurrent(3)).toArray()).toEqual([
-      1, 2,
-    ]);
+    expect(
+      await Yielded([1, 2], Yielded.compose({ concurrent: 3 })).toArray(),
+    ).toEqual([1, 2]);
     const promises = await Yielded(
       [1, 2],
-      Yielded.concurrent(3, Yielded.map(later)),
+      Yielded.compose(Yielded.map(later), { concurrent: 3 }),
     ).toArray();
     expect(promises).toEqual([expect.any(Promise), expect.any(Promise)]);
   });
@@ -170,10 +271,10 @@ describe("a concurrent block", () => {
     const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         Yielded.resolve(Yielded.map(mapper)),
         Yielded.batch(() => true),
+        { concurrent: 3 },
       ),
     ).toArray();
     expect(await result).toEqual([[10, 20, 30]]);
@@ -189,7 +290,7 @@ describe("a concurrent block", () => {
       const { mapper, log } = slow();
       const result = Yielded(
         [1, 2, 3, 4, 5, 6],
-        Yielded.concurrent(3, Yielded.resolve(create(mapper))),
+        Yielded.compose(Yielded.resolve(create(mapper)), { concurrent: 3 }),
       ).toArray();
       expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
       expect(log.most).toBe(3);
@@ -199,9 +300,9 @@ describe("a concurrent block", () => {
   test("gives the items an async filter keeps, as it answers", async () => {
     const result = Yielded(
       [40, 15, 20, 5],
-      Yielded.concurrent(
-        4,
+      Yielded.compose(
         Yielded.resolve(Yielded.filter((n) => later(n !== 20, n))),
+        { concurrent: 4 },
       ),
     ).toArray();
     expect(await result).toEqual([5, 15, 40]);
@@ -212,11 +313,9 @@ describe("a concurrent block", () => {
     const { mapper } = slow();
     const result = Yielded(
       source,
-      Yielded.concurrent(
-        3,
-        Yielded.resolve(Yielded.map(mapper)),
-        Yielded.take(2),
-      ),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), Yielded.take(2), {
+        concurrent: 3,
+      }),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2]);
     expect(log).toEqual({ reads: 2, closed: true });
@@ -225,9 +324,9 @@ describe("a concurrent block", () => {
   test("with nothing to await runs every item through one copy", async () => {
     const result = Yielded(
       ["a", "b", "c"],
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         Yielded.map((text, index) => `${index}:${text}`),
+        { concurrent: 3 },
       ),
     ).toArray();
     expect(await result).toEqual(["0:a", "1:b", "2:c"]);
@@ -238,7 +337,7 @@ describe("a concurrent block", () => {
     const result = Yielded(
       source,
       Yielded.map((n) => n * 10),
-      Yielded.concurrent(2, Yielded.resolve(Yielded.map(later))),
+      Yielded.compose(Yielded.resolve(Yielded.map(later)), { concurrent: 2 }),
       Yielded.take(3),
     ).toArray();
     expect((await result).toSorted((a, b) => a - b)).toEqual([10, 20, 30]);
@@ -249,7 +348,7 @@ describe("a concurrent block", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.concurrent(3, Yielded.resolve(Yielded.map(later))),
+      Yielded.compose(Yielded.resolve(Yielded.map(later)), { concurrent: 3 }),
       Yielded.take(0),
     ).toArray();
     expect(await result).toEqual([]);
@@ -257,9 +356,12 @@ describe("a concurrent block", () => {
   });
 
   test.each([0, -1, 1.5, 51, NaN])(
-    "throws a RangeError for a count of %s",
+    "throws a RangeError at once for a count of %s",
     (count) => {
-      expect(() => Yielded([], Yielded.concurrent(count))).toThrow(RangeError);
+      const create = () => Yielded.compose({ concurrent: count });
+      expect(create).toThrow(RangeError);
+      expect(create).toThrow("{ concurrent }");
+      expect(() => Yielded([], { concurrent: count })).toThrow(RangeError);
     },
   );
 
@@ -267,7 +369,7 @@ describe("a concurrent block", () => {
     const { mapper, log } = slow((n) => 10 - n);
     const result = Yielded(
       [1, 2, 3],
-      Yielded.concurrent(1, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.compose(Yielded.resolve(Yielded.map(mapper)), { concurrent: 1 }),
     ).toArray();
     expect(await result).toEqual([1, 2, 3]);
     expect(log.most).toBe(1);
@@ -285,17 +387,19 @@ describe("the copies of a block share what an operator remembers", () => {
     [
       "a block",
       (operator: ICreateOperator<any>) =>
-        Yielded.concurrent(3, wait(), operator),
+        Yielded.compose(wait(), operator, { concurrent: 3 }),
     ],
     [
       "a block in a block",
       (operator: ICreateOperator<any>) =>
-        Yielded.concurrent(2, Yielded.concurrent(2, wait(), operator)),
+        Yielded.compose(Yielded.compose(wait(), operator, { concurrent: 2 }), {
+          concurrent: 2,
+        }),
     ],
     [
       "a block in a resolve",
       (operator: ICreateOperator<any>) =>
-        Yielded.resolve(Yielded.concurrent(3, wait(), operator)),
+        Yielded.resolve(Yielded.compose(wait(), operator, { concurrent: 3 })),
     ],
   ] as [string, (operator: ICreateOperator<any>) => ICreateOperator<any>][])(
     "in %s",
@@ -325,10 +429,10 @@ describe("the copies of a block share what an operator remembers", () => {
     const log = tracked();
     const result = await Yielded(
       log.source,
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         Yielded.resolve(Yielded.map((n) => later(n, 5))),
         Yielded.takeWhile((n) => n !== 4),
+        { concurrent: 3 },
       ),
     ).toArray();
     expect(result).toEqual([1, 2, 3]);
@@ -338,10 +442,10 @@ describe("the copies of a block share what an operator remembers", () => {
   test("an awaited batch loses no item, though a group can get too large", async () => {
     const groups = await Yielded(
       source,
-      Yielded.concurrent(
-        3,
+      Yielded.compose(
         wait(),
         Yielded.resolve(Yielded.batch((group) => later(group.length < 2, 3))),
+        { concurrent: 3 },
       ),
     ).toArray();
     expect(sorted(groups.flat())).toEqual(source);
@@ -365,11 +469,11 @@ describe("a block reads and gives", () => {
     const { log, source, out } = noted([30, 10, 50, 70, 90]);
     const result = Yielded(
       source,
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.resolve(Yielded.map((n) => later(n, n))),
         Yielded.filter((n) => n !== 10),
         Yielded.resolve(Yielded.map((n) => later(n))),
+        { concurrent: 2 },
       ),
       out,
       Yielded.take(2),
@@ -390,14 +494,14 @@ describe("a block reads and gives", () => {
     const gate = later(undefined, 5);
     const result = Yielded(
       source,
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         // 1 and 2 are ready at once, and the others later.
         Yielded.resolve(
           Yielded.map((n: number) =>
             n > 2 ? later(n, n) : gate.then(() => n),
           ),
         ),
+        { concurrent: 2 },
       ),
       out,
       Yielded.take(3),
@@ -415,15 +519,14 @@ describe("a block reads and gives", () => {
   });
 });
 
-describe("an error inside concurrent", () => {
+describe("an error in a concurrent one", () => {
   const error = new Error("rejected");
 
   test("comes after the items that were ready before it", async () => {
     const gate = later(undefined, 5);
     const pipeline = Yielded(
       [1, 2],
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.resolve(
           Yielded.map(async (n: number) => {
             await gate;
@@ -431,6 +534,7 @@ describe("an error inside concurrent", () => {
             return n;
           }),
         ),
+        { concurrent: 2 },
       ),
     );
     expect(await pipeline.next()).toEqual({ done: false, value: 1 });
@@ -442,14 +546,14 @@ describe("an error inside concurrent", () => {
     const started: number[] = [];
     const result = Yielded(
       source,
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.resolve(
           Yielded.map((n) => {
             started.push(n);
             return n === 2 ? Promise.reject(error) : later(n, 20);
           }),
         ),
+        { concurrent: 2 },
       ),
     ).toArray();
     await expect(result).rejects.toBe(error);
@@ -466,13 +570,13 @@ describe("an error inside concurrent", () => {
     })();
     const result = Yielded(
       failing,
-      Yielded.concurrent(
-        2,
-        Yielded.concurrent(
-          2,
+      Yielded.compose(
+        Yielded.compose(
           Yielded.batch(() => true),
           Yielded.tap((group) => groups.push(group)),
+          { concurrent: 2 },
         ),
+        { concurrent: 2 },
       ),
     ).toArray();
     await expect(result).rejects.toBe(error);
@@ -486,11 +590,11 @@ describe("an error inside concurrent", () => {
     try {
       const result = Yielded(
         [1, 2, 3],
-        Yielded.concurrent(
-          3,
+        Yielded.compose(
           Yielded.resolve(
             Yielded.map((n) => later(n, n).then(() => Promise.reject(error))),
           ),
+          { concurrent: 3 },
         ),
       ).toArray();
       await expect(result).rejects.toBe(error);
@@ -505,13 +609,13 @@ describe("an error inside concurrent", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.concurrent(
-        2,
+      Yielded.compose(
         Yielded.resolve(Yielded.map((n) => later(n))),
         Yielded.map((n) => {
           if (n === 2) throw error;
           return n;
         }),
+        { concurrent: 2 },
       ),
     ).toArray();
     await expect(result).rejects.toBe(error);

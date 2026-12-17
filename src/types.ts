@@ -1,6 +1,14 @@
 // The public types of what `Yielded(…)` takes and returns.
 
-export type IYieldedOptions = {
+export type IYieldedComposeOptions = {
+  /**
+   * How many items it works on at once: an integer from 1, the default, to 50.
+   * With more than 1, the items come out as they're ready.
+   */
+  concurrent?: number;
+};
+
+export type IYieldedOptions = IYieldedComposeOptions & {
   /** Aborting it stops the pipeline, which rejects with its reason. */
   signal?: AbortSignal;
 };
