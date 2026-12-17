@@ -12,6 +12,7 @@
     "stream",
     "functional",
     "typescript",
+    "concurrency",
     "parallel"
   ],
   "author": "jEnbuska",

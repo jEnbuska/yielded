@@ -9,14 +9,14 @@ import {
   type IYieldedOperator,
 } from "../runner/protocol.ts";
 import { startOperators, type IStarted } from "../runner/start.ts";
-import { toParallelCount } from "../utils/count.ts";
+import { toConcurrentCount } from "../utils/count.ts";
 import { map } from "./map.ts";
 
 /** One copy of the block's operators, which takes one item at a time. */
 type ICopy = IStarted;
 
 /**
- * `Yielded.parallel(count, …operators)`: an operator like any other, made of
+ * `Yielded.concurrent(count, …operators)`: an operator like any other, made of
  * its own, which takes what the first of them takes and gives what the last
  * one gives. It runs up to `count` copies of them, each with one item at a
  * time, and awaits their `RESOLVE`s itself. What it asks of the runner is the
@@ -30,12 +30,12 @@ type ICopy = IStarted;
  * can run in it, but an operator that remembers the items before, such as
  * `take`, `batch` or an `index`, remembers those of its own copy.
  */
-export function* parallel<TIn, TOut>(
+export function* concurrent<TIn, TOut>(
   signal: AbortSignal,
-  parallelCount: number,
+  concurrentCount: number,
   ...operators: ICreateOperator<any>[]
 ): IYieldedOperator<TIn, TOut> {
-  const count = toParallelCount(parallelCount);
+  const count = toConcurrentCount(concurrentCount);
   // A copy needs an operator to start at.
   if (operators.length === 0) operators = [() => map((item) => item)];
   const last = operators.length - 1;

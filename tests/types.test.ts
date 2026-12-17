@@ -185,12 +185,12 @@ describe("operators", () => {
   });
 });
 
-describe("parallel", () => {
+describe("concurrent", () => {
   test("its operators get their types from the pipeline around it", () => {
     const result = Yielded(
       ["a", "b"],
       Yielded.map((url) => url.trim()),
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
         Yielded.resolve(Yielded.map((url) => load(url))),
         Yielded.filter((response) => response.ok),
@@ -204,19 +204,19 @@ describe("parallel", () => {
   test("a block without a resolve keeps its types", () => {
     const result = Yielded(
       [1],
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
         Yielded.map((n) => String(n)),
       ),
     );
     expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
-    expectTypeOf(Yielded([1], Yielded.parallel(2))).toEqualTypeOf<
+    expectTypeOf(Yielded([1], Yielded.concurrent(2))).toEqualTypeOf<
       IYielded<number>
     >();
   });
 
   test("takes what its first operator takes and gives what its last one gives", () => {
-    const block = Yielded.parallel(
+    const block = Yielded.concurrent(
       2,
       Yielded.resolve(Yielded.map(load)),
       Yielded.map((response) => response.size),
@@ -230,9 +230,9 @@ describe("parallel", () => {
   test("a block in a block, and a block in a resolve", () => {
     const nested = Yielded(
       ["a"],
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
-        Yielded.parallel(2, Yielded.resolve(Yielded.map((url) => load(url)))),
+        Yielded.concurrent(2, Yielded.resolve(Yielded.map((url) => load(url)))),
         Yielded.map((response) => response.size),
       ),
     );
@@ -240,7 +240,7 @@ describe("parallel", () => {
     const resolved = Yielded(
       ["a"],
       Yielded.resolve(
-        Yielded.parallel(
+        Yielded.concurrent(
           3,
           Yielded.map((url) => load(url)),
         ),
@@ -254,7 +254,7 @@ describe("parallel", () => {
     const isText = (item: unknown): item is string => typeof item === "string";
     const result = Yielded(
       ["a", 1],
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
         Yielded.filter(isText),
         Yielded.resolve(Yielded.filter(async (text) => text.length > 0)),
@@ -266,7 +266,7 @@ describe("parallel", () => {
   test("operators that don't fit each other are rejected", () => {
     const toText = Yielded.map((n: number) => String(n));
     // @ts-expect-error the operator before gives strings
-    Yielded.parallel(2, toText, toText);
+    Yielded.concurrent(2, toText, toText);
   });
 });
 

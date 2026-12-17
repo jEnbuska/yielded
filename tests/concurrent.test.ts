@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
 import { later, traced, tracked } from "./utils.ts";
 
-// Yielded.parallel(count, …operators) runs up to `count` copies of its operators,
+// Yielded.concurrent(count, …operators) runs up to `count` copies of its operators,
 // each with one item at a time, and gives each item on as it's ready.
 
 /** A mapper that takes `ms(n)` milliseconds and records how many run at once. */
@@ -18,12 +18,12 @@ function slow(ms: (n: number) => number = () => 10) {
   return { mapper, log };
 }
 
-describe("a resolve inside parallel", () => {
+describe("a resolve inside concurrent", () => {
   test("gives each item as it settles, not in the source's order", async () => {
     const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
-      Yielded.parallel(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
     ).toArray();
     expect(await result).toEqual([10, 20, 30]);
   });
@@ -32,7 +32,7 @@ describe("a resolve inside parallel", () => {
     const { mapper, log } = slow();
     const result = Yielded(
       [1, 2, 3, 4, 5, 6, 7],
-      Yielded.parallel(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(log.most).toBe(3);
@@ -42,13 +42,13 @@ describe("a resolve inside parallel", () => {
     const { mapper, log } = slow((n) => (n === 1 ? 40 : 5));
     const result = Yielded(
       [1, 2, 3, 4],
-      Yielded.parallel(2, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.concurrent(2, Yielded.resolve(Yielded.map(mapper))),
     ).toArray();
     expect(await result).toEqual([2, 3, 4, 1]);
     expect(log.most).toBe(2);
   });
 
-  test("outside parallel, a resolve has one item in flight, in order", async () => {
+  test("outside concurrent, a resolve has one item in flight, in order", async () => {
     const { mapper, log } = slow((n) => 10 - n);
     const result = Yielded(
       [1, 2, 3],
@@ -63,7 +63,7 @@ describe("a resolve inside parallel", () => {
     const { mapper } = slow();
     const result = Yielded(
       source,
-      Yielded.parallel(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
       Yielded.take(1),
     ).toArray();
     expect(await result).toEqual([1]);
@@ -74,7 +74,7 @@ describe("a resolve inside parallel", () => {
     const { mapper, log } = slow((n) => 5 + n);
     const result = Yielded(
       [1, 2, 3, 4, 5, 6],
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
         Yielded.resolve(Yielded.map(mapper)),
         Yielded.filter((n) => n !== 3),
@@ -94,7 +94,7 @@ describe("a resolve inside parallel", () => {
     };
     await Yielded(
       [40, 5],
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
         Yielded.resolve(Yielded.map(step("first"))),
         Yielded.resolve(Yielded.map(step("second"))),
@@ -108,7 +108,7 @@ describe("a resolve inside parallel", () => {
     const after = slow();
     const result = Yielded(
       [1, 2, 3, 4],
-      Yielded.parallel(4, Yielded.resolve(Yielded.map(inside.mapper))),
+      Yielded.concurrent(4, Yielded.resolve(Yielded.map(inside.mapper))),
       Yielded.resolve(Yielded.map(after.mapper)),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 3, 4]);
@@ -121,9 +121,9 @@ describe("a resolve inside parallel", () => {
     const numbers = Array.from({ length: 12 }, (_, index) => index);
     const result = Yielded(
       numbers,
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
-        Yielded.parallel(2, Yielded.resolve(Yielded.map(mapper))),
+        Yielded.concurrent(2, Yielded.resolve(Yielded.map(mapper))),
       ),
     ).toArray();
     expect((await result).toSorted((a, b) => a - b)).toEqual(numbers);
@@ -139,29 +139,29 @@ describe("a resolve inside parallel", () => {
     const { mapper, log } = slow((n) => n);
     const result = Yielded(
       source,
-      Yielded.parallel(3, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.concurrent(3, Yielded.resolve(Yielded.map(mapper))),
     ).toArray();
     expect(await result).toEqual([10, 20, 30]);
     expect(log.most).toBe(3);
   });
 });
 
-describe("a parallel block", () => {
+describe("a concurrent block", () => {
   test("awaits nothing that isn't in a resolve", async () => {
     const result = Yielded(
       [1, 2],
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
         Yielded.map((n) => n * 2),
       ),
     ).toArray();
     expect(await result).toEqual([2, 4]);
-    expect(await Yielded([1, 2], Yielded.parallel(3)).toArray()).toEqual([
+    expect(await Yielded([1, 2], Yielded.concurrent(3)).toArray()).toEqual([
       1, 2,
     ]);
     const promises = await Yielded(
       [1, 2],
-      Yielded.parallel(3, Yielded.map(later)),
+      Yielded.concurrent(3, Yielded.map(later)),
     ).toArray();
     expect(promises).toEqual([expect.any(Promise), expect.any(Promise)]);
   });
@@ -170,7 +170,7 @@ describe("a parallel block", () => {
     const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
         Yielded.resolve(Yielded.map(mapper)),
         Yielded.batch(() => true),
@@ -189,7 +189,7 @@ describe("a parallel block", () => {
       const { mapper, log } = slow();
       const result = Yielded(
         [1, 2, 3, 4, 5, 6],
-        Yielded.parallel(3, Yielded.resolve(create(mapper))),
+        Yielded.concurrent(3, Yielded.resolve(create(mapper))),
       ).toArray();
       expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
       expect(log.most).toBe(3);
@@ -199,7 +199,7 @@ describe("a parallel block", () => {
   test("gives the items an async filter keeps, as it answers", async () => {
     const result = Yielded(
       [40, 15, 20, 5],
-      Yielded.parallel(
+      Yielded.concurrent(
         4,
         Yielded.resolve(Yielded.filter((n) => later(n !== 20, n))),
       ),
@@ -212,7 +212,7 @@ describe("a parallel block", () => {
     const { mapper } = slow();
     const result = Yielded(
       source,
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
         Yielded.resolve(Yielded.map(mapper)),
         Yielded.take(2),
@@ -225,7 +225,7 @@ describe("a parallel block", () => {
   test("with nothing to await runs every item through one copy", async () => {
     const result = Yielded(
       ["a", "b", "c"],
-      Yielded.parallel(
+      Yielded.concurrent(
         3,
         Yielded.map((text, index) => `${index}:${text}`),
       ),
@@ -238,7 +238,7 @@ describe("a parallel block", () => {
     const result = Yielded(
       source,
       Yielded.map((n) => n * 10),
-      Yielded.parallel(2, Yielded.resolve(Yielded.map(later))),
+      Yielded.concurrent(2, Yielded.resolve(Yielded.map(later))),
       Yielded.take(3),
     ).toArray();
     expect((await result).toSorted((a, b) => a - b)).toEqual([10, 20, 30]);
@@ -249,7 +249,7 @@ describe("a parallel block", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.parallel(3, Yielded.resolve(Yielded.map(later))),
+      Yielded.concurrent(3, Yielded.resolve(Yielded.map(later))),
       Yielded.take(0),
     ).toArray();
     expect(await result).toEqual([]);
@@ -259,7 +259,7 @@ describe("a parallel block", () => {
   test.each([0, -1, 1.5, 51, NaN])(
     "throws a RangeError for a count of %s",
     (count) => {
-      expect(() => Yielded([], Yielded.parallel(count))).toThrow(RangeError);
+      expect(() => Yielded([], Yielded.concurrent(count))).toThrow(RangeError);
     },
   );
 
@@ -267,7 +267,7 @@ describe("a parallel block", () => {
     const { mapper, log } = slow((n) => 10 - n);
     const result = Yielded(
       [1, 2, 3],
-      Yielded.parallel(1, Yielded.resolve(Yielded.map(mapper))),
+      Yielded.concurrent(1, Yielded.resolve(Yielded.map(mapper))),
     ).toArray();
     expect(await result).toEqual([1, 2, 3]);
     expect(log.most).toBe(1);
@@ -283,7 +283,7 @@ describe("what a block asks of the runner", () => {
       traced(
         trace,
         "block",
-        Yielded.parallel(
+        Yielded.concurrent(
           2,
           Yielded.resolve(Yielded.map(wait)),
           Yielded.filter((n) => n !== 10),
@@ -316,7 +316,7 @@ describe("what a block asks of the runner", () => {
       traced(
         trace,
         "block",
-        Yielded.parallel(
+        Yielded.concurrent(
           2,
           Yielded.resolve(
             // 1 and 2 are ready at once, and the others later.
@@ -344,14 +344,14 @@ describe("what a block asks of the runner", () => {
   });
 });
 
-describe("an error inside parallel", () => {
+describe("an error inside concurrent", () => {
   const error = new Error("rejected");
 
   test("comes after the items that were ready before it", async () => {
     const gate = later(undefined, 5);
     const pipeline = Yielded(
       [1, 2],
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
         Yielded.resolve(
           Yielded.map(async (n: number) => {
@@ -371,7 +371,7 @@ describe("an error inside parallel", () => {
     const started: number[] = [];
     const result = Yielded(
       source,
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
         Yielded.resolve(
           Yielded.map((n) => {
@@ -395,9 +395,9 @@ describe("an error inside parallel", () => {
     })();
     const result = Yielded(
       failing,
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
-        Yielded.parallel(
+        Yielded.concurrent(
           2,
           Yielded.batch(() => true),
           Yielded.tap((group) => groups.push(group)),
@@ -415,7 +415,7 @@ describe("an error inside parallel", () => {
     try {
       const result = Yielded(
         [1, 2, 3],
-        Yielded.parallel(
+        Yielded.concurrent(
           3,
           Yielded.resolve(
             Yielded.map((n) => later(n, n).then(() => Promise.reject(error))),
@@ -434,7 +434,7 @@ describe("an error inside parallel", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.parallel(
+      Yielded.concurrent(
         2,
         Yielded.resolve(Yielded.map((n) => later(n))),
         Yielded.map((n) => {

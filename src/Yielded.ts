@@ -7,14 +7,14 @@ import { flat } from "./operators/flat.ts";
 import { flatMap } from "./operators/flatMap.ts";
 import { map } from "./operators/map.ts";
 import { mapPairwise } from "./operators/mapPairwise.ts";
-import { parallel } from "./operators/parallel.ts";
+import { concurrent } from "./operators/concurrent.ts";
 import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
 import type {
   IYieldedFilter,
   IYieldedFlat,
-  IYieldedParallel,
+  IYieldedConcurrent,
   IYieldedPipe,
 } from "./overloads.ts";
 import { listenForAbort } from "./runner/abort.ts";
@@ -63,7 +63,7 @@ function split(rest: unknown[]) {
 
 /**
  * The runner. To it there is a source, a signal, and operators:
- * `Yielded.parallel(count, …)` is one like any other.
+ * `Yielded.concurrent(count, …)` is one like any other.
  *
  * One value is in the pipeline at a time: `input`, at the operator `index`.
  * The inner loop stays at that operator while it only wants an answer:
@@ -201,7 +201,7 @@ function run(source: unknown, ...rest: unknown[]): unknown {
 
 /**
  * `Yielded.map(mapper)` is a function that starts `map(mapper)`: a generator
- * can't be copied, and `Yielded.parallel` runs several of each operator.
+ * can't be copied, and `Yielded.concurrent` runs several of each operator.
  */
 const startable =
   <TArgs extends unknown[], TOperator>(
@@ -248,7 +248,7 @@ const yieldedOperators = {
   batch: startable(batch),
   /**
    * The same operator, with its callback's `Promise`s awaited, one at a time
-   * and in order, unless it's inside `Yielded.parallel(count, …)`.
+   * and in order, unless it's inside `Yielded.concurrent(count, …)`.
    */
   resolve: startableWithSignal(resolve),
   /**
@@ -258,7 +258,7 @@ const yieldedOperators = {
    * before, such as `take`, `batch` or an `index`, remembers those of its own
    * copy.
    */
-  parallel: startableWithSignal(parallel) as IYieldedParallel,
+  concurrent: startableWithSignal(concurrent) as IYieldedConcurrent,
 };
 
 /**

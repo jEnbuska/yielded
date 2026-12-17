@@ -38,7 +38,7 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
 
 /**
  * What `Yielded(…)` takes as an operator: a function that starts one. A
- * pipeline calls it once, and `Yielded.parallel(count, …)` up to `count`
+ * pipeline calls it once, and `Yielded.concurrent(count, …)` up to `count`
  * times, once for each item it has in flight. It gets the pipeline's signal,
  * which is never aborted when the pipeline was given none.
  */

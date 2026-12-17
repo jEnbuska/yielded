@@ -328,7 +328,7 @@ describe("an operator's arguments", () => {
   test.each([
     ["on its own", () => Yielded.take(-1)],
     ["in a resolve", () => Yielded.resolve(Yielded.take(-1))],
-    ["in a block", () => Yielded.parallel(2, Yielded.take(-1))],
+    ["in a block", () => Yielded.concurrent(2, Yielded.take(-1))],
   ])(
     "a refused argument %s closes the source it was given",
     (_where, create) => {

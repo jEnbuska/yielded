@@ -29,10 +29,10 @@ describe("large datasets", () => {
     expect(result).toBe(50_000);
   });
 
-  test("fifty thousand items through a parallel block", async () => {
+  test("fifty thousand items through a concurrent block", async () => {
     const result = await Yielded(
       naturals(50_000),
-      Yielded.parallel(
+      Yielded.concurrent(
         10,
         Yielded.resolve(Yielded.map((n) => Promise.resolve(n))),
       ),

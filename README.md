@@ -15,7 +15,7 @@ const loadUser = async (id) => ({ id, active: id !== 2 });
 
 await Yielded(
   [1, 2, 3],
-  Yielded.parallel(2, Yielded.resolve(Yielded.map(loadUser))),
+  Yielded.concurrent(2, Yielded.resolve(Yielded.map(loadUser))),
   Yielded.filter((user) => user.active),
   Yielded.map((user) => user.id),
 ).toArray();
@@ -26,7 +26,7 @@ await Yielded(
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
 - **Awaits where you say so:** `Yielded.resolve(operator)` awaits what that operator's callback returns. Nothing else awaits an item.
-- **Concurrent where you say so:** `Yielded.parallel(count, …)` runs any operators on up to `count` items at once.
+- **Concurrent where you say so:** `Yielded.concurrent(count, …)` runs any operators on up to `count` items at once.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
 - **Zero dependencies.**
@@ -122,7 +122,7 @@ await Yielded(
 - Without it, a `Promise` from a predicate is not awaited: in a `filter` it is simply truthy.
 - The resolvers' callbacks are never awaited.
 
-### `Yielded.parallel(count, …operators)`
+### `Yielded.concurrent(count, …operators)`
 
 Runs its operators on up to `count` items at once, and gives each item on as it's ready, so not in the source's order. `count` is an integer from 1 to 50.
 
@@ -134,7 +134,7 @@ const wait = async (ms) => {
 
 await Yielded(
   [30, 10, 20],
-  Yielded.parallel(3, Yielded.resolve(Yielded.map(wait))),
+  Yielded.concurrent(3, Yielded.resolve(Yielded.map(wait))),
 ).toArray();
 // => [10, 20, 30]
 
@@ -147,7 +147,7 @@ The block runs up to `count` copies of its operators, each with one item at a ti
 ```ts
 await Yielded(
   [30, 10, 20],
-  Yielded.parallel(
+  Yielded.concurrent(
     3,
     Yielded.resolve(Yielded.filter(async (ms) => (await wait(ms)) !== 20)),
   ),
@@ -189,7 +189,7 @@ try {
 }
 ```
 
-- The pipeline rejects with the signal's `reason` at once, whatever it is awaiting, and closes its source. No callback is called after the abort, in a `Yielded.parallel(count, …)` block either.
+- The pipeline rejects with the signal's `reason` at once, whatever it is awaiting, and closes its source. No callback is called after the abort, in a `Yielded.concurrent(count, …)` block either.
 - A callback that is running goes on in the background, and what it gives is dropped. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
 - It doesn't wait for the source to close: an async source that is in the middle of a read closes once that read is done.
 - A signal that is aborted already stops the pipeline before it reads anything.
@@ -208,21 +208,21 @@ It also has `next()`, `return()`, and `[Symbol.asyncDispose]` for `await using`.
 
 ## Operators
 
-| Operator                      | Gives                                                                           | Example                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `map(mapper)`                 | what `mapper(item, index)` returns                                              | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
-| `filter(predicate)`           | the items `predicate(item, index)` is truthy for; a type guard narrows the type | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
-| `tap(callback)`               | every item unchanged, after calling `callback(item, index)`                     | `tap(console.log)`                                                   |
-| `take(count)`                 | the first `count` items, then closes the source                                 | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
-| `takeWhile(predicate)`        | items until `predicate(item, index)` is falsy, then closes the source           | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
-| `drop(count)`                 | every item after the first `count`                                              | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
-| `dropLast(count)`             | every item but the last `count`; it holds `count` items back                    | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
-| `flat(depth?)`                | the items of each item that is an array, `depth` levels deep (1 by default)     | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
-| `flatMap(mapper)`             | each item of the iterable or iterator `mapper(item, index)` returns             | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
-| `mapPairwise(mapper)`         | what `mapper(previous, next)` returns for each item and the one before it       | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
-| `batch(predicate)`            | arrays of items; a falsy `predicate(group, next, index)` starts a new group     | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
-| `resolve(operator)`           | what the operator gives, with its callback's `Promise`s awaited                 | see above                                                            |
-| `parallel(count, …operators)` | what its operators give, run on up to `count` items at once                     | see above                                                            |
+| Operator                        | Gives                                                                           | Example                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `map(mapper)`                   | what `mapper(item, index)` returns                                              | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
+| `filter(predicate)`             | the items `predicate(item, index)` is truthy for; a type guard narrows the type | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
+| `tap(callback)`                 | every item unchanged, after calling `callback(item, index)`                     | `tap(console.log)`                                                   |
+| `take(count)`                   | the first `count` items, then closes the source                                 | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
+| `takeWhile(predicate)`          | items until `predicate(item, index)` is falsy, then closes the source           | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
+| `drop(count)`                   | every item after the first `count`                                              | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
+| `dropLast(count)`               | every item but the last `count`; it holds `count` items back                    | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
+| `flat(depth?)`                  | the items of each item that is an array, `depth` levels deep (1 by default)     | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
+| `flatMap(mapper)`               | each item of the iterable or iterator `mapper(item, index)` returns             | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
+| `mapPairwise(mapper)`           | what `mapper(previous, next)` returns for each item and the one before it       | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
+| `batch(predicate)`              | arrays of items; a falsy `predicate(group, next, index)` starts a new group     | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
+| `resolve(operator)`             | what the operator gives, with its callback's `Promise`s awaited                 | see above                                                            |
+| `concurrent(count, …operators)` | what its operators give, run on up to `count` items at once                     | see above                                                            |
 
 Every one is a function on `Yielded`: `Yielded.map(mapper)`, `Yielded.take(count)`.
 
@@ -346,7 +346,7 @@ Earlier versions chained methods on `Yielded.from(source)`. The operators and re
 | `Yielded.from(source, { signal })`      | `Yielded(source, …operators, { signal })`                                     |
 | `.awaited().map(asyncFn)`               | `Yielded.resolve(Yielded.map(asyncFn))`                                       |
 | `.awaited().filter(asyncPredicate)`     | `Yielded.resolve(Yielded.filter(asyncPredicate))`                             |
-| `.parallel(3).map(asyncFn)`             | `Yielded.parallel(3, Yielded.resolve(Yielded.map(asyncFn)))`                  |
+| `.parallel(3).map(asyncFn)`             | `Yielded.concurrent(3, Yielded.resolve(Yielded.map(asyncFn)))`                |
 | a sync pipeline's result                | always a `Promise`: `await` it                                                |
 | `for…of` over a sync pipeline           | `for await…of`                                                                |
 | an async callback in an async resolver  | await the values in a `Yielded.resolve(…)` first; resolver callbacks are sync |

@@ -1,4 +1,4 @@
-// Starting the operators of a pipeline, or of a copy in a parallel block.
+// Starting the operators of a pipeline, or of a copy in a concurrent block.
 import { ignoreError } from "../utils/ignoreError.ts";
 import type {
   IAnyOperator,

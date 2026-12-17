@@ -40,7 +40,7 @@ function* resolving(
  * `Promise`s awaited. What it gives is awaited before the next operator gets
  * it, and so is the answer of a predicate. It's the one thing that awaits an
  * item. One is awaited at a time, in order, unless it's inside
- * `Yielded.parallel(count, …)`.
+ * `Yielded.concurrent(count, …)`.
  */
 export function* resolve<TIn, TOut = TIn>(
   signal: AbortSignal,
