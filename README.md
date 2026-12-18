@@ -235,8 +235,8 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
 // => [10, 20, 30]
 ```
 
-- **`"many-per-step"`** gives every operator the items in the source's order.
-- **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
+- **`"many-per-step"`** gives every operator the items in the source's order. One exception is known: `batch` can ask its predicate about an item before the one before it is in the group, so a group can get too large.
+- **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
 - **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
 - An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "unordered"]` as a count and an order: `const options = { concurrent: [3, "unordered"] } as const`.
 - A composed operator in another one keeps its own count and order.

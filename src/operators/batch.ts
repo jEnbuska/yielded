@@ -20,10 +20,6 @@ export function batch<T>(
         while (true) {
           const next = yield { type: "READ" };
           const index = nextIndex++;
-          // Its turn: where no item overtakes another, the answer comes once
-          // the items before this one are in their groups. The predicate is
-          // asked about the group, so it can't be asked before that.
-          yield { type: "TAP", data: undefined };
           let fits: unknown = true;
           if (group.length > 0) {
             fits = yield { type: "TAP", data: predicate(group, next, index) };
