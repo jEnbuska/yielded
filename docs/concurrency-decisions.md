@@ -58,7 +58,7 @@ Decided 2026-12-18, after a version that gave the operators before a composed on
 ### 5. A composed operator in another multiplies only in `"unordered"`
 
 ```ts
-const fetchTwo = Yielded.compose(Yielded.resolve(Yielded.map(fetchUser)), {
+const fetchTwo = Yielded.compose(Yielded.map(fetchUser), {
   concurrent: 2,
 });
 
@@ -75,9 +75,9 @@ Decided 2026-12-18. In `"unordered"` each of the 3 runners has its own copy of t
 ```ts
 Yielded(
   ids,
-  Yielded.resolve(Yielded.filter(checkIsExistingUserId)),
-  Yielded.compose(Yielded.resolve(Yielded.map(fetchUser)), { concurrent: 2 }),
-  Yielded.resolve(Yielded.map(enrichUserDetails)),
+  Yielded.filter(checkIsExistingUserId),
+  Yielded.compose(Yielded.map(fetchUser), { concurrent: 2 }),
+  Yielded.map(enrichUserDetails),
 );
 ```
 
@@ -99,6 +99,27 @@ Decided 2026-12-18. The pipeline has one runner, `A`. An answer it waits for ins
 
 With every order but `"unordered"` the result is the same as with one item at a time: the items, their order, and where an error comes. `tests/stress/random-orders.test.ts` checks it on random pipelines.
 
+### 8. No operator is given a `Promise`
+
+Decided 2026-12-18:
+
+> All the values from from WRITE area awaited without "RESOLVE" before they are passed to READ. I think we can remove Yielded.resolve and instead do "RESOLVE" from where ever we might maybe we expecting a promise that needs to be handled
+
+```ts
+await Yielded(
+  ids,
+  Yielded.filter(checkIsExistingUserId), // its answer is awaited
+  Yielded.map(fetchUser), // the user it resolves to is what `tap` gets
+  Yielded.tap(save), // awaited before the user goes on
+).toArray();
+```
+
+- The runner awaits a `Promise` an operator writes before the next operator reads it. `Yielded.resolve(operator)` is gone, and so is the `TAP` message: there are three messages, `READ`, `WRITE` and `RESOLVE`.
+- An operator yields what its callback answers in a `RESOLVE`: `filter`, `takeWhile`, `batch` and `tap`, and `flatMap` for what its mapper returns. A value that isn't a `Promise` comes straight back, so a pipeline of sync callbacks takes no more turns than before.
+- A `Promise` among the source's items is awaited too. The first plan was to leave it as it is, but then an operator that passes its items on, such as `take`, would write a `Promise` that the runner awaits, and the item's type would be wrong.
+- A resolver's callback is still not awaited (`find`, `some`, `every`, `reduce`, `forEach` and the others).
+- **It contradicts nothing above.** Decision 6 holds as it is: a runner awaits one answer at a time, and a `Promise` it writes is such an answer.
+
 ## Open
 
 ### What `concurrent` limits in an ordered pipeline around a composed operator
@@ -106,9 +127,9 @@ With every order but `"unordered"` the result is the same as with one item at a 
 ```ts
 Yielded(
   [1, 2, 3, 4, 5, 6],
-  Yielded.resolve(Yielded.filter(check)),
-  Yielded.compose(Yielded.resolve(Yielded.map(fetch)), { concurrent: 4 }),
-  Yielded.resolve(Yielded.map(save)),
+  Yielded.filter(check),
+  Yielded.compose(Yielded.map(fetch), { concurrent: 4 }),
+  Yielded.map(save),
   { concurrent: 2 },
 );
 ```
@@ -327,9 +348,9 @@ Each has three timelines: rules 1 to 6 with 6a, the same with 6b, and the code a
 ```ts
 Yielded(
   [1, 2, 3, 4, 5, 6],
-  Yielded.resolve(Yielded.filter(check)), // 20 ms
-  Yielded.compose(Yielded.resolve(Yielded.map(fetch)), { concurrent: 4 }), // 60 ms
-  Yielded.resolve(Yielded.map(save)), // 20 ms
+  Yielded.filter(check), // 20 ms
+  Yielded.compose(Yielded.map(fetch), { concurrent: 4 }), // 60 ms
+  Yielded.map(save), // 20 ms
   { concurrent: 2 },
 );
 ```
@@ -367,9 +388,9 @@ Two `save` calls run at once until 170 ms, where `concurrent` is 3, and item 6 i
 ```ts
 Yielded(
   [1, 2, 3, 4, 5, 6, 7, 8, 9],
-  Yielded.resolve(Yielded.filter(check)), // 20 ms
-  Yielded.compose(Yielded.resolve(Yielded.map(fetch)), { concurrent: 4 }), // 60 ms
-  Yielded.resolve(Yielded.map(save)), // 20 ms
+  Yielded.filter(check), // 20 ms
+  Yielded.compose(Yielded.map(fetch), { concurrent: 4 }), // 60 ms
+  Yielded.map(save), // 20 ms
   { concurrent: 4 },
 );
 ```

@@ -239,21 +239,6 @@ main {
   color: var(--text);
   font-weight: 600;
 }
-.toggle {
-  font:
-    12px system-ui,
-    sans-serif;
-  color: var(--muted);
-  margin-left: 14px;
-  cursor: pointer;
-}
-.hint {
-  font:
-    12px system-ui,
-    sans-serif;
-  color: var(--failed);
-  margin-left: 10px;
-}
 .slot {
   height: 4px;
   border-radius: 4px;

@@ -30,10 +30,10 @@ const upper = await Yielded(
 
 console.log("Uppercased:", upper); // ["HELLO", "YIELDED", "WORLD"]
 
-// Yielded.resolve(operator): await what the mapper returns
+// A Promise the mapper returns is awaited before the next operator gets it
 const lengths = await Yielded(
   ["a", "bb", "ccc"],
-  Yielded.resolve(Yielded.map(async (s) => s.length)),
+  Yielded.map(async (s) => s.length),
   Yielded.filter((length) => length > 1),
 ).toArray();
 

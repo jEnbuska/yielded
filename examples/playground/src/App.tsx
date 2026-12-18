@@ -34,11 +34,10 @@ import { Timeline, type Axis } from "./Timeline";
 type IDragged = { fn: string } | { operator: OperatorName } | { move: string };
 let dragged: IDragged | undefined;
 
-const fnStep = (operator: OperatorName, fn: string, resolve = false): Step => ({
+const fnStep = (operator: OperatorName, fn: string): Step => ({
   id: newId(),
   operator,
   fn,
-  resolve,
 });
 const composeStep = (
   concurrent: number,
@@ -57,9 +56,9 @@ const examples: Record<string, () => Pipeline> = {
   "Filter, fetch 2 at once, enrich": () => ({
     ...base,
     steps: [
-      fnStep("filter", "checkIsExistingUserId", true),
-      composeStep(2, "", [fnStep("map", "fetchUser", true)]),
-      fnStep("map", "enrichUserDetails", true),
+      fnStep("filter", "checkIsExistingUserId"),
+      composeStep(2, "", [fnStep("map", "fetchUser")]),
+      fnStep("map", "enrichUserDetails"),
     ],
   }),
   "Only sync operators": () => ({
@@ -75,22 +74,19 @@ const examples: Record<string, () => Pipeline> = {
     ...base,
     concurrent: 3,
     order: "unordered",
-    steps: [fnStep("map", "slowerForSmall", true), fnStep("map", "double")],
+    steps: [fnStep("map", "slowerForSmall"), fnStep("map", "double")],
   }),
   "Many per step: 3 at once, in order": () => ({
     ...base,
     concurrent: 3,
-    steps: [
-      fnStep("map", "slowerForSmall", true),
-      fnStep("filter", "isOnline", true),
-    ],
+    steps: [fnStep("map", "slowerForSmall"), fnStep("filter", "isOnline")],
   }),
   "2 inside 3, unordered: 6 at once": () => ({
     ...base,
     size: 12,
     steps: [
       composeStep(3, "unordered", [
-        composeStep(2, "", [fnStep("map", "slowDouble", true)]),
+        composeStep(2, "", [fnStep("map", "slowDouble")]),
       ]),
     ],
   }),
@@ -98,14 +94,14 @@ const examples: Record<string, () => Pipeline> = {
     ...base,
     source: "slowIds",
     steps: [
-      fnStep("map", "quickSquare", true),
+      fnStep("map", "quickSquare"),
       { id: newId(), operator: "take", count: 2 },
     ],
   }),
   "An error in the middle": () => ({
     ...base,
     concurrent: 2,
-    steps: [fnStep("map", "failingFetch", true), fnStep("map", "double")],
+    steps: [fnStep("map", "failingFetch"), fnStep("map", "double")],
   }),
 };
 
@@ -517,11 +513,6 @@ function StepLine(props: IStepsProps & { step: Step }) {
   return (
     <div className="line step" {...drag}>
       <span className="grip">⠿</span>
-      {step.resolve && (
-        <>
-          <span className="fn-name">Yielded.resolve</span>(
-        </>
-      )}
       <span className="fn-name">Yielded.</span>
       <select
         className="inline fn-name"
@@ -568,25 +559,7 @@ function StepLine(props: IStepsProps & { step: Step }) {
           />
         )
       )}
-      ){step.resolve && ")"},
-      {kinds.length > 0 && (
-        <label
-          className="toggle"
-          title="Yielded.resolve(…) awaits what the function returns"
-        >
-          <input
-            type="checkbox"
-            checked={!!step.resolve}
-            onChange={(event) =>
-              patch(step.id, { resolve: event.target.checked })
-            }
-          />
-          resolve
-        </label>
-      )}
-      {fn?.isAsync && !step.resolve && (
-        <span className="hint">async, but not awaited</span>
-      )}
+      ),
       {removeButton}
     </div>
   );

@@ -25,8 +25,6 @@ export type Step = {
   operator: OperatorName;
   /** The name of its function. */
   fn?: string;
-  /** Wrapped in `Yielded.resolve(…)`. */
-  resolve?: boolean;
   /** Of `take`, `drop` and `dropLast`. */
   count?: number;
   /** Of `compose`. */
@@ -91,7 +89,6 @@ export const stepOfFn = (fn: Fn): Step => ({
   id: newId(),
   operator: operatorOf[fn.kind],
   fn: fn.name,
-  resolve: fn.isAsync,
 });
 export const stepOfOperator = (operator: OperatorName): Step => ({
   id: newId(),
@@ -114,8 +111,7 @@ function stepCode(step: Step): string {
   if (operator === "compose") {
     return `compose(…, { concurrent: ${concurrentCode(step.concurrent, step.order)} })`;
   }
-  const call = `${operator}(${fn ?? (operator === "flat" ? "" : count)})`;
-  return step.resolve ? `resolve(${call})` : call;
+  return `${operator}(${fn ?? (operator === "flat" ? "" : count)})`;
 }
 
 // --- Changing the tree of steps ---
@@ -280,11 +276,9 @@ export async function runPipeline(
         return value;
       }
       call.isSync = false;
-      // Without a `resolve` around it, the Promise itself is the item.
-      const promise = value;
-      promise.then(
-        (answer) =>
-          finish(call, [promise, ...outputsOf(operator, item, answer)]),
+      // The runner awaits it, so what goes on is what it resolves to.
+      value.then(
+        (answer) => finish(call, outputsOf(operator, item, answer)),
         () => finish(call, [], true),
       );
       return value;
@@ -312,7 +306,7 @@ export async function runPipeline(
           ...(operator === "flat" ? [] : [step.count]),
         );
       }
-      return step.resolve ? operators.resolve!(created) : created;
+      return created;
     });
 
   const numbers = Array.from({ length: pipeline.size }, (_, n) => n + 1);
