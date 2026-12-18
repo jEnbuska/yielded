@@ -3,6 +3,7 @@ import {
   Yielded,
   type ICreateOperator,
   type IYielded,
+  type IYieldedPipeline,
   type IYieldedOperator,
 } from "../src/index.ts";
 
@@ -19,8 +20,10 @@ async function* asyncNumbers() {
 
 describe("the source", () => {
   test("an iterable gives a pipeline of its items", () => {
-    expectTypeOf(Yielded([1, 2])).toEqualTypeOf<IYielded<number>>();
-    expectTypeOf(Yielded(new Set(["a"]))).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(Yielded([1, 2])).toEqualTypeOf<IYieldedPipeline<number>>();
+    expectTypeOf(Yielded(new Set(["a"]))).toEqualTypeOf<
+      IYieldedPipeline<string>
+    >();
     expectTypeOf(Yielded([1, 2]).toArray()).toEqualTypeOf<Promise<number[]>>();
   });
 
@@ -28,12 +31,16 @@ describe("the source", () => {
     const generator = (function* () {
       yield 1;
     })();
-    expectTypeOf(Yielded(generator)).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(Yielded(generator)).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
   test("an async iterable and a Promise of a source too", () => {
-    expectTypeOf(Yielded(asyncNumbers())).toEqualTypeOf<IYielded<number>>();
-    expectTypeOf(Yielded(promisedWords)).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(Yielded(asyncNumbers())).toEqualTypeOf<
+      IYieldedPipeline<number>
+    >();
+    expectTypeOf(Yielded(promisedWords)).toEqualTypeOf<
+      IYieldedPipeline<string>
+    >();
     expectTypeOf(
       Yielded(
         asyncNumbers(),
@@ -52,7 +59,7 @@ describe("operators", () => {
       Yielded.take(2),
       Yielded.map((n, index) => `${index}:${n.toFixed(1)}`),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
   test("a Promise stays a Promise without a resolve", () => {
@@ -60,7 +67,7 @@ describe("operators", () => {
       [1, 2],
       Yielded.map((n) => Promise.resolve(n)),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<Promise<number>>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<Promise<number>>>();
   });
 
   test("resolve gives T for Promise<T>, and its callback needs no annotation", () => {
@@ -69,7 +76,7 @@ describe("operators", () => {
       Yielded.resolve(Yielded.map((n) => Promise.resolve(String(n)))),
       Yielded.map((text) => text.length),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
   test("a map after a resolve isn't awaited", () => {
@@ -78,7 +85,7 @@ describe("operators", () => {
       Yielded.resolve(Yielded.map((n) => n + 1)),
       Yielded.map((n) => Promise.resolve(n)),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<Promise<number>>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<Promise<number>>>();
   });
 
   test("resolve keeps what filter, tap and take give", () => {
@@ -89,7 +96,7 @@ describe("operators", () => {
       Yielded.resolve(Yielded.take(1)),
       Yielded.map((text) => text.length),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
   test("a type guard narrows the items", () => {
@@ -97,31 +104,31 @@ describe("operators", () => {
       [1, "a", null],
       Yielded.filter((item): item is string => typeof item === "string"),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
   test("the operators that change the items' type", () => {
     expectTypeOf(Yielded([[1, 2], [3]], Yielded.flat())).toEqualTypeOf<
-      IYielded<number>
+      IYieldedPipeline<number>
     >();
     expectTypeOf(
       Yielded(
         [1, 2],
         Yielded.flatMap((n) => [String(n)]),
       ),
-    ).toEqualTypeOf<IYielded<string>>();
+    ).toEqualTypeOf<IYieldedPipeline<string>>();
     expectTypeOf(
       Yielded(
         [1, 2],
         Yielded.mapPairwise((previous, next) => previous + next > 2),
       ),
-    ).toEqualTypeOf<IYielded<boolean>>();
+    ).toEqualTypeOf<IYieldedPipeline<boolean>>();
     expectTypeOf(
       Yielded(
         [1, 2],
         Yielded.batch((acc) => acc.length < 2),
       ),
-    ).toEqualTypeOf<IYielded<number[]>>();
+    ).toEqualTypeOf<IYieldedPipeline<number[]>>();
   });
 
   test("the operators that keep the items' type", () => {
@@ -132,13 +139,15 @@ describe("operators", () => {
       Yielded.takeWhile((text) => text.length > 0),
       Yielded.tap((text) => text.toUpperCase()),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
   test("an operator kept in a variable takes its type from its callback", () => {
     const toText = Yielded.map((n: number) => String(n));
     expectTypeOf(toText).toEqualTypeOf<ICreateOperator<number, string>>();
-    expectTypeOf(Yielded([1], toText)).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(Yielded([1], toText)).toEqualTypeOf<
+      IYieldedPipeline<string>
+    >();
   });
 
   test("thirty operators, with the options after them", () => {
@@ -181,7 +190,17 @@ describe("operators", () => {
       Yielded.map((n) => String(n)),
       { signal },
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
+  });
+});
+
+describe("the exported types", () => {
+  test("IYielded is the function, and IYieldedPipeline what it returns", () => {
+    expectTypeOf(Yielded).toEqualTypeOf<IYielded>();
+    const pipe: IYielded = Yielded;
+    const pipeline: IYieldedPipeline<number> = pipe([1]);
+    expectTypeOf(pipeline.toArray()).toEqualTypeOf<Promise<number[]>>();
+    expectTypeOf(pipe.take).toEqualTypeOf(Yielded.take);
   });
 });
 
@@ -198,7 +217,7 @@ describe("compose", () => {
       ),
       Yielded.map((size) => size / 1024),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
   test("a block without a resolve keeps its types", () => {
@@ -209,7 +228,7 @@ describe("compose", () => {
         { concurrent: 2 },
       ),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
   test("needs an operator", async () => {
@@ -228,7 +247,9 @@ describe("compose", () => {
       { concurrent: 2 },
     );
     expectTypeOf(block).toEqualTypeOf<ICreateOperator<string, number>>();
-    expectTypeOf(Yielded(["a"], block)).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(Yielded(["a"], block)).toEqualTypeOf<
+      IYieldedPipeline<number>
+    >();
     // @ts-expect-error the block takes strings
     Yielded([1], block);
   });
@@ -271,7 +292,7 @@ describe("compose", () => {
         { concurrent: 3 },
       ),
     );
-    expectTypeOf(nested).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(nested).toEqualTypeOf<IYieldedPipeline<number>>();
     const resolved = Yielded(
       ["a"],
       Yielded.resolve(
@@ -282,7 +303,7 @@ describe("compose", () => {
       ),
       Yielded.map((response) => response.size),
     );
-    expectTypeOf(resolved).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(resolved).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
   test("a type guard and an async predicate in a block", () => {
@@ -295,7 +316,7 @@ describe("compose", () => {
         { concurrent: 3 },
       ),
     );
-    expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
   test("operators that don't fit each other are rejected", () => {
@@ -307,14 +328,16 @@ describe("compose", () => {
 
 describe("options", () => {
   test("come last, after any number of operators", () => {
-    expectTypeOf(Yielded([1], { signal })).toEqualTypeOf<IYielded<number>>();
+    expectTypeOf(Yielded([1], { signal })).toEqualTypeOf<
+      IYieldedPipeline<number>
+    >();
     expectTypeOf(
       Yielded(
         [1],
         Yielded.map((n) => String(n)),
         {},
       ),
-    ).toEqualTypeOf<IYielded<string>>();
+    ).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
   test("are rejected anywhere else, and so is an unknown option", () => {

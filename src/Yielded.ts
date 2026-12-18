@@ -11,7 +11,7 @@ import { resolve } from "./operators/resolve.ts";
 import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
-import type { IYieldedCompose, IYieldedPipe } from "./overloads.ts";
+import type { IYieldedCompose, IYieldedSignatures } from "./overloads.ts";
 import { runPipeline } from "./runner/pipeline.ts";
 
 const yieldedOperators = {
@@ -78,7 +78,10 @@ const yieldedOperators = {
  * ).toArray();
  * ```
  */
-export const Yielded: IYieldedPipe & typeof yieldedOperators = Object.assign(
-  runPipeline as IYieldedPipe,
+/** The `Yielded` function, with the operators as its properties. */
+export type IYielded = IYieldedSignatures & typeof yieldedOperators;
+
+export const Yielded: IYielded = Object.assign(
+  runPipeline as IYieldedSignatures,
   yieldedOperators,
 );

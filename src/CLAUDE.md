@@ -4,7 +4,7 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 ## Public API
 
-- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded`, `ICreateOperator`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource`, `IYieldedOptions`, `IYieldedComposeOptions`, `IYieldedConcurrent` and `IYieldedOrder` types. Anything else in `src/` is internal and may change freely.
+- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded` (the function's own type), `IYieldedPipeline` (what it returns), `ICreateOperator`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource`, `IYieldedOptions`, `IYieldedComposeOptions`, `IYieldedConcurrent` and `IYieldedOrder` types. Anything else in `src/` is internal and may change freely.
 - A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK. The version number is the user's, in the release PR.
 
 ## The runner

@@ -53,11 +53,11 @@ export type ISourceItem<TSource extends IYieldedSource> =
       : never;
 
 /**
- * A pipeline. Its resolvers each read it and give a `Promise` of their result.
+ * A pipeline: what `Yielded(…)` returns. Its resolvers each read it and give a `Promise` of their result.
  * Their callbacks are sync: a `Promise` a callback returns is not awaited.
  * It is its own async iterator, so `for await…of` reads it too.
  */
-export interface IYielded<T> {
+export interface IYieldedPipeline<T> {
   /** Every item, in an array. */
   toArray(): Promise<T[]>;
   /** Every distinct item, in a `Set`. */
@@ -142,6 +142,6 @@ export interface IYielded<T> {
   next(): Promise<IteratorResult<T, undefined>>;
   /** Closes the pipeline and its source. */
   return(): Promise<IteratorResult<T, undefined>>;
-  [Symbol.asyncIterator](): IYielded<T>;
+  [Symbol.asyncIterator](): IYieldedPipeline<T>;
   [Symbol.asyncDispose](): Promise<void>;
 }

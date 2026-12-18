@@ -1,7 +1,8 @@
 export { Yielded } from "./Yielded.ts";
+export type { IYielded } from "./Yielded.ts";
 
 export type {
-  IYielded,
+  IYieldedPipeline,
   IYieldedComposeOptions,
   IYieldedConcurrent,
   IYieldedOptions,
