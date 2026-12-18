@@ -27,10 +27,8 @@ export function flatMap<TIn, TOut>(
   mapper: (
     next: TIn,
     index: number,
-  ) =>
-    | IFlatMapResult<TOut | PromiseLike<TOut>>
-    | PromiseLike<IFlatMapResult<TOut | PromiseLike<TOut>>>,
-): ICreateOperator<TIn, TOut> {
+  ) => IFlatMapResult<TOut> | PromiseLike<IFlatMapResult<TOut>>,
+): ICreateOperator<TIn, Awaited<TOut>> {
   assertIsCallback("flatMap", "mapper", mapper);
   return function createFlatMap() {
     let index = 0;
@@ -43,8 +41,10 @@ export function flatMap<TIn, TOut>(
           type: "RESOLVE",
           data: mapper(next, index++),
         };
-        const inner = answer as IFlatMapResult<TOut | PromiseLike<TOut>>;
-        for (const data of toIterable(inner)) yield { type: "WRITE", data };
+        for (const data of toIterable(answer as IFlatMapResult<TOut>)) {
+          // The runner awaits it too.
+          yield { type: "WRITE", data: data as Awaited<TOut> };
+        }
       }
     };
   };

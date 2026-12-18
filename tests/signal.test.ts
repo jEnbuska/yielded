@@ -44,7 +44,7 @@ describe("async work", () => {
     const settled: number[] = [];
     const result = Yielded(
       source,
-      Yielded.resolve(Yielded.map((n) => later(n, n === 2 ? 60 : 1))),
+      Yielded.map((n) => later(n, n === 2 ? 60 : 1)),
       Yielded.tap((n) => settled.push(n)),
       { signal: controller.signal },
     ).toArray();
@@ -113,16 +113,13 @@ describe("async work", () => {
   };
 
   test.each([
-    [
-      "a callback",
-      () => Yielded([1], Yielded.resolve(Yielded.map(hang)), aborting()),
-    ],
+    ["a callback", () => Yielded([1], Yielded.map(hang), aborting())],
     [
       "a block",
       () =>
         Yielded(
           [1, 2, 3],
-          Yielded.compose(Yielded.resolve(Yielded.map(hang)), {
+          Yielded.compose(Yielded.map(hang), {
             concurrent: [2, "unordered"],
           }),
           aborting(),
@@ -150,12 +147,10 @@ describe("async work", () => {
     const controller = new AbortController();
     const result = Yielded(
       [1],
-      Yielded.resolve(
-        Yielded.map(() => {
-          controller.abort("enough");
-          return hang();
-        }),
-      ),
+      Yielded.map(() => {
+        controller.abort("enough");
+        return hang();
+      }),
       { signal: controller.signal },
     ).toArray();
     await expect(result).rejects.toBe("enough");
@@ -195,7 +190,7 @@ describe("async work", () => {
     try {
       const fail = () =>
         later(undefined, 15).then(() => Promise.reject("late"));
-      const failing = Yielded.resolve(Yielded.map(fail));
+      const failing = Yielded.map(fail);
       await expect(Yielded([1], failing, aborting()).toArray()).rejects.toBe(
         "enough",
       );
@@ -220,7 +215,7 @@ describe("async work", () => {
     const { signal } = new AbortController();
     const added = vi.spyOn(signal, "addEventListener");
     const listeners = () => getEventListeners(signal, "abort").length;
-    const double = Yielded.resolve(Yielded.map((n: number) => later(n * 2)));
+    const double = Yielded.map((n: number) => later(n * 2));
     const create = () => Yielded([1, 2, 3], double, { signal });
 
     const read = create();
@@ -257,9 +252,12 @@ describe("async work", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.compose(Yielded.resolve(Yielded.map((n) => later(n, 10))), {
-        concurrent: [2, "unordered"],
-      }),
+      Yielded.compose(
+        Yielded.map((n) => later(n, 10)),
+        {
+          concurrent: [2, "unordered"],
+        },
+      ),
       { signal: controller.signal },
     ).consume();
     setTimeout(() => controller.abort(), 35);
@@ -284,13 +282,6 @@ describe("async work", () => {
           concurrent: 1,
         }),
     ],
-    [
-      "a block in a resolve",
-      (count: number, ...operators: ICreateOperator<any>[]) =>
-        Yielded.resolve(
-          compose(...operators, { concurrent: [count, "unordered"] }),
-        ),
-    ],
   ] as [
     string,
     (
@@ -305,14 +296,12 @@ describe("async work", () => {
       const calls: string[] = [];
       const settled: number[] = [];
       const step = (name: string) =>
-        Yielded.resolve(
-          Yielded.map(async (n: number) => {
-            calls.push(`${name} ${n}`);
-            await later(undefined, n * 20);
-            settled.push(n);
-            return n;
-          }),
-        );
+        Yielded.map(async (n: number) => {
+          calls.push(`${name} ${n}`);
+          await later(undefined, n * 20);
+          settled.push(n);
+          return n;
+        });
       const result = Yielded(source, block(2, step("first"), step("second")), {
         signal: controller.signal,
       }).toArray();

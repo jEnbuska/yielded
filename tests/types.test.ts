@@ -62,38 +62,61 @@ describe("operators", () => {
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
-  test("a Promise stays a Promise without a resolve", () => {
+  test("a mapper's Promise<T> gives T", () => {
     const result = Yielded(
       [1, 2],
       Yielded.map((n) => Promise.resolve(n)),
     );
-    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<Promise<number>>>();
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
+    const either = Yielded(
+      [1, 2],
+      Yielded.map((n) => (n > 1 ? n : Promise.resolve(String(n)))),
+    );
+    expectTypeOf(either).toEqualTypeOf<IYieldedPipeline<number | string>>();
+    const pairs = Yielded(
+      [1, 2],
+      Yielded.mapPairwise(async (a, b) => a < b),
+    );
+    expectTypeOf(pairs).toEqualTypeOf<IYieldedPipeline<boolean>>();
   });
 
-  test("resolve gives T for Promise<T>, and its callback needs no annotation", () => {
+  test("flatMap gives T for a Promise of its items, and for items that are one", () => {
+    const promised = Yielded(
+      [1, 2],
+      Yielded.flatMap(async (n) => [String(n)]),
+    );
+    expectTypeOf(promised).toEqualTypeOf<IYieldedPipeline<string>>();
+    const items = Yielded(
+      [1, 2],
+      Yielded.flatMap((n) => [Promise.resolve(n)]),
+    );
+    expectTypeOf(items).toEqualTypeOf<IYieldedPipeline<number>>();
+    const flat = Yielded([[Promise.resolve(1)]], Yielded.flat());
+    expectTypeOf(flat).toEqualTypeOf<IYieldedPipeline<number>>();
+  });
+
+  test("the operator after a Promise<T> gets T, and its callback needs no annotation", () => {
     const result = Yielded(
       [1, 2],
-      Yielded.resolve(Yielded.map((n) => Promise.resolve(String(n)))),
+      Yielded.map((n) => Promise.resolve(String(n))),
       Yielded.map((text) => text.length),
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
-  test("a map after a resolve isn't awaited", () => {
-    const result = Yielded(
-      [1],
-      Yielded.resolve(Yielded.map((n) => n + 1)),
-      Yielded.map((n) => Promise.resolve(n)),
-    );
-    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<Promise<number>>>();
+  test("a source's Promise<T> gives T", () => {
+    const result = Yielded([Promise.resolve(1), 2]);
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
+    const taken = Yielded([Promise.resolve("a")], Yielded.take(1));
+    expectTypeOf(taken).toEqualTypeOf<IYieldedPipeline<string>>();
   });
 
-  test("resolve keeps what filter, tap and take give", () => {
+  test("filter and tap take an async callback, and give the item's type", () => {
     const result = Yielded(
       ["a"],
-      Yielded.resolve(Yielded.filter(async (text) => text.length > 0)),
-      Yielded.resolve(Yielded.tap(async (text) => text.trim())),
-      Yielded.resolve(Yielded.take(1)),
+      Yielded.filter(async (text) => text.length > 0),
+      Yielded.tap(async (text) => text.trim()),
+      Yielded.take(1),
       Yielded.map((text) => text.length),
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
@@ -210,7 +233,7 @@ describe("compose", () => {
       ["a", "b"],
       Yielded.map((url) => url.trim()),
       Yielded.compose(
-        Yielded.resolve(Yielded.map((url) => load(url))),
+        Yielded.map((url) => load(url)),
         Yielded.filter((response) => response.ok),
         Yielded.map((response) => response.size),
         { concurrent: 3 },
@@ -220,7 +243,7 @@ describe("compose", () => {
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
-  test("a block without a resolve keeps its types", () => {
+  test("a block of operators that give no Promise keeps its types", () => {
     const result = Yielded(
       [1],
       Yielded.compose(
@@ -242,7 +265,7 @@ describe("compose", () => {
 
   test("takes what its first operator takes and gives what its last one gives", () => {
     const block = Yielded.compose(
-      Yielded.resolve(Yielded.map(load)),
+      Yielded.map(load),
       Yielded.map((response) => response.size),
       { concurrent: 2 },
     );
@@ -281,13 +304,16 @@ describe("compose", () => {
     );
   });
 
-  test("a block in a block, and a block in a resolve", () => {
+  test("a block in a block, and an operator after a block", () => {
     const nested = Yielded(
       ["a"],
       Yielded.compose(
-        Yielded.compose(Yielded.resolve(Yielded.map((url) => load(url))), {
-          concurrent: 2,
-        }),
+        Yielded.compose(
+          Yielded.map((url) => load(url)),
+          {
+            concurrent: 2,
+          },
+        ),
         Yielded.map((response) => response.size),
         { concurrent: 3 },
       ),
@@ -295,11 +321,9 @@ describe("compose", () => {
     expectTypeOf(nested).toEqualTypeOf<IYieldedPipeline<number>>();
     const resolved = Yielded(
       ["a"],
-      Yielded.resolve(
-        Yielded.compose(
-          Yielded.map((url) => load(url)),
-          { concurrent: 3 },
-        ),
+      Yielded.compose(
+        Yielded.map((url) => load(url)),
+        { concurrent: 3 },
       ),
       Yielded.map((response) => response.size),
     );
@@ -312,7 +336,7 @@ describe("compose", () => {
       ["a", 1],
       Yielded.compose(
         Yielded.filter(isText),
-        Yielded.resolve(Yielded.filter(async (text) => text.length > 0)),
+        Yielded.filter(async (text) => text.length > 0),
         { concurrent: 3 },
       ),
     );

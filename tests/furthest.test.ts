@@ -12,8 +12,7 @@ async function* slowly(items: number[], ms: number, log: string[]) {
     yield item;
   }
 }
-const take = (ms: number) =>
-  Yielded.resolve(Yielded.map((n: number) => later(n, ms)));
+const take = (ms: number) => Yielded.map((n: number) => later(n, ms));
 
 describe.each(["unordered", "many-per-step"] as const)(
   "the work furthest down goes on first, with order: %j",
@@ -83,10 +82,10 @@ describe.each(["unordered", "many-per-step"] as const)(
           };
         const result = Yielded(
           [1, 2],
-          Yielded.resolve(Yielded.map(gated(2, 0, ms))),
+          Yielded.map(gated(2, 0, ms)),
           Yielded.tap((n) => log.push(`before the block ${n}`)),
           Yielded.compose(
-            Yielded.resolve(Yielded.map(gated(1, 0, 10 - ms))),
+            Yielded.map(gated(1, 0, 10 - ms)),
             Yielded.tap((n) => log.push(`in the block ${n}`)),
             { concurrent: [2, order] },
           ),
@@ -109,12 +108,10 @@ describe.each(["unordered", "many-per-step"] as const)(
     test("the items in a block go on while the pipeline's reader is busy", async () => {
       const log: string[] = [];
       const step = (name: string) =>
-        Yielded.resolve(
-          Yielded.map((n: number) => {
-            log.push(`${name} ${n}`);
-            return later(n, 5);
-          }),
-        );
+        Yielded.map((n: number) => {
+          log.push(`${name} ${n}`);
+          return later(n, 5);
+        });
       const pipeline = Yielded(
         [1, 2],
         Yielded.compose(step("first"), step("second"), step("third"), {
@@ -160,7 +157,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         Yielded.take(1),
         // Still busy when the read fails.
         Yielded.batch(() => true),
-        Yielded.resolve(Yielded.map((group) => later(group, 60))),
+        Yielded.map((group) => later(group, 60)),
       ).toArray();
       expect(result).toEqual([[1]]);
     });

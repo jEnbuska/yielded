@@ -35,20 +35,16 @@ const independent: IKinds = {
   filter: (n) => Yielded.filter((item) => sum(item) % 4 !== n),
   flatMap: (n) => Yielded.flatMap((item) => Array(n).fill(item)),
   tap: () => Yielded.tap(() => undefined),
-  slowMap: () => Yielded.resolve(Yielded.map((item) => slowly(item, item))),
+  slowMap: () => Yielded.map((item) => slowly(item, item)),
   slowFilter: (n) =>
-    Yielded.resolve(
-      Yielded.filter((item) => slowly(item, sum(item) % 5 !== n)),
-    ),
-  slowTap: () => Yielded.resolve(Yielded.tap((item) => slowly(item, item))),
+    Yielded.filter((item) => slowly(item, sum(item) % 5 !== n)),
+  slowTap: () => Yielded.tap((item) => slowly(item, item)),
 };
 /** Those that fail for some items. */
 const failing: IKinds = {
   failingMap: () => Yielded.map(failAt),
   slowFailingMap: () =>
-    Yielded.resolve(
-      Yielded.map(async (item) => failAt(await slowly(item, item))),
-    ),
+    Yielded.map(async (item) => failAt(await slowly(item, item))),
 };
 /** Those that remember something, so they need the items in order. */
 const remembering: IKinds = {
@@ -58,22 +54,16 @@ const remembering: IKinds = {
   dropLast: (n) => Yielded.dropLast(n),
   mapPairwise: () => Yielded.mapPairwise((before, next) => [before, next]),
   slowPairwise: () =>
-    Yielded.resolve(
-      Yielded.mapPairwise((before, next) => slowly(next, [before, next])),
-    ),
+    Yielded.mapPairwise((before, next) => slowly(next, [before, next])),
 };
 /** Those that run only with one item per step. */
 const onePerStep: IKinds = {
   takeWhile: (n) => Yielded.takeWhile((item) => sum(item) < 12 + n),
   slowTakeWhile: (n) =>
-    Yielded.resolve(
-      Yielded.takeWhile((item) => slowly(item, sum(item) < 10 + n)),
-    ),
+    Yielded.takeWhile((item) => slowly(item, sum(item) < 10 + n)),
   batch: (n) => Yielded.batch((group) => group.length < n + 1),
   slowBatch: (n) =>
-    Yielded.resolve(
-      Yielded.batch((group, next) => slowly(next, group.length < n + 1)),
-    ),
+    Yielded.batch((group, next) => slowly(next, group.length < n + 1)),
 };
 const kinds = { ...independent, ...failing, ...remembering, ...onePerStep };
 

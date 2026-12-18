@@ -17,18 +17,16 @@ const inOrder: IYieldedOrder[] = ["many-per-step", "one-per-step"];
 const noOvertaking: IYieldedOrder[] = ["many-per-step", "one-per-step"];
 
 const wait = (n: number) => later(n, n);
-const waiting = () => Yielded.resolve(Yielded.map(wait));
+const waiting = () => Yielded.map(wait);
 
 /** A mapper that takes `ms(n)` and notes when each item starts and ends. */
 function noted(name: string, log: string[], ms: (n: number) => number) {
-  return Yielded.resolve(
-    Yielded.map(async (n: number) => {
-      log.push(`${name} ${n} starts`);
-      await later(undefined, ms(n));
-      log.push(`${name} ${n} ends`);
-      return n;
-    }),
-  );
+  return Yielded.map(async (n: number) => {
+    log.push(`${name} ${n} starts`);
+    await later(undefined, ms(n));
+    log.push(`${name} ${n} ends`);
+    return n;
+  });
 }
 
 describe.each(inOrder)("order: %j", (order) => {
@@ -45,7 +43,7 @@ describe.each(inOrder)("order: %j", (order) => {
     const result = Yielded(
       [30, 5, 20, 1, 10],
       waiting(),
-      Yielded.resolve(Yielded.filter((n) => later(n !== 20, 30 - n))),
+      Yielded.filter((n) => later(n !== 20, 30 - n)),
       Yielded.flatMap((n) => [n, -n]),
       options,
     ).toArray();
@@ -57,12 +55,10 @@ describe.each(inOrder)("order: %j", (order) => {
     const error = new Error("3");
     const pipeline = Yielded(
       source,
-      Yielded.resolve(
-        Yielded.map(async (n) => {
-          if (n === 3) throw error;
-          return later(n, 20);
-        }),
-      ),
+      Yielded.map(async (n) => {
+        if (n === 3) throw error;
+        return later(n, 20);
+      }),
       options,
     );
     const items: number[] = [];
@@ -78,9 +74,7 @@ describe.each(inOrder)("order: %j", (order) => {
   test("an error nobody gets to is no error", async () => {
     const pipeline = Yielded(
       [1, 2, 3],
-      Yielded.resolve(
-        Yielded.map((n) => (n === 2 ? Promise.reject(n) : later(n, 10))),
-      ),
+      Yielded.map((n) => (n === 2 ? Promise.reject(n) : later(n, 10))),
       options,
     );
     expect(await pipeline.first()).toBe(1);
@@ -96,7 +90,7 @@ describe.each(inOrder)("order: %j", (order) => {
           if (n === failing) throw new Error("never needed");
           return n;
         }),
-        Yielded.resolve(Yielded.map((n) => later(n, 5))),
+        Yielded.map((n) => later(n, 5)),
         Yielded.take(2),
         { concurrent: [4, order] },
       ).toArray();
@@ -111,7 +105,7 @@ describe.each(inOrder)("order: %j", (order) => {
     const result = Yielded(
       source,
       Yielded.compose(
-        Yielded.resolve(Yielded.map((n) => later(n, 5))),
+        Yielded.map((n) => later(n, 5)),
         options,
       ),
       Yielded.take(2),
@@ -147,15 +141,13 @@ describe.each(inOrder)("order: %j", (order) => {
     expect(await Yielded([], all()).toArray()).toEqual([]);
   });
 
-  test("works in itself, in a resolve, and from the beginning each time", async () => {
+  test("works in itself, with a Promise, and from the beginning each time", async () => {
     const source = [12, 3, 8, 1];
     const inner = Yielded.compose(waiting(), { concurrent: [2, order] });
     const outer = Yielded.compose(inner, waiting(), options);
     expect(await Yielded(source, outer).toArray()).toEqual(source);
     expect(await Yielded(source, outer).toArray()).toEqual(source);
-    const resolved = Yielded.resolve(
-      Yielded.compose(Yielded.map(wait), options),
-    );
+    const resolved = Yielded.compose(Yielded.map(wait), options);
     expect(await Yielded(source, resolved).toArray()).toEqual(source);
   });
 
@@ -170,7 +162,7 @@ describe.each(inOrder)("order: %j", (order) => {
     })();
     await Yielded(
       source,
-      Yielded.resolve(Yielded.map((n) => later(n, 2))),
+      Yielded.map((n) => later(n, 2)),
       options,
     ).forEach((n) => log.push(`out ${n}`));
     expect(log).toEqual([1, 2, 3].flatMap((n) => [`read ${n}`, `out ${n}`]));
@@ -181,7 +173,7 @@ describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
   const source = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   // Later items are often quicker than earlier ones.
   const uneven = (): ICreateOperator<any> =>
-    Yielded.resolve(Yielded.map((n) => later(n, (Number(n) * 7) % 10)));
+    Yielded.map((n) => later(n, (Number(n) * 7) % 10));
 
   test.each([
     ["take", () => Yielded.take(4)],
@@ -195,7 +187,7 @@ describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
       () =>
         Yielded.compose(
           Yielded.filter((n: number) => n !== 2),
-          Yielded.resolve(Yielded.filter((n) => later(n % 3 !== 0, 9 - n))),
+          Yielded.filter((n) => later(n % 3 !== 0, 9 - n)),
         ),
     ],
   ] as [string, () => ICreateOperator<any>][])(
@@ -234,7 +226,7 @@ describe.each(noOvertaking)("order: %j, when an operator returns", (order) => {
       const { source, log } = tracked();
       const result = Yielded(
         source,
-        Yielded.resolve(Yielded.map((n) => later(n, 9 - n))),
+        Yielded.map((n) => later(n, 9 - n)),
         Yielded.take(size),
         { concurrent: [5, order] },
       );
@@ -260,7 +252,7 @@ describe.each(noOvertaking)("order: %j, when an operator returns", (order) => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.resolve(Yielded.map((n) => later(n, 5))),
+      Yielded.map((n) => later(n, 5)),
       once,
       { concurrent: [3, order] },
     );
@@ -299,8 +291,8 @@ describe('order: "many-per-step"', () => {
     const cached = (n: number) => (n === 1 ? later(n, 20) : n);
     const result = Yielded(
       [1, 2, 3],
-      Yielded.resolve(Yielded.map(cached)),
-      Yielded.resolve(Yielded.filter((n) => cached(n))),
+      Yielded.map(cached),
+      Yielded.filter((n) => cached(n)),
       Yielded.tap((n) => log.push(n)),
       options,
     ).toArray();
@@ -315,14 +307,12 @@ describe('order: "many-per-step"', () => {
         [1, 2, 3],
         waiting(),
         Yielded.flatMap((n) => [n, n, n, n]),
-        Yielded.resolve(
-          Yielded.map(async (n) => {
-            running.most = Math.max(running.most, ++running.now);
-            await later(undefined, 4);
-            running.now--;
-            return n;
-          }),
-        ),
+        Yielded.map(async (n) => {
+          running.most = Math.max(running.most, ++running.now);
+          await later(undefined, 4);
+          running.now--;
+          return n;
+        }),
         { concurrent: [concurrent, "many-per-step"] },
       ).toArray();
       expect(await result).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
@@ -377,14 +367,12 @@ describe('order: "one-per-step"', () => {
     const run = async (count: number) => {
       const running = { now: 0, most: 0 };
       const work = () =>
-        Yielded.resolve(
-          Yielded.map(async (n: number) => {
-            running.most = Math.max(running.most, ++running.now);
-            await later(undefined, 5);
-            running.now--;
-            return n;
-          }),
-        );
+        Yielded.map(async (n: number) => {
+          running.most = Math.max(running.most, ++running.now);
+          await later(undefined, 5);
+          running.now--;
+          return n;
+        });
       await Yielded([1, 2, 3, 4, 5, 6], work(), work(), work(), work(), {
         concurrent: [count, "one-per-step"],
       }).consume();
@@ -401,7 +389,7 @@ describe('order: "one-per-step"', () => {
     const pipeline = Yielded(
       source,
       Yielded.map((n) => n),
-      Yielded.resolve(Yielded.map((n) => later(n, 30))),
+      Yielded.map((n) => later(n, 30)),
       { concurrent: [2, "one-per-step"] },
     );
     const first = pipeline.next();
@@ -420,7 +408,7 @@ describe.each(inOrder)("a block with order: %j in another", (order) => {
     async (inner) => {
       const source = Array.from({ length: 15 }, (_, n) => n);
       const uneven = (by: number) =>
-        Yielded.resolve(Yielded.map((n: number) => later(n, (n * by) % 9)));
+        Yielded.map((n: number) => later(n, (n * by) % 9));
       const block = () =>
         Yielded.compose(uneven(5), uneven(2), { concurrent: [3, inner] });
       for (const concurrent of [2, 5]) {
@@ -429,7 +417,7 @@ describe.each(inOrder)("a block with order: %j in another", (order) => {
         });
         expect(await result.toArray()).toEqual(source);
       }
-      const alone = Yielded(source, Yielded.resolve(block()), {
+      const alone = Yielded(source, block(), {
         concurrent: 1,
       });
       expect(await alone.toArray()).toEqual(source);
@@ -450,14 +438,12 @@ describe('order: "unordered"', () => {
         }
       };
       const uneven = (by: number) =>
-        Yielded.resolve(Yielded.map((n: number) => later(n, (n * by) % 9)));
+        Yielded.map((n: number) => later(n, (n * by) % 9));
       const inner = () =>
-        Yielded.resolve(
-          Yielded.compose(
-            uneven(5),
-            Yielded.map((n) => later(n, (n * 2) % 7)),
-            { concurrent: [4, order] },
-          ),
+        Yielded.compose(
+          uneven(5),
+          Yielded.map((n) => later(n, (n * 2) % 7)),
+          { concurrent: [4, order] },
         );
       for (const concurrent of [2, 4]) {
         const result = await Yielded(slowly(), inner(), uneven(7), inner(), {
@@ -470,19 +456,19 @@ describe('order: "unordered"', () => {
 });
 
 describe.each(["unordered", "many-per-step", "one-per-step"] as const)(
-  "a resolve around a block with order: %j",
+  "a block whose last operator gives a Promise, with order: %j",
   (order) => {
     test("awaits what it gives while the items in it go on", async () => {
       const source = Array.from({ length: 12 }, (_, n) => n);
       const block = Yielded.compose(
-        Yielded.resolve(Yielded.map((n: number) => later(n, (n * 5) % 7))),
-        // What the block gives is awaited outside it.
+        Yielded.map((n: number) => later(n, (n * 5) % 7)),
+        // What the block gives is awaited in it, before it gives it on.
         Yielded.map((n) => later(n, (n * 3) % 8)),
         { concurrent: [4, order] },
       );
-      const alone = await Yielded(source, Yielded.resolve(block)).toArray();
+      const alone = await Yielded(source, block).toArray();
       expect(alone.toSorted((a, b) => a - b)).toEqual(source);
-      const inBlock = await Yielded(source, Yielded.resolve(block), {
+      const inBlock = await Yielded(source, block, {
         concurrent: [2, order],
       }).toArray();
       expect(inBlock.toSorted((a, b) => a - b)).toEqual(source);
@@ -494,13 +480,10 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
   const source = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const pairs = [[1, 2], [3, 4], [5, 6], [7, 8], [9]];
   // Later items are often quicker than earlier ones.
-  const uneven = () =>
-    Yielded.resolve(Yielded.map((n: number) => later(n, (n * 7) % 10)));
+  const uneven = () => Yielded.map((n: number) => later(n, (n * 7) % 10));
   const inPairs = () => Yielded.batch((group: number[]) => group.length < 2);
   const awaited = () =>
-    Yielded.resolve(
-      Yielded.batch((group: number[]) => later(group.length < 2, 3)),
-    );
+    Yielded.batch((group: number[]) => later(group.length < 2, 3));
   const upToFive = () => Yielded.takeWhile((n: number) => n !== 5);
 
   describe.each([
@@ -579,7 +562,7 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
     const result = Yielded(
       source,
       inPairs(),
-      Yielded.resolve(Yielded.map((group) => later(group, 10))),
+      Yielded.map((group) => later(group, 10)),
       { concurrent: [4, "one-per-step"] },
     );
     expect(await result.toArray()).toEqual(pairs);
@@ -589,8 +572,8 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.resolve(Yielded.map((n) => later(n, 5))),
-      Yielded.resolve(Yielded.takeWhile((n) => later(n < 3, 5))),
+      Yielded.map((n) => later(n, 5)),
+      Yielded.takeWhile((n) => later(n < 3, 5)),
       { concurrent: [4, "one-per-step"] },
     );
     expect(await result.toArray()).toEqual([1, 2]);

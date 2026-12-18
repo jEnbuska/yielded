@@ -6,7 +6,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 
 - [`operators.test.ts`](operators.test.ts): what each operator gives, and what its arguments throw.
 - [`resolvers.test.ts`](resolvers.test.ts): what each resolver returns, and that one that has its answer closes the source.
-- [`runner.test.ts`](runner.test.ts): what the runner itself decides: its sources, what it reads and closes, that only `Yielded.resolve(…)` awaits, where errors go, that what a caller's own operator can do, and the pipeline as an async iterator.
+- [`runner.test.ts`](runner.test.ts): what the runner itself decides: its sources, what it reads and closes, that a `Promise` is awaited before the next operator reads it, where errors go, that what a caller's own operator can do, and the pipeline as an async iterator.
 - [`compose.test.ts`](compose.test.ts): `Yielded.compose(…)`: what it gives without options, using it again, and with `{ concurrent }` the order, how many items are in flight, what its copies share, reading ahead, when it reads and gives, errors.
 - [`orders.test.ts`](orders.test.ts): the order in `concurrent: [count, order]`: what each order gives, and which items overtake which.
 - [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the work furthest down.
@@ -18,7 +18,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 ## Writing a test
 
 - An operator or a resolver is tested over both kinds of source with `describe.each(sources)` from [`utils.ts`](utils.ts): `pipe(items, …operators)` reads them from an array, and from an async iterable.
-- An operator with a callback is tested in a `Yielded.resolve(…)` too, with a callback that returns a `Promise`.
+- An operator with a callback is tested with a callback that returns a `Promise` too.
 - `tracked()` and `trackedAsync()` give a source that counts its `reads` and tells when it's `closed`, over given items or without end. Use them for anything about laziness, reading ahead or closing. `gathered()` is an operator that holds every item and gives them at the end of the source, for tests of that in the orders `batch` refuses.
 - `later(value, ms)` is a `Promise` that resolves after a delay.
 - Type a case's callback parameters (`(n: number) => n * 2`) where `pipe` is used, since it is untyped.

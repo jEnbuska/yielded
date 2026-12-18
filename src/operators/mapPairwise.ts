@@ -7,8 +7,8 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  * `Promise` it returns is awaited.
  */
 export function mapPairwise<T, TOut>(
-  mapper: (previous: T, next: T) => TOut | PromiseLike<TOut>,
-): ICreateOperator<T, TOut> {
+  mapper: (previous: T, next: T) => TOut,
+): ICreateOperator<T, Awaited<TOut>> {
   assertIsCallback("mapPairwise", "mapper", mapper);
   return function createMapPairwise() {
     /** In an object, because an item can be `undefined`. */
@@ -18,7 +18,10 @@ export function mapPairwise<T, TOut>(
         const next = yield { type: "READ" };
         const before = previous;
         previous = { data: next };
-        if (before) yield { type: "WRITE", data: mapper(before.data, next) };
+        if (!before) continue;
+        const data = mapper(before.data, next);
+        // The runner awaits it, which the types can't follow.
+        yield { type: "WRITE", data: data as Awaited<TOut> };
       }
     };
   };
