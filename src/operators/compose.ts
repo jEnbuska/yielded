@@ -1,8 +1,7 @@
 import { runBlock } from "../crews/block.ts";
-import { startCrew, toCountAndOrder } from "../crews/crew.ts";
+import { startCrew } from "../crews/crew.ts";
 import { splitOptions } from "../runner/options.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
-import type { IYieldedComposeOptions } from "../types.ts";
 import { assertIsCallback } from "../utils/callback.ts";
 
 /**
@@ -21,8 +20,7 @@ import { assertIsCallback } from "../utils/callback.ts";
 export function compose<TIn, TOut>(
   ...rest: unknown[]
 ): ICreateOperator<TIn, TOut> {
-  const { operators, options } = splitOptions<IYieldedComposeOptions>(rest);
-  const [count, order] = toCountAndOrder(options?.concurrent);
+  const { operators, concurrent, order } = splitOptions(rest);
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }
@@ -32,7 +30,12 @@ export function compose<TIn, TOut>(
     const copies = operators.map((operator) => operator(pipelineOptions));
     return function* runCompose(self) {
       const { onReady } = self;
-      const crew = startCrew({ operators: copies, count, order, onReady });
+      const crew = startCrew({
+        operators: copies,
+        concurrent,
+        order,
+        onReady,
+      });
       yield* runBlock(crew, self);
     };
   };

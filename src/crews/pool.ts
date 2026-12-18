@@ -5,16 +5,16 @@ import type { ICrew, ICrewOptions } from "./crew.ts";
 type IWorker = { runner: IRunner; failure?: { error: unknown } };
 
 /**
- * Several runners, up to `count`, each with its own copy of the operators and
+ * Several runners, up to `concurrent`, each with its own copy of the operators and
  * one item at a time. They overtake each other, because none waits for another.
  *
  * - the order `"none"`: what is ready goes out;
  * - the order `"output"`: what is ready waits until everything before it is out,
- *   and its runner with it. So no more than `count` items are ever held.
+ *   and its runner with it. So no more than `concurrent` items are ever held.
  */
 export function createPool({
   operators,
-  count,
+  concurrent,
   order,
   onReady,
 }: ICrewOptions): ICrew {
@@ -101,7 +101,7 @@ export function createPool({
         const [worker, furthest] = [its, turn];
         return { at: turn.at, take: () => goOn(worker, furthest) };
       }
-      const canStart = !isEnded && !hasFailed && started < count;
+      const canStart = !isEnded && !hasFailed && started < concurrent;
       if (!canStart || free.length > 0 || output()) return undefined;
       return { at: 0, take: () => start().runner.ask() };
     },

@@ -39,7 +39,7 @@ Where things are:
 - `Yielded.ts`: the `Yielded` function, with the list of operators.
 - `overloads.ts`: the typed signatures, for up to 30 operators. Its header says why they are overloads and why the longest comes first.
 - `types.ts`: the public types of the source, the options and the pipeline with its resolvers.
-- `runner/`: the pipeline, with its source, its signal and whose turn it is (`pipeline.ts`), the protocol (`protocol.ts`), a copy of an operator (`copy.ts`), what takes items through them (`runner.ts`), which arguments are the options (`options.ts`), what counts as a source and as a `signal`, and how a source is read and closed (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
+- `runner/`: the pipeline, with its source, its signal and whose turn it is (`pipeline.ts`), the protocol (`protocol.ts`), a copy of an operator (`copy.ts`), what takes items through them (`runner.ts`), which arguments are the options, and what they are when they aren't given (`options.ts`), what counts as a source and as a `signal`, and how a source is read and closed (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
 - `crews/`: what takes several items through the operators at once (`crew.ts`, with `solo.ts`, `pool.ts` and `line.ts`), and a crew as an operator (`block.ts`).
 - `operators/`, `resolvers/`: one generator per operator, and the resolvers grouped by what they do.
 

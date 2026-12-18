@@ -12,7 +12,7 @@ import { createSolo } from "./solo.ts";
 export type ICrewOptions = {
   operators: IRunOperator<any>[];
   /** How many items can be in work at once. */
-  count: number;
+  concurrent: number;
   order: IYieldedOrder;
   /** To be called at once when something can go on that had to wait. */
   onReady(): void;
@@ -23,7 +23,7 @@ export type ICrewOptions = {
   onEnough?(): Promise<unknown> | undefined;
 };
 
-/** Takes items through operators, up to `count` at a time. */
+/** Takes items through operators, up to `concurrent` at a time. */
 export type ICrew = {
   /** What to do next: what the operator furthest down can do. */
   nextTurn(): ITurn | undefined;
@@ -51,7 +51,7 @@ const crews = {
 
 export function startCrew(options: ICrewOptions): ICrew {
   // With one item at a time, every order is the same.
-  if (options.count === 1) return createSolo(options);
+  if (options.concurrent === 1) return createSolo(options);
   return crews[options.order](options);
 }
 

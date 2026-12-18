@@ -1,11 +1,10 @@
 // A pipeline: its source, its signal, and whose turn it is.
-import { startCrew, toCountAndOrder, type ICrew } from "../crews/crew.ts";
-import type { IYieldedOptions } from "../types.ts";
+import { startCrew, type ICrew } from "../crews/crew.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import { splitOptions } from "./options.ts";
 import type { IOperatorInput } from "./protocol.ts";
 import { createResult } from "./result.ts";
-import { assertIsAbortSignal, isIterator, openSource } from "./source.ts";
+import { isIterator, openSource } from "./source.ts";
 
 /**
  * The pipeline: a source, a signal, and a crew that takes the items through
@@ -17,12 +16,7 @@ import { assertIsAbortSignal, isIterator, openSource } from "./source.ts";
  * item at a time, the next one is begun only when it's asked for.
  */
 export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
-  const { operators, options } = splitOptions<IYieldedOptions>(rest);
-  // Without one, a signal of its own that nothing aborts: a shared one would
-  // hold on to the listener of each pipeline that isn't read to its end.
-  const { signal = new AbortController().signal, concurrent } = options ?? {};
-  assertIsAbortSignal(signal);
-  const [count, order] = toCountAndOrder(concurrent);
+  const { operators, concurrent, order, signal } = splitOptions(rest);
 
   /** The `next()` that is running. */
   let reading: PromiseWithResolvers<IOperatorInput> | undefined;
@@ -81,7 +75,7 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
   const crew = start(source, () =>
     startCrew({
       operators: operators.map((operator) => operator({ signal })),
-      count,
+      concurrent,
       order,
       onReady: schedule,
       onEnough: () => closeSource(),

@@ -39,7 +39,7 @@ const isDone = (station: IStation) => copiesOf(station).length === 0;
  * another. An operator goes on by itself as soon as its item is taken.
  *
  * - the order `"steps"`: an operator can have several items, a copy for each, but
- *   only the first one in it goes on to the next. Up to `count` are in work;
+ *   only the first one in it goes on to the next. Up to `concurrent` are in work;
  * - the order `"one-per-step"`: there is one copy of each operator, with one item.
  *
  * What the copies of an operator share, such as what `take` has left, is used
@@ -47,7 +47,7 @@ const isDone = (station: IStation) => copiesOf(station).length === 0;
  */
 export function createLine({
   operators,
-  count,
+  concurrent,
   order,
   onReady,
   onEnough,
@@ -70,12 +70,12 @@ export function createLine({
   /** Whether one more item can be in work, at operator `index` or after it. */
   const hasRoom = (index: number) => {
     const inWork = stations.reduce((sum, { busy }) => sum + busy.length, 0);
-    if (index === 0) return inWork < count;
+    if (index === 0) return inWork < concurrent;
     // One that waits for the next operator to take its item doesn't count
     // then: it may have many to give, and has to get rid of them.
     const waiting = stations.filter(({ busy }) => busy[0]?.state === "holding");
     return (
-      inWork - waiting.length < count ||
+      inWork - waiting.length < concurrent ||
       stations.slice(index).every(({ busy }) => busy.length === 0)
     );
   };
