@@ -15,9 +15,10 @@ const loadUser = async (id) => ({ id, active: id !== 2 });
 
 await Yielded(
   [1, 2, 3],
-  Yielded.compose(Yielded.map(loadUser), { concurrent: 2 }),
+  Yielded.map(loadUser),
   Yielded.filter((user) => user.active),
   Yielded.map((user) => user.id),
+  { concurrent: 2 },
 ).toArray();
 // => [1, 3]
 ```
@@ -26,7 +27,7 @@ await Yielded(
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
 - **Awaits for you:** a `Promise` an operator's callback returns is awaited before the next operator gets it.
-- **Concurrent where you say so:** `Yielded.compose(…operators, { concurrent })` runs any operators on several items at once and gives the same as one at a time. `{ concurrent: [count, order] }` lets items overtake each other.
+- **Concurrent where you say so:** `Yielded(source, …operators, { concurrent })` runs the operators on several items at once and gives the same as one at a time. `{ concurrent: [count, order] }` lets items overtake each other, and `Yielded.compose(…operators, { concurrent })` gives some of the operators a count of their own.
 - **Reusable:** a composed operator has a name, and works in any pipeline.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
@@ -170,7 +171,7 @@ await Yielded(["tea", "milk", "toast"], startingWith("t")).toArray();
 
 ### `{ concurrent }` runs several items at once
 
-With `{ concurrent: count }`, a composed operator works on up to `count` items at once. It gives what it gives with one item at a time, in the same order, only sooner. `count` is an integer from 1, the default, to 50.
+With `{ concurrent: count }` as its last argument, a pipeline works on up to `count` items at once. It gives what it gives with one item at a time, in the same order, only sooner. `count` is an integer from 1, the default, to 50.
 
 ```ts
 const wait = async (ms) => {
@@ -179,21 +180,26 @@ const wait = async (ms) => {
 };
 
 // The three waits run at once: about 30 ms, where one at a time takes 60.
-await Yielded(
-  [30, 10, 20],
-  Yielded.compose(Yielded.map(wait), { concurrent: 3 }),
-).toArray();
-// => [30, 10, 20]
-```
-
-`Yielded(source, …operators, { concurrent: count })` does the same with all of the pipeline's operators:
-
-```ts
 await Yielded([30, 10, 20], Yielded.map(wait), {
   concurrent: 3,
 }).toArray();
 // => [30, 10, 20]
 ```
+
+`Yielded.compose(…operators, { concurrent: count })` gives its operators a count of their own, apart from the pipeline's:
+
+```ts
+// Up to three waits at once, whatever the pipeline's own operators do.
+await Yielded(
+  [30, 10, 20],
+  Yielded.compose(Yielded.map(wait), { concurrent: 3 }),
+  Yielded.map((ms) => `waited ${ms}`),
+  { concurrent: 2 },
+).toArray();
+// => ["waited 30", "waited 10", "waited 20"]
+```
+
+A composed operator with a count above 1 needs a `concurrent` of 2 or more around it, in the pipeline or in the composed operator it is in, and an order other than `"unordered"` there (below). One of those runners stays with it while it has an item, so a single one could never give it a second item. `Yielded(…)` throws a `TypeError` at once otherwise. For the same reason `flat` and `flatMap`, which can give more items than they get, throw in a composed operator that a single runner runs.
 
 Several items can be in the same operator at once, but none goes on to the next operator before an earlier one. So an operator that remembers something, such as `take`, `drop` or a callback's `index`, works as it does with one item at a time, an async predicate included:
 
@@ -439,7 +445,7 @@ Earlier versions chained methods on `Yielded.from(source)`. The operators and re
 | `Yielded.from(source, { signal })`      | `Yielded(source, …operators, { signal })`                           |
 | `.awaited().map(asyncFn)`               | `Yielded.map(asyncFn)`                                              |
 | `.awaited().filter(asyncPredicate)`     | `Yielded.filter(asyncPredicate)`                                    |
-| `.parallel(3).map(asyncFn)`             | `Yielded.compose(Yielded.map(asyncFn), { concurrent: 3 })`          |
+| `.parallel(3).map(asyncFn)`             | `Yielded(source, Yielded.map(asyncFn), { concurrent: 3 })`          |
 | a `Promise` passed on as an item        | it is awaited: no operator is given a `Promise`                     |
 | a sync pipeline's result                | always a `Promise`: `await` it                                      |
 | `for…of` over a sync pipeline           | `for await…of`                                                      |

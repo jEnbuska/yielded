@@ -72,13 +72,13 @@ const traced = (
 const examples: Record<string, () => Pipeline> = {
   "Filter, fetch 2 at once, enrich": () => ({
     ...base,
+    concurrent: 2,
     steps: [
       fnStep("filter", "checkIsExistingUserId"),
       composeStep(2, "", [fnStep("map", "fetchUser")]),
       fnStep("map", "enrichUserDetails"),
     ],
   }),
-  "Decisions: one runner, 2 fetches at once": () => traced(4, 1, 2),
   "Decisions: concurrent 2": () => traced(6, 2, 4),
   "Decisions: concurrent 3": () => traced(6, 3, 4),
   "Decisions: concurrent 4, and 9 items": () => traced(9, 4, 4),
@@ -104,13 +104,14 @@ const examples: Record<string, () => Pipeline> = {
     concurrent: 3,
     steps: [fnStep("map", "slowerForSmall"), fnStep("filter", "isOnline")],
   }),
-  "2 inside 3, unordered: 6 at once": () => ({
+  // A count above 1 needs more than one runner around it, in an order
+  // other than "unordered": `Yielded(…)` throws otherwise.
+  "A composed operator in another: 2 inside 3": () => ({
     ...base,
     size: 12,
+    concurrent: 2,
     steps: [
-      composeStep(3, "unordered", [
-        composeStep(2, "", [fnStep("map", "slowDouble")]),
-      ]),
+      composeStep(3, "", [composeStep(2, "", [fnStep("map", "slowDouble")])]),
     ],
   }),
   "take(2) stops the source early": () => ({
