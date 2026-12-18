@@ -1,8 +1,8 @@
 import { createRunner, type IRunner, type ITurn } from "../runner/runner.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
 
-/** A runner, and the error it failed with. */
-type IWorker = { runner: IRunner; failure?: { error: unknown } };
+/** A runner with its own copy of the operators. */
+type IWorker = { runner: IRunner };
 
 /**
  * Several runners, up to `concurrent`, each with its own copy of the operators and
@@ -37,13 +37,26 @@ export function createPool({
     workers = workers.filter((worker) => !leaving(worker));
   };
 
+  const item = ({ runner }: IWorker) => {
+    const output = runner.output();
+    return output && !output.done ? { data: output.value } : undefined;
+  };
+  /** What a runner gives next: its item, or its error after that. */
+  const outputOf = (worker: IWorker) => item(worker) ?? worker.runner.failure();
+
   /** Finds out what it has after it went on. */
   const place = (worker: IWorker) => {
-    const output = worker.runner.output();
-    if (worker.failure || (output && !output.done)) {
-      if (!ready.includes(worker)) ready.push(worker);
+    const { runner } = worker;
+    if (runner.hasFailed() && !hasFailed) {
+      // Its error goes out after what is ready, and nothing else is begun.
+      hasFailed = true;
+      const stays = (other: IWorker) =>
+        other === worker || ready.includes(other);
+      for (const other of workers) if (!stays(other)) other.runner.close();
+      leave((other) => !stays(other));
     }
-    if (worker.failure || !output?.done) return;
+    if (outputOf(worker) && !ready.includes(worker)) ready.push(worker);
+    if (runner.hasFailed() || !runner.output()?.done) return;
     leave((other) => other === worker);
     // An operator in it has returned by itself, so it needs no new item.
     // The runners that have one go on.
@@ -52,30 +65,15 @@ export function createPool({
     const spare = workers.filter(
       (other) => other.runner.wantsItem() && !ready.includes(other),
     );
-    for (const { runner } of spare) runner.close();
+    for (const { runner: other } of spare) other.close();
     leave((other) => spare.includes(other));
   };
   const goOn = (worker: IWorker, turn: ITurn) => {
-    try {
-      turn.take();
-    } catch (error) {
-      // It goes out after what is ready, and nothing else is begun.
-      worker.failure = { error };
-      hasFailed = true;
-      worker.runner.fail(error);
-      const stays = (other: IWorker) =>
-        other === worker || ready.includes(other);
-      for (const other of workers) if (!stays(other)) other.runner.close();
-      leave((other) => !stays(other));
-    }
+    turn.take();
     place(worker);
   };
 
-  const output = () => {
-    const worker = ready[0];
-    if (!worker) return undefined;
-    return worker.failure ?? { data: worker.runner.output()!.value };
-  };
+  const output = () => ready[0] && outputOf(ready[0]);
 
   return {
     nextTurn() {

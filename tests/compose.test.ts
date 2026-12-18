@@ -521,6 +521,28 @@ describe("a composed operator among a pipeline's own operators", () => {
     },
   );
 
+  test("with one item at a time, an error before it comes after the items it still has", async () => {
+    const failAtNine = (n: number) => {
+      if (n === 9) throw new Error("failed at 9");
+      return n;
+    };
+    // 8 is still in the composed operator when 9 fails before it.
+    const result = Yielded(
+      [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      Yielded.map(failAtNine),
+      Yielded.compose(
+        Yielded.resolve(Yielded.map((n: number) => later(n, 5))),
+        { concurrent: 2 },
+      ),
+    );
+    const given: number[] = [];
+    const reading = (async () => {
+      for await (const item of result) given[given.length] = item;
+    })();
+    await expect(reading).rejects.toThrow("failed at 9");
+    expect(given).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
   test("with one item at a time, nothing in it begins before it's asked for", async () => {
     const { source, log } = tracked();
     const pipeline = Yielded(

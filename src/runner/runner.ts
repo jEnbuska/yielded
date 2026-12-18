@@ -22,6 +22,10 @@ export type IRunner = {
   give(input: IOperatorInput): void;
   /** Whether it has nothing in work, and only waits for an item. */
   isIdle(): boolean;
+  /** Whether an operator has failed, so it takes no new item. */
+  hasFailed(): boolean;
+  /** The error of that operator, once every item before it is out. */
+  failure(): { error: unknown } | undefined;
   /** What to do next: what the operator furthest down can do. */
   nextTurn(): ITurn | undefined;
   close(): void;
@@ -44,6 +48,12 @@ export function createRunner(
   const last = steps.at(-1)!;
   /** Whoever comes after the last one wants an item. */
   let isAsked = false;
+  /**
+   * The operator that failed. Those after it go on with the items they have,
+   * which were before the one it failed with. If one of them fails too, its
+   * error is the earlier one.
+   */
+  let failed: { at: number; error: unknown } | undefined;
 
   /** Closes the operators before `index`, the nearest first. */
   const closeBefore = (index: number) => {
@@ -54,9 +64,15 @@ export function createRunner(
   const goOn = (index: number) => {
     const step = steps[index]!;
     step.goOn();
-    if (step.state === "failed") throw step.error;
+    if (step.state === "failed") {
+      failed = { at: index, error: step.error };
+      // Nobody gets to what those before it have.
+      return closeBefore(index);
+    }
     if (step.state !== "done") return;
     closeBefore(index);
+    // It has returned, so an error from before it is of an item nobody needs.
+    if (failed && failed.at < index) failed = undefined;
     const closing = onEnough?.();
     if (closing) step.finishAfter(closing);
   };
@@ -102,6 +118,12 @@ export function createRunner(
     wantsItem: () => wantsItem(steps[0]),
     give: (input) => steps[0]!.give(input),
     isIdle: () => steps.every(isIdle),
+    hasFailed: () => !!failed,
+    failure() {
+      if (!failed || !steps.slice(failed.at + 1).every(isIdle))
+        return undefined;
+      return { error: failed.error };
+    },
     nextTurn() {
       const isAwaiting = steps.some((step) => step.state === "awaiting");
       for (let at = steps.length - 1; at >= 0; at--) {

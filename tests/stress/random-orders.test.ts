@@ -6,14 +6,15 @@ import {
 } from "../../src/index.ts";
 import { later } from "../utils.ts";
 
-// Random pipelines, each run one item at a time and then in an order where
-// nothing overtakes, which has to give exactly the same: the items,
-// their order, and where an error comes. The pipelines are the same in every
-// run of the tests. A failure names its own, to write a test of it.
+// Random pipelines, with composed operators anywhere in them and inside each
+// other, each compared with the same operators run one item at a time. The
+// pipelines are the same in every run of the tests. A failure names its own,
+// to write a test of it.
 
 type IPipe = (source: unknown, ...rest: unknown[]) => AsyncIterable<unknown>;
 const pipe = Yielded as unknown as IPipe;
 const compose = Yielded.compose as (...rest: unknown[]) => ICreateOperator<any>;
+type IKinds = Record<string, (n: number) => ICreateOperator<any>>;
 
 const sum = (item: unknown): number =>
   Array.isArray(item)
@@ -28,46 +29,132 @@ const failAt = (item: unknown) => {
 };
 
 /** Those that give the same for an item, whatever came before it. */
-const independent: Record<string, (n: number) => ICreateOperator<any>> = {
+const independent: IKinds = {
   map: () => Yielded.map((item) => [item]),
+  flat: () => Yielded.flat(),
   filter: (n) => Yielded.filter((item) => sum(item) % 4 !== n),
   flatMap: (n) => Yielded.flatMap((item) => Array(n).fill(item)),
-  failingMap: () => Yielded.map(failAt),
+  tap: () => Yielded.tap(() => undefined),
   slowMap: () => Yielded.resolve(Yielded.map((item) => slowly(item, item))),
   slowFilter: (n) =>
     Yielded.resolve(
       Yielded.filter((item) => slowly(item, sum(item) % 5 !== n)),
     ),
+  slowTap: () => Yielded.resolve(Yielded.tap((item) => slowly(item, item))),
+};
+/** Those that fail for some items. */
+const failing: IKinds = {
+  failingMap: () => Yielded.map(failAt),
   slowFailingMap: () =>
     Yielded.resolve(
       Yielded.map(async (item) => failAt(await slowly(item, item))),
     ),
 };
 /** Those that remember something, so they need the items in order. */
-const remembering: Record<string, (n: number) => ICreateOperator<any>> = {
+const remembering: IKinds = {
   index: () => Yielded.map((item, index) => [item, index]),
   take: (n) => Yielded.take(n + 1),
   drop: (n) => Yielded.drop(n),
   dropLast: (n) => Yielded.dropLast(n),
   mapPairwise: () => Yielded.mapPairwise((before, next) => [before, next]),
+  slowPairwise: () =>
+    Yielded.resolve(
+      Yielded.mapPairwise((before, next) => slowly(next, [before, next])),
+    ),
 };
 /** Those that run only with one item per step. */
-const onePerStep: Record<string, (n: number) => ICreateOperator<any>> = {
+const onePerStep: IKinds = {
   takeWhile: (n) => Yielded.takeWhile((item) => sum(item) < 12 + n),
   slowTakeWhile: (n) =>
     Yielded.resolve(
       Yielded.takeWhile((item) => slowly(item, sum(item) < 10 + n)),
     ),
   batch: (n) => Yielded.batch((group) => group.length < n + 1),
+  slowBatch: (n) =>
+    Yielded.resolve(
+      Yielded.batch((group, next) => slowly(next, group.length < n + 1)),
+    ),
 };
+const kinds = { ...independent, ...failing, ...remembering, ...onePerStep };
 
-/** The same numbers from 0 up to `limit` every time. */
+/** The same numbers from 0 up to `limit` every time (mulberry32). */
 function createPick(seed: number) {
   let state = seed;
   return (limit: number) => {
-    state = (state * 1103515245 + 12345) % 2147483648;
-    return Math.floor((state / 2147483648) * limit);
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = state;
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return Math.floor((((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296) * limit);
   };
+}
+
+type ILeaf = { kind: string; n: number };
+type IBlock = { compose: INode[]; concurrent: number; order?: IYieldedOrder };
+type INode = ILeaf | IBlock;
+type IPipeline = { nodes: INode[]; size: number; options: IBlock };
+
+const isBlock = (node: INode): node is IBlock => "compose" in node;
+const optionOf = ({ concurrent, order }: IBlock) =>
+  order ? [concurrent, order] : concurrent;
+/** The operators of a pipeline, new ones each time. */
+const build = (nodes: INode[]): ICreateOperator<any>[] =>
+  nodes.map((node) =>
+    isBlock(node)
+      ? compose(...build(node.compose), { concurrent: optionOf(node) })
+      : kinds[node.kind]!(node.n),
+  );
+/** The same operators with nothing composed. */
+const flatten = (nodes: INode[]): ILeaf[] =>
+  nodes.flatMap((node) => (isBlock(node) ? flatten(node.compose) : [node]));
+const show = (nodes: INode[]): string =>
+  nodes
+    .map((node) =>
+      isBlock(node)
+        ? `compose(${show(node.compose)}, ${JSON.stringify(optionOf(node))})`
+        : `${node.kind}(${node.n})`,
+    )
+    .join(", ");
+
+/**
+ * Random pipelines. `orders` are those a count above 1 can have, and
+ * `kindsIn` gives the operators that run in an order.
+ */
+function createPipelines(
+  count: number,
+  seed: number,
+  orders: IYieldedOrder[],
+  kindsIn: (order: IYieldedOrder) => IKinds,
+): IPipeline[] {
+  const pick = createPick(seed);
+  const counted = (limit: number): Pick<IBlock, "concurrent" | "order"> => {
+    const concurrent = 1 + pick(limit);
+    // A count of 1 takes no order but "one-per-step".
+    const order = concurrent === 1 ? undefined : orders[pick(orders.length)];
+    return { concurrent, order };
+  };
+  const nodes = (enclosing: IYieldedOrder, depth: number): INode[] =>
+    Array.from({ length: 1 + pick(depth === 0 ? 5 : 3) }, (): INode => {
+      if (depth < 2 && pick(10) < 3) {
+        const options = counted(4);
+        // Everything in an unordered one is unordered.
+        const inner =
+          enclosing === "unordered"
+            ? enclosing
+            : (options.order ?? "one-per-step");
+        return { compose: nodes(inner, depth + 1), ...options };
+      }
+      const names = Object.keys(kindsIn(enclosing));
+      return { kind: names[pick(names.length)]!, n: pick(4) };
+    });
+  return Array.from({ length: count }, () => {
+    const options = counted(5);
+    return {
+      options: { compose: [], ...options },
+      nodes: nodes(options.order ?? "one-per-step", 0),
+      size: pick(12),
+    };
+  });
 }
 
 async function collect(items: AsyncIterable<unknown>) {
@@ -80,50 +167,69 @@ async function collect(items: AsyncIterable<unknown>) {
   return collected;
 }
 
-describe.each([
-  ["many-per-step", { ...independent, ...remembering }],
-  ["one-per-step", { ...independent, ...remembering, ...onePerStep }],
-] as [IYieldedOrder, typeof independent][])("order: %j", (order, kinds) => {
-  const names = Object.keys(kinds);
-  const pick = createPick(2026);
-  const pipelines = Array.from({ length: 200 }, () => {
-    const chosen = Array.from(
-      { length: 1 + pick(6) },
-      () => [names[pick(names.length)]!, pick(4)] as const,
+/** What a pipeline gives one item at a time, and as it is written. */
+async function run({ nodes, size, options }: IPipeline) {
+  const source = Array.from({ length: size }, (_, n) => n + 1);
+  const alone = flatten(nodes).map(({ kind, n }) => kinds[kind]!(n));
+  const expected = await collect(pipe(source, ...alone));
+  const got = await collect(
+    pipe(source, ...build(nodes), { concurrent: optionOf(options) }),
+  );
+  const name = `${show(nodes)}, ${JSON.stringify(optionOf(options))}, over ${size} items`;
+  return { name, expected, got };
+}
+
+/** A few hundred at a time, so that their timers stay close to their times. */
+async function runAll(pipelines: IPipeline[]) {
+  const results: Awaited<ReturnType<typeof run>>[] = [];
+  for (let from = 0; from < pipelines.length; from += 300) {
+    results.push(
+      ...(await Promise.all(pipelines.slice(from, from + 300).map(run))),
     );
-    return {
-      chosen,
-      size: pick(10),
-      // From 2: a count of 1 takes no order but "one-per-step".
-      concurrent: 2 + pick(4),
-      // The first few are in a block of their own.
-      inBlock: pick(chosen.length + 1),
-    };
-  });
+  }
+  return results;
+}
 
-  test("gives what one item at a time gives, for 200 random pipelines", async () => {
-    await Promise.all(
-      pipelines.map(async (pipeline) => {
-        const { chosen, size, concurrent, inBlock } = pipeline;
-        const source = Array.from({ length: size }, (_, n) => n + 1);
-        const create = () => chosen.map(([name, n]) => kinds[name]!(n));
-        const expected = await collect(pipe(source, ...create()));
-
-        const options = { concurrent: [concurrent, order] } as const;
-        const flat = await collect(pipe(source, ...create(), options));
-        const operators = create();
-        const block = compose(...operators.slice(0, inBlock), {
-          concurrent: [3, order],
-        });
-        const rest = operators.slice(inBlock);
-        const nested = await collect(pipe(source, block, ...rest, options));
-
-        expect({ pipeline, flat, nested }).toEqual({
-          pipeline,
-          flat: expected,
-          nested: expected,
-        });
-      }),
+describe("random pipelines", () => {
+  test("give what one item at a time gives, in the orders where nothing overtakes, for 3000 of them", async () => {
+    const pipelines = createPipelines(
+      3000,
+      2026,
+      ["many-per-step", "one-per-step"],
+      (order) =>
+        order === "one-per-step"
+          ? kinds
+          : { ...independent, ...failing, ...remembering },
     );
-  });
+    for (const { name, expected, got } of await runAll(pipelines)) {
+      expect({ name, got }).toEqual({ name, got: expected });
+    }
+  }, 60_000);
+
+  test("give the same items in any mix of orders, and fail when one item at a time fails, for 1500 of them", async () => {
+    const pipelines = createPipelines(
+      1500,
+      2027,
+      ["many-per-step", "one-per-step", "unordered"],
+      () => ({ ...independent, ...failing }),
+    );
+    const results = await runAll(pipelines);
+    const sorted = (items: unknown[]) =>
+      items.map((item) => JSON.stringify(item)).sort();
+    const fails = (items: unknown[]) =>
+      `${items.at(-1)}`.startsWith("Error: failed at");
+    for (const { name, expected, got } of results) {
+      expect({ name, fails: fails(got) }).toEqual({
+        name,
+        fails: fails(expected),
+      });
+      // Which item fails first depends on the order, and so does what came
+      // out before it.
+      if (fails(expected)) continue;
+      expect({ name, got: sorted(got) }).toEqual({
+        name,
+        got: sorted(expected),
+      });
+    }
+  }, 60_000);
 });
