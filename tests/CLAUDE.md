@@ -10,6 +10,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 - [`compose.test.ts`](compose.test.ts): `Yielded.compose(…)`: what it gives without options, using it again, and with `{ concurrent }` the order, how many items are in flight, what its copies share, reading ahead, when it reads and gives, errors.
 - [`orders.test.ts`](orders.test.ts): the order in `concurrent: [count, order]`: what each order gives, and which items overtake which.
 - [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the work furthest down.
+- [`traces.test.ts`](traces.test.ts): when each call starts in an ordered pipeline around a composed operator, on a clock that moves only when nothing else can go on: the maintainer's traces of `docs/concurrency-decisions.md`. Its clock ends the calls of one moment together, as the traces are written, or one after another, as real timers do.
 - [`signal.test.ts`](signal.test.ts): the `signal` option.
 - [`types.test.ts`](types.test.ts): the types, with `expectTypeOf` and `@ts-expect-error`. Its pipelines do run, so give them real values.
 - [`stress/`](stress): large inputs, and random pipelines in every order compared with one item at a time (`pnpm test:perf`).

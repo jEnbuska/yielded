@@ -123,7 +123,7 @@ await Yielded(
 // => [3, 5]
 ```
 
-The answer of a predicate is awaited too, in `filter`, `takeWhile` and `batch`, and so is what the callback of `tap` returns:
+The answer of `filter`'s predicate is awaited too, and so is what the callback of `tap` returns:
 
 ```ts
 await Yielded(
@@ -136,7 +136,8 @@ await Yielded(
 - One item is awaited at a time, in the source's order, unless `{ concurrent }` says otherwise (below).
 - A `Promise` among the source's items is awaited too. So is one that the mapper of `flatMap` returns, one among the items it gives, and one in an array that `flat` flattens.
 - A value that isn't a `Promise` goes on at once.
-- The resolvers' callbacks are not awaited.
+- The predicates of `takeWhile` and `batch` answer at once: they return a boolean, and an async one is a type error.
+- The resolvers' callbacks are not awaited either, and one that returns a `Promise` is a type error.
 
 ### `Yielded.compose(…operators, options?)`
 
@@ -220,7 +221,8 @@ await Yielded(
 // => [[30, 10], [20, 5]]
 ```
 
-- `count` is for the whole composed operator, however many of its operators await something, and the source is read up to `count` items ahead.
+- `count` is for the whole composed operator, however many of its operators await something: it never has more than `count` of their callbacks running at once, and the source is read up to `count` items ahead.
+- A composed operator inside it with a `concurrent` of its own counts its callbacks for itself. While that one has an item, it is one of the `count` works of the one around it, which then runs one callback fewer of its own.
 - The work furthest down the pipeline always goes on first. So an item that can go out does so at once, even while the source, or an operator before it, is still working on the next one.
 - When an item rejects, the items before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
 - A slow item holds back the ones after it. When their order doesn't matter, an order after the count lets them through.
@@ -340,7 +342,7 @@ Each reads the pipeline and returns a `Promise` of its result. The examples are 
 | `consume()`                       | nothing; reads the pipeline to its end                                                  |                                            |
 
 - `minBy`, `maxBy` and `reduce` reject with a `TypeError` on an empty pipeline when no default or initial value was given.
-- A resolver's callback is sync: a `Promise` it returns is not awaited.
+- A resolver's callback is sync: one that returns a `Promise` is a type error, and the `Promise` is not awaited.
 
 ```ts
 await Yielded([1, 2, 3, 4, 5]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"));
