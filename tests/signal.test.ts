@@ -123,7 +123,7 @@ describe("async work", () => {
         Yielded(
           [1, 2, 3],
           Yielded.compose(Yielded.resolve(Yielded.map(hang)), {
-            concurrent: 2,
+            concurrent: [2, "none"],
           }),
           aborting(),
         ),
@@ -202,7 +202,7 @@ describe("async work", () => {
       await expect(
         Yielded(
           [1, 2],
-          Yielded.compose(failing, { concurrent: 2 }),
+          Yielded.compose(failing, { concurrent: [2, "none"] }),
           aborting(),
         ).toArray(),
       ).rejects.toBe("enough");
@@ -258,7 +258,7 @@ describe("async work", () => {
     const result = Yielded(
       source,
       Yielded.compose(Yielded.resolve(Yielded.map((n) => later(n, 10))), {
-        concurrent: 2,
+        concurrent: [2, "none"],
       }),
       { signal: controller.signal },
     ).consume();
@@ -275,19 +275,19 @@ describe("async work", () => {
     [
       "a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        compose(...operators, { concurrent: count }),
+        compose(...operators, { concurrent: [count, "none"] }),
     ],
     [
       "a block in a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        compose(compose(...operators, { concurrent: count }), {
-          concurrent: 1,
+        compose(compose(...operators, { concurrent: [count, "none"] }), {
+          concurrent: [1, "none"],
         }),
     ],
     [
       "a block in a resolve",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        Yielded.resolve(compose(...operators, { concurrent: count })),
+        Yielded.resolve(compose(...operators, { concurrent: [count, "none"] })),
     ],
   ] as [
     string,

@@ -26,7 +26,7 @@ await Yielded(
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
 - **Awaits where you say so:** `Yielded.resolve(operator)` awaits what that operator's callback returns. Nothing else awaits an item.
-- **Concurrent where you say so:** `Yielded.compose(…operators, { concurrent })` runs any operators on several items at once, and `{ concurrent: [count, order] }` says whether they may overtake each other.
+- **Concurrent where you say so:** `Yielded.compose(…operators, { concurrent })` runs any operators on several items at once and gives the same as one at a time. `{ concurrent: [count, order] }` lets items overtake each other.
 - **Reusable:** a composed operator has a name, and works in any pipeline.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
@@ -173,7 +173,7 @@ await Yielded(["tea", "milk", "toast"], startingWith("t")).toArray();
 
 ### `{ concurrent }` runs several items at once
 
-With `{ concurrent: count }`, a composed operator works on up to `count` items at once, and gives each item on as it's ready, so not in the source's order, unless you [give an order with the count](#concurrent-count-order-says-which-items-may-overtake-which). `count` is an integer from 1, the default, to 50.
+With `{ concurrent: count }`, a composed operator works on up to `count` items at once. It gives what it gives with one item at a time, in the same order, only sooner. `count` is an integer from 1, the default, to 50.
 
 ```ts
 const wait = async (ms) => {
@@ -181,13 +181,11 @@ const wait = async (ms) => {
   return ms;
 };
 
+// The three waits run at once: about 30 ms, where one at a time takes 60.
 await Yielded(
   [30, 10, 20],
   Yielded.compose(Yielded.resolve(Yielded.map(wait)), { concurrent: 3 }),
 ).toArray();
-// => [10, 20, 30]
-
-await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait))).toArray();
 // => [30, 10, 20]
 ```
 
@@ -197,59 +195,53 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait))).toArray();
 await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
   concurrent: 3,
 }).toArray();
-// => [10, 20, 30]
+// => [30, 10, 20]
 ```
 
-There are up to `count` copies of the operators, each with one item at a time. While one copy waits in a `Yielded.resolve(…)`, the next copy reads the next item. An item that is ready is always given on before another is read, and once `count` items are running, it waits until one is ready or left out. Any operator can run in it, an async predicate included:
+Several items can be in the same operator at once, but none goes on to the next operator before an earlier one. So an operator that remembers something, such as `take`, `batch` or a callback's `index`, works as it does with one item at a time. Any operator can run this way, an async predicate included:
 
 ```ts
 const isWanted = async (ms) => (await wait(ms)) !== 20;
 
 await Yielded(
-  [30, 10, 20],
-  Yielded.compose(Yielded.resolve(Yielded.filter(isWanted)), { concurrent: 3 }),
+  [30, 10, 20, 5],
+  Yielded.resolve(Yielded.filter(isWanted)),
+  Yielded.batch((group) => group.length < 2),
+  { concurrent: 4 },
 ).toArray();
-// => [10, 30]
+// => [[30, 10], [5]]
 ```
 
-- **The copies share what an operator remembers.** So a `take(2)` in it gives 2 items, however many copies there are, and a callback's `index` counts all of the items. But an operator sees the items in the order they get to it, and a quick one can overtake a slow one. For an operator that depends on the order, such as `takeWhile`, `dropLast`, `batch` and `mapPairwise`, choose the order `"steps"` or `"one-per-step"`, or put it before the composed operator.
-- A `batch` with an awaited predicate can get more into a group than the predicate allows, because other items are added while it waits. With the order `"one-per-step"` it doesn't.
 - One that isn't in a `Yielded.resolve(…)` is not awaited, as anywhere else.
 - `count` is for the whole composed operator, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
-- The work furthest down the pipeline always goes on first. So an item that is ready goes out at once, even while the source, or an operator before it, is still working on the next one.
-- When an item rejects, the items that were ready before it are given on first, or with an order all of those before it. Then the resolver rejects with that error, the source is closed and no further item is started.
+- The work furthest down the pipeline always goes on first. So an item that can go out does so at once, even while the source, or an operator before it, is still working on the next one.
+- When an item rejects, the items before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
+- A slow item holds back the ones after it. When their order doesn't matter, an order after the count lets them through.
 
 ### `concurrent: [count, order]` says which items may overtake which
 
-When several items are in work at once, a quick one can overtake a slow one. An order after the count says where that is allowed, for a composed operator and for a whole pipeline alike. A count alone is the same as `[count, "none"]`:
+When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed, for a composed operator and for a whole pipeline alike. A count alone is the same as `[count, "steps"]`:
 
-| Order              | Inside                                                                             | Out                   |
-| ------------------ | ---------------------------------------------------------------------------------- | --------------------- |
-| `"none"` (default) | any item can overtake any other                                                    | as they're ready      |
-| `"output"`         | any item can overtake any other                                                    | in the source's order |
-| `"steps"`          | several can be in one operator, but none goes on to the next before an earlier one | in the source's order |
-| `"one-per-step"`   | each operator has one item at a time, as on an assembly line                       | in the source's order |
+| Order               | Inside                                                                             | Out                   |
+| ------------------- | ---------------------------------------------------------------------------------- | --------------------- |
+| `"steps"` (default) | several can be in one operator, but none goes on to the next before an earlier one | in the source's order |
+| `"output"`          | any item can overtake any other                                                    | in the source's order |
+| `"none"`            | any item can overtake any other                                                    | as they're ready      |
+| `"one-per-step"`    | each operator has one item at a time, as on an assembly line                       | in the source's order |
 
 ```ts
 await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
-  concurrent: [3, "output"],
+  concurrent: [3, "none"],
 }).toArray();
-// => [30, 10, 20]
-
-await Yielded(
-  [30, 10, 20, 5],
-  Yielded.resolve(Yielded.map(wait)),
-  Yielded.batch((group) => group.length < 2),
-  { concurrent: [4, "steps"] },
-).toArray();
-// => [[30, 10], [20, 5]]
+// => [10, 20, 30]
 ```
 
+- **`"steps"`** gives every operator the items in the source's order. Only an awaited `batch` predicate can be asked about an item before the one before it is in the group.
 - **`"output"`** is for when only the result's order matters. An item that is ready early waits for those before it, and counts as one of the `count` until then.
-- **`"steps"`** gives every operator the items in the source's order, so one that remembers something, such as `take`, `batch` or an `index`, gives what it gives with one item at a time. Only an awaited `batch` predicate can be asked about an item before the one before it is in the group.
-- **`"one-per-step"`** does too, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
+- **`"none"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it.
+- **`"one-per-step"`** gives every operator the items in order, as `"steps"` does, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
+- **With `"output"` and `"none"`, an operator sees the items in the order they get to it.** What it remembers is still shared, so a `take(2)` gives 2 items and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
 - An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "output"]` as a count and an order: `const options = { concurrent: [3, "output"] } as const`.
-- In these three, an error waits until the items before it are out, and the items after it are dropped.
 - A composed operator in another one keeps its own count and order. Only in one with the order `"output"` does it get a single item at a time, since otherwise nobody could tell whose item comes out.
 
 ### Stopping with a signal

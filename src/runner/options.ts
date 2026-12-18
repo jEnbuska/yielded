@@ -10,7 +10,7 @@ import { assertIsAbortSignal, isIterator } from "./source.ts";
  * Splits what comes after the source, or all that `compose` gets, into the
  * operators and the options, with what an option is when it isn't given:
  *
- * - `concurrent`: 1, and with it the `order` "none";
+ * - `concurrent`: 1, and with it the `order` "steps";
  * - `signal`: one of its own that nothing aborts. A shared one would hold on
  *   to the listener of each pipeline that isn't read to its end.
  *

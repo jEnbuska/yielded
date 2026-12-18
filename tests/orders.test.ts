@@ -452,7 +452,7 @@ describe('order: "none"', () => {
         );
       for (const concurrent of [1, 2, 4]) {
         const result = await Yielded(slowly(), inner(), uneven(7), inner(), {
-          concurrent,
+          concurrent: [concurrent, "none"],
         }).toArray();
         expect(result.toSorted((a, b) => a - b)).toEqual(items);
       }
@@ -501,10 +501,24 @@ describe("the option", () => {
     );
   });
 
-  test('a count alone has the order "none"', async () => {
-    for (const concurrent of [2, [2, "none"]] as const) {
-      const result = Yielded([20, 1], waiting(), { concurrent });
-      expect(await result.toArray()).toEqual([1, 20]);
-    }
+  test('a count alone has the order "steps"', async () => {
+    const log: string[] = [];
+    const run = (concurrent: 2 | readonly [2, "steps"]) =>
+      Yielded(
+        [20, 1, 10],
+        noted("a", log, (n) => n),
+        Yielded.batch((group) => group.length < 2),
+        { concurrent },
+      ).toArray();
+    expect(await run(2)).toEqual([[20, 1], [10]]);
+    const alone = log.splice(0);
+    expect(await run([2, "steps"])).toEqual([[20, 1], [10]]);
+    expect(log).toEqual(alone);
+    // Two at once, and 10 only once 20 has gone on.
+    expect(alone.slice(0, 3)).toEqual([
+      "a 20 starts",
+      "a 1 starts",
+      "a 1 ends",
+    ]);
   });
 });

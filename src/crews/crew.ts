@@ -57,7 +57,7 @@ export function startCrew(options: ICrewOptions): ICrew {
 
 /**
  * Reads the `concurrent` option: one item at a time without it, and a count
- * alone has the order "none".
+ * alone has the order "steps", which gives what one item at a time gives.
  */
 export function toCountAndOrder(
   concurrent: IYieldedConcurrent = 1,
@@ -65,7 +65,7 @@ export function toCountAndOrder(
   const pair: readonly unknown[] = Array.isArray(concurrent)
     ? concurrent
     : [concurrent];
-  const [count, order = "none"] = pair as [number, IYieldedOrder?];
+  const [count, order = "steps"] = pair as [number, IYieldedOrder?];
   if (Object.hasOwn(crews, order)) return [toConcurrentCount(count), order];
   const orders = Object.keys(crews).map((name) => `"${name}"`);
   throw new RangeError(

@@ -4,9 +4,10 @@
  * Which items may overtake which, when several are in work at once. It goes
  * with the count, as `concurrent: [3, "output"]`:
  *
- * - `"none"`, the default: any can, and they come out as they're ready;
+ * - `"steps"`, the default: none can, though several can be in the same
+ *   operator at once. It gives what one item at a time gives;
  * - `"output"`: any can inside, but they come out in the source's order;
- * - `"steps"`: none can, though several can be in the same operator at once;
+ * - `"none"`: any can, and they come out as they're ready;
  * - `"one-per-step"`: none can, because each operator has one item at a time,
  *   as on an assembly line.
  */

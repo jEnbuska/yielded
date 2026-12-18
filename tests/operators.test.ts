@@ -341,7 +341,10 @@ describe("an operator's arguments", () => {
   test.each([
     ["on its own", () => refusing],
     ["in a resolve", () => Yielded.resolve(refusing)],
-    ["in a block", () => Yielded.compose(refusing, { concurrent: 2 })],
+    [
+      "in a block",
+      () => Yielded.compose(refusing, { concurrent: [2, "none"] }),
+    ],
   ])(
     "an operator that throws at the start %s closes the source it was given",
     (_where, create) => {
@@ -359,7 +362,7 @@ describe("an operator's arguments", () => {
     try {
       const block = Yielded.compose(
         Yielded.map((n: number) => n),
-        { concurrent: 2 },
+        { concurrent: [2, "none"] },
       );
       expect(() => Yielded([1], Yielded.resolve(block), refusing)).toThrow(
         RangeError,
