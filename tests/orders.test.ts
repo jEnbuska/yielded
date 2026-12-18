@@ -219,6 +219,42 @@ describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
     },
   );
 
+  test("batch asks its predicate about an item once the one before is in the group", async () => {
+    const pairs = [[1, 2], [3, 4], [5, 6], [7]];
+    const source = [1, 2, 3, 4, 5, 6, 7];
+    const options = { concurrent: [4, order] } as const;
+    const awaited = Yielded(
+      source,
+      uneven(),
+      Yielded.resolve(Yielded.batch((group) => later(group.length < 2, 3))),
+      options,
+    );
+    expect(await awaited.toArray()).toEqual(pairs);
+    // Its items come while the operator after it is busy with a group.
+    const held = Yielded(
+      source,
+      Yielded.batch((group) => group.length < 2),
+      Yielded.resolve(Yielded.map((group) => later(group, 10))),
+      options,
+    );
+    expect(await held.toArray()).toEqual(pairs);
+    // And all at once, when the operator before it gives what it held.
+    const atOnce = Yielded(
+      source,
+      uneven(),
+      Yielded.dropLast(5),
+      Yielded.flatMap((n) => [n, n + 10, n + 20]),
+      Yielded.batch((group) => group.length < 2),
+      Yielded.resolve(Yielded.map((group) => later(group, 5))),
+      options,
+    );
+    expect(await atOnce.toArray()).toEqual([
+      [1, 11],
+      [21, 2],
+      [12, 22],
+    ]);
+  });
+
   test("the callbacks of each operator are called in order", async () => {
     const log: string[] = [];
     await Yielded(
@@ -402,16 +438,6 @@ describe('order: "one-per-step"', () => {
     expect(await run(4)).toBe(4);
     expect(await run(2)).toBe(2);
     expect(await run(1)).toBe(1);
-  });
-
-  test("an awaited batch has the groups its predicate allows", async () => {
-    const result = Yielded(
-      [1, 2, 3, 4, 5],
-      waiting(),
-      Yielded.resolve(Yielded.batch((group) => later(group.length < 2, 3))),
-      { concurrent: [2, "one-per-step"] },
-    ).toArray();
-    expect(await result).toEqual([[1, 2], [3, 4], [5]]);
   });
 
   test("an operator holds its item until the next one is free", async () => {
