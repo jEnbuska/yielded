@@ -6,10 +6,17 @@ import { Yielded } from "../src/index.ts";
 
 /**
  * A clock that moves only when nothing else can go on, so the times are
- * exact. Calls that end at the same moment end one after another, each in a
- * turn of its own, as with real timers.
+ * exact. Calls that end at the same moment:
+ *
+ * - `"together"`: are all over before the pipeline looks at any of them, as
+ *   the traces are written;
+ * - `"in turns"`: end one after another, each in a turn of its own, as with
+ *   real timers. The pipeline then goes on with the first before it knows of
+ *   the second.
  */
-function createClock() {
+type ITies = "together" | "in turns";
+
+function createClock(ties: ITies = "together") {
   let now = 0;
   const timers: { at: number; wake: () => void }[] = [];
   const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -29,9 +36,12 @@ function createClock() {
         if (timers.length === 0) throw new Error("Nothing is running");
         // Those of one moment in the order they were set.
         timers.sort((a, b) => a.at - b.at);
-        const next = timers.shift()!;
-        now = next.at;
-        next.wake();
+        now = timers[0]!.at;
+        const count =
+          ties === "together"
+            ? timers.filter((timer) => timer.at === now).length
+            : 1;
+        for (const timer of timers.splice(0, count)) timer.wake();
       }
     },
   };
@@ -45,6 +55,7 @@ type IExample = {
   fetches: number;
   /** How long a `save` takes. */
   save?: number;
+  ties?: ITies;
 };
 
 /**
@@ -52,8 +63,8 @@ type IExample = {
  * with a `check` of 20 ms and a `fetch` of 60: when each call started, as
  * `item@ms`, and when the last one ended.
  */
-async function run({ items, concurrent, fetches, save = 20 }: IExample) {
-  const clock = createClock();
+async function run({ items, concurrent, fetches, save = 20, ties }: IExample) {
+  const clock = createClock(ties);
   const starts = {
     check: [] as string[],
     fetch: [] as string[],
@@ -113,16 +124,34 @@ describe("an ordered pipeline around a composed operator", () => {
     expect(await run({ items: 6, concurrent: 2, fetches: 4 })).toEqual({
       check: "1@0 2@0 3@20 4@40 5@60 6@160",
       fetch: "1@20 2@20 3@40 4@60 5@80 6@180",
-      // 5 is the last one in there, so nobody stays for it, and 6 is checked.
-      save: "1@80 2@100 3@120 4@140 5@160 6@240",
+      // 5 is the last one in there, so nobody stays for it: it is saved
+      // beside 4, and 6 is checked once a runner is idle.
+      save: "1@80 2@100 3@120 4@140 5@140 6@240",
       done: 260,
+    });
+  });
+
+  test("concurrent 3, with real timers: an item is checked if the one before it got in before the next one waits for room", async () => {
+    // The checks of 4 and 5 end at 40 ms, one after the other. When 4 is in,
+    // 5 isn't waiting for room yet, and two runners are idle: 6 is checked.
+    const times = await run({
+      items: 6,
+      concurrent: 3,
+      fetches: 4,
+      ties: "in turns",
+    });
+    expect(times).toEqual({
+      check: "1@0 2@0 3@0 4@20 5@20 6@40",
+      fetch: "1@20 2@20 3@20 4@40 5@80 6@80",
+      save: "1@80 2@80 3@100 4@100 5@140 6@140",
+      done: 160,
     });
   });
 
   test("the pipeline's own calls never exceed its concurrent", async () => {
     // `check` and `save` of 40 ms and a `fetch` of 30: an item comes out
     // while two are checked.
-    const clock = createClock();
+    const clock = createClock("in turns");
     const running = { own: 0, most: 0 };
     const own =
       <T>(answer: (item: number) => T) =>

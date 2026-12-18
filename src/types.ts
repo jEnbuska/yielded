@@ -59,7 +59,7 @@ export type ISourceItem<TSource extends IYieldedSource> =
  * What a resolver's callback may return: anything but a `Promise`, which
  * would not be awaited. Do the async work in an operator first.
  */
-export type INotPromise<T> = T extends PromiseLike<unknown> ? never : T;
+type INotPromise<T> = T extends PromiseLike<unknown> ? never : T;
 
 /**
  * A pipeline: what `Yielded(…)` returns. Its resolvers each read it and give a `Promise` of their result.

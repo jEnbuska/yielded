@@ -176,6 +176,58 @@ async function runAll(pipelines: IPipeline[]) {
   return results;
 }
 
+/** The calls that run at once among the operators of one pipeline or composed operator. */
+type IScope = { name: string; limit: number; running: number; most: number };
+
+/**
+ * The same pipeline with its slow callbacks counted: those of the pipeline's
+ * own operators together, and those of each composed operator's own.
+ */
+function countCalls({ nodes, options }: IPipeline) {
+  const scopes: IScope[] = [];
+  const scopeOf = (name: string, { concurrent }: IBlock) => {
+    const scope = { name, limit: concurrent, running: 0, most: 0 };
+    scopes.push(scope);
+    return scope;
+  };
+  const counted =
+    <TArgs extends unknown[], T>(scope: IScope, call: (...args: TArgs) => T) =>
+    async (...args: TArgs) => {
+      scope.most = Math.max(scope.most, ++scope.running);
+      try {
+        return await call(...args);
+      } finally {
+        scope.running--;
+      }
+    };
+  const slow = (scope: IScope): IKinds => ({
+    slowMap: () => Yielded.map(counted(scope, (item) => slowly(item, item))),
+    slowFilter: (n) =>
+      Yielded.filter(
+        counted(scope, (item) => slowly(item, sum(item) % 5 !== n)),
+      ),
+    slowTap: () => Yielded.tap(counted(scope, (item) => slowly(item, item))),
+    slowPairwise: () =>
+      Yielded.mapPairwise(
+        counted(scope, (before, next) => slowly(next, [before, next])),
+      ),
+  });
+  const buildIn = (scope: IScope, inside: INode[]): ICreateOperator<any>[] =>
+    inside.map((node) =>
+      isBlock(node)
+        ? compose(
+            ...buildIn(
+              scopeOf(`compose(${show(node.compose)})`, node),
+              node.compose,
+            ),
+            { concurrent: optionOf(node) },
+          )
+        : (slow(scope)[node.kind] ?? kinds[node.kind]!)(node.n),
+    );
+  const operators = buildIn(scopeOf("the pipeline", options), nodes);
+  return { operators, scopes };
+}
+
 describe("random pipelines", () => {
   test("give what one item at a time gives, in the orders where nothing overtakes, for 3000 of them", async () => {
     const pipelines = createPipelines(
@@ -190,6 +242,42 @@ describe("random pipelines", () => {
     for (const { name, expected, got } of await runAll(pipelines)) {
       expect({ name, got }).toEqual({ name, got: expected });
     }
+  }, 60_000);
+
+  test("never make more calls at once than their concurrent, nor a composed operator more than its own, for 2000 of them", async () => {
+    const pipelines = createPipelines(
+      2000,
+      2028,
+      ["many-per-step", "one-per-step"],
+      (order) =>
+        order === "one-per-step"
+          ? { ...independent, ...remembering, ...onePerStep }
+          : { ...independent, ...remembering },
+    );
+    const over: string[] = [];
+    for (let from = 0; from < pipelines.length; from += 300) {
+      await Promise.all(
+        pipelines.slice(from, from + 300).map(async (pipeline) => {
+          const { operators, scopes } = countCalls(pipeline);
+          const source = Array.from(
+            { length: 4 + pipeline.size },
+            (_, n) => n + 1,
+          );
+          await collect(
+            pipe(source, ...operators, {
+              concurrent: optionOf(pipeline.options),
+            }),
+          );
+          for (const { name, limit, most } of scopes) {
+            if (most <= limit) continue;
+            over.push(
+              `${most} calls at once, with concurrent ${limit}, in ${name} of ${show(pipeline.nodes)}, ${JSON.stringify(optionOf(pipeline.options))}`,
+            );
+          }
+        }),
+      );
+    }
+    expect(over).toEqual([]);
   }, 60_000);
 
   test("give the same items in any mix of orders, and fail when one item at a time fails, for 1500 of them", async () => {

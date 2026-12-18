@@ -17,6 +17,8 @@ type IStation = {
   free: ICopy[];
   /** A block takes items while it has others, so one copy of it is enough. */
   block?: ICopy;
+  /** A block: the items it was given and hasn't given on. */
+  inside: number;
   /** It needs no more copies: one has returned, or there can be only one. */
   hasEnough: boolean;
   /** A copy has returned, so the operator takes no more items. */
@@ -25,6 +27,12 @@ type IStation = {
   isEnded: boolean;
 };
 
+/**
+ * One of the line's runners. It makes one call at a time of the callbacks of
+ * the line's own operators. Who makes a call can't be seen from outside.
+ */
+type IRunner = { name: string };
+
 const copiesOf = ({ block, busy, free }: IStation) => [
   ...(block ? [block] : []),
   ...busy,
@@ -32,20 +40,38 @@ const copiesOf = ({ block, busy, free }: IStation) => [
 ];
 /** The only one that can hand an item on to the next operator. */
 const firstOf = ({ block, busy }: IStation) => block ?? busy[0];
-const hasItems = ({ block, busy }: IStation) =>
-  busy.length > 0 || (!!block && !isIdle(block));
+/** Whether a block has an item: one it was given and hasn't given on. */
+const holdsItem = ({ block }: IStation) => !!block && !isIdle(block);
+const hasItems = (station: IStation) =>
+  station.busy.length > 0 || holdsItem(station);
 const isDone = (station: IStation) => copiesOf(station).length === 0;
+/** Whether a runner is in its callback, or about to call it. */
+const isCalling = (copy: ICopy) =>
+  copy.state === "awaiting" || (copy.state === "ready" && copy.hasNewItem);
 
 /**
  * The items go from operator to operator in a line, and none overtakes
  * another. An operator goes on by itself as soon as its item is taken.
  *
  * - the order `"many-per-step"`: an operator can have several items, a copy for each, but
- *   only the first one in it goes on to the next. Up to `concurrent` are in work;
+ *   only the first one in it goes on to the next;
  * - the order `"one-per-step"`: there is one copy of each operator, with one item.
  *
  * What the copies of an operator share, such as what `take` has left, is used
  * in the order of the items, so it works as it does with one item at a time.
+ *
+ * The line has `concurrent` runners, and a callback of its own operators is
+ * called by one of them (docs/concurrency-decisions.md has the maintainer's
+ * traces these rules come from):
+ *
+ * - a runner makes one call at a time, so the line's own calls never exceed
+ *   `concurrent`. The one that has been idle longest makes the next;
+ * - a block has runners of its own. Giving it an item, and what goes on in
+ *   it, is no runner's work;
+ * - while a block holds an item, that is one of the line's works: the last
+ *   idle runner stays with it, and makes no call;
+ * - the line holds up to `concurrent` items outside its blocks, and reads no
+ *   new one while an item waits in front of a block.
  */
 export function createLine({
   operators,
@@ -61,6 +87,7 @@ export function createLine({
     run,
     busy: [],
     free: [],
+    inside: 0,
     hasEnough: order === "one-per-step",
     hasReturned: false,
     isEnded: false,
@@ -70,27 +97,85 @@ export function createLine({
   const entrance = stations[0]!;
   const exit = stations.at(-1)!;
 
-  /** Whether one more item can be in work, at operator `index` or after it. */
-  const hasRoom = (index: number) => {
-    const inWork = stations.reduce((sum, { busy }) => sum + busy.length, 0);
-    if (index === 0) return inWork < concurrent;
-    // One that waits for the next operator to take its item doesn't count
-    // then: it may have many to give, and has to get rid of them.
-    const waiting = stations.filter(({ busy }) => busy[0]?.state === "holding");
-    return (
-      inWork - waiting.length < concurrent ||
-      stations.slice(index).every(({ busy }) => busy.length === 0)
-    );
+  /** The runners that make no call, the one that has been idle longest first. */
+  const idle = Array.from({ length: concurrent }, (_, index): IRunner => ({
+    name: `${index + 1}`,
+  }));
+  /** The copies whose callback a runner is in. */
+  const calling = new Map<ICopy, IRunner>();
+  /** Who made a copy's last call, to go on with what that gave. */
+  const callers = new WeakMap<ICopy, IRunner>();
+
+  /**
+   * Finds out what has changed since the last turn: a runner whose call has
+   * ended is idle again, at the end of the queue, and a block with nothing
+   * in work is empty, whatever it did with its items.
+   */
+  const settle = () => {
+    for (const [copy, runner] of calling) {
+      if (isCalling(copy)) continue;
+      calling.delete(copy);
+      idle.push(runner);
+    }
+    for (const station of stations) {
+      if (!holdsItem(station)) station.inside = 0;
+    }
   };
+  /**
+   * Whether a runner can begin a call. While a block holds an item, the last
+   * idle runner stays with it. `from` is the block the item for the call
+   * comes out of, which then has one less.
+   */
+  const canBegin = (from?: IStation) => {
+    const stays = stations.some((station) =>
+      station === from ? station.inside > 1 : holdsItem(station),
+    );
+    return idle.length > (stays ? 1 : 0);
+  };
+  /** A copy got an item, and a runner calls its callback with it. */
+  const begin = (copy: ICopy, from?: ICopy) => {
+    // The one that brought the item goes on with it, if it is still idle.
+    const bringer = from && callers.get(from);
+    const at = bringer ? idle.indexOf(bringer) : -1;
+    const [runner] = idle.splice(Math.max(at, 0), 1);
+    calling.set(copy, runner!);
+    callers.set(copy, runner!);
+  };
+
+  const inWork = () => stations.reduce((sum, { busy }) => sum + busy.length, 0);
+  /** Whether an item waits in front of a block. */
+  const isHeldUp = () =>
+    stations.some(
+      ({ busy }, at) =>
+        !!stations[at + 1]?.block &&
+        busy.some((copy) => copy.state === "holding"),
+    );
   const takesItem = (index: number) => {
     const { block, free } = stations[index]!;
-    return block ? wantsItem(block) : free.length > 0 && hasRoom(index);
+    if (block) return wantsItem(block);
+    if (free.length === 0) return false;
+    const before = stations[index - 1];
+    if (before) return canBegin(before.block && before);
+    return inWork() < concurrent && !isHeldUp() && canBegin();
   };
-  const giveTo = (station: IStation, input: IOperatorInput) => {
-    if (station.block) return station.block.give(input);
+  /** Gives operator `index` an item, or the end. `from` is the copy it was in. */
+  const giveTo = (index: number, input: IOperatorInput, from?: ICopy) => {
+    const station = stations[index]!;
+    if (station.block) {
+      if (!input.done) station.inside++;
+      return station.block.give(input);
+    }
     const copy = station.free.shift()!;
     station.busy.push(copy);
     copy.give(input);
+    // The end is nobody's call.
+    if (!input.done) begin(copy, from);
+  };
+  /** Takes the item that goes on from operator `index`. */
+  const takeFrom = (index: number) => {
+    const station = stations[index]!;
+    if (station.block) station.inside--;
+    return firstOf(station)!.take();
   };
 
   /** Drops what those before operator `index` have: nobody gets to it. */
@@ -152,8 +237,31 @@ export function createLine({
     const canTake = free.length > 0 || busy.some((copy) => !copy.hasBegun);
     const before = stations[index - 1];
     const isWaitedFor = !before || firstOf(before)?.state === "holding";
-    return isWaitedFor && !canTake && hasRoom(index);
+    // The first operator has a copy for each item the line can hold. The
+    // others can have as many items as there are runners to bring them.
+    const count = before ? busy.length : inWork();
+    return isWaitedFor && !canTake && count < concurrent;
   };
+
+  /**
+   * An operator that got its answer goes on with it, and gives what it then
+   * has, before anything else: nobody looks for other work in between. Only
+   * the first one in an operator, since none overtakes another.
+   */
+  const answeredTurnAt = (index: number): (() => void) | undefined => {
+    const first = firstOf(stations[index]!);
+    if (!first?.hasAnswer) return undefined;
+    if (first.state === "ready") return () => goOn(index, first);
+    const canPass = first.state === "holding" && index + 1 < stations.length;
+    if (canPass && takesItem(index + 1)) {
+      return () => giveTo(index + 1, nextOf(index), first);
+    }
+    return undefined;
+  };
+  const nextOf = (index: number): IOperatorInput => ({
+    done: false,
+    value: takeFrom(index),
+  });
 
   /** What operator `index` can do, if anything. */
   const turnAt = (index: number): (() => void) | undefined => {
@@ -163,7 +271,7 @@ export function createLine({
     const first = firstOf(station);
 
     if (next && first?.state === "holding" && takesItem(index + 1)) {
-      return () => giveTo(next, { done: false, value: first.take() });
+      return () => giveTo(index + 1, nextOf(index), first);
     }
     if (next && !next.isEnded && isDone(station)) {
       return () => void (next.isEnded = true);
@@ -175,7 +283,7 @@ export function createLine({
     if (goesOn) return () => goOn(index, goesOn);
     if (block?.isInsideReady) return () => block.goOnInside();
     if (station.isEnded && (free.length > 0 || wantsItem(block))) {
-      return () => giveTo(station, { done: true, value: undefined });
+      return () => giveTo(index, { done: true, value: undefined });
     }
     if (needsCopy(index)) return () => void startAt(station);
     return undefined;
@@ -183,16 +291,24 @@ export function createLine({
 
   return {
     nextTurn() {
+      settle();
+      for (let at = stations.length - 1; at >= 0; at--) {
+        const take = answeredTurnAt(at);
+        if (take) return { at, take };
+      }
       for (let at = stations.length - 1; at >= 0; at--) {
         const take = turnAt(at);
         if (take) return { at, take };
       }
       return undefined;
     },
-    wantsItem: () => !entrance.isEnded && takesItem(0),
+    wantsItem() {
+      settle();
+      return !entrance.isEnded && takesItem(0);
+    },
     give(input) {
       if (input.done) entrance.isEnded = true;
-      else giveTo(entrance, input);
+      else giveTo(0, input);
     },
     output() {
       const first = firstOf(exit);
@@ -203,7 +319,7 @@ export function createLine({
       if (at === -1 || stations.slice(at + 1).some(hasItems)) return undefined;
       return { error: firstOf(stations[at]!)!.error };
     },
-    take: () => void firstOf(exit)!.take(),
+    take: () => void takeFrom(stations.length - 1),
     isIdle: () => !stations.some(hasItems),
     isDone: () => isDone(exit),
     close: () => closeBefore(stations.length),
