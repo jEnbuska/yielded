@@ -560,6 +560,58 @@ describe("a composed operator among a pipeline's own operators", () => {
     expect(started).toHaveLength(startedThen);
   });
 
+  test("with one item at a time, the pipeline's own operators await one answer at a time", async () => {
+    const running = { filter: 0, fetch: 0, map: 0 };
+    const most = { own: 0, fetch: 0 };
+    const order: string[] = [];
+    const step =
+      <T>(name: keyof typeof running, ms: (n: number) => number, to: T) =>
+      async (n: number) => {
+        order.push(`${name} ${n}`);
+        running[name]++;
+        most.own = Math.max(most.own, running.filter + running.map);
+        most.fetch = Math.max(most.fetch, running.fetch);
+        await later(undefined, ms(n));
+        running[name]--;
+        return to;
+      };
+    // The first user is there while the filter is still asked about 3.
+    const result = Yielded(
+      [1, 2, 3, 4],
+      Yielded.resolve(
+        Yielded.filter(step("filter", (n) => (n === 3 ? 60 : 2), true)),
+      ),
+      Yielded.compose(
+        Yielded.resolve(
+          Yielded.map((n: number) =>
+            step("fetch", () => (n === 2 ? 30 : 10), n * 10)(n),
+          ),
+        ),
+        { concurrent: 2 },
+      ),
+      Yielded.resolve(
+        Yielded.map((n: number) => step("map", () => 10, n + 1)(n)),
+      ),
+    );
+    expect(await result.toArray()).toEqual([11, 21, 31, 41]);
+    expect(most).toEqual({ own: 1, fetch: 2 });
+    // A user that is there is mapped before the next id is filtered.
+    expect(order).toEqual([
+      "filter 1",
+      "fetch 1",
+      "filter 2",
+      "fetch 2",
+      "map 10",
+      "filter 3",
+      "map 20",
+      "fetch 3",
+      "filter 4",
+      "fetch 4",
+      "map 30",
+      "map 40",
+    ]);
+  });
+
   test("its count is for each runner of an unordered one around it, so the counts multiply", async () => {
     const { mapper, log } = slow();
     const numbers = Array.from({ length: 24 }, (_, index) => index);

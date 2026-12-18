@@ -32,7 +32,8 @@ export type IRunner = {
  * Starts a copy of each operator. They pull: one goes on only once the one
  * after it wants an item. `onReady` is called when something can go on that
  * had to wait, and `onEnough` when no more items are needed. What that gives
- * is awaited before anything after it goes on.
+ * is awaited before anything after it goes on. One answer is awaited at a
+ * time: a runner works on one item.
  */
 export function createRunner(
   operators: IRunOperator<any>[],
@@ -60,9 +61,18 @@ export function createRunner(
     if (closing) step.finishAfter(closing);
   };
 
-  /** What operator `index` can do, if anything. */
-  const turnAt = (index: number) => {
+  /**
+   * What operator `index` can do, if anything. While one of them awaits an
+   * answer, the runner's item is there, so the others wait for it: only a
+   * block goes on, with the work that is its own.
+   */
+  const turnAt = (index: number, isAwaiting: boolean) => {
     const step = steps[index]!;
+    if (isAwaiting) {
+      if (step.isBlock && step.state === "ready") return () => goOn(index);
+      if (step.isInsideReady) return () => step.goOnInside();
+      return undefined;
+    }
     const next = steps[index + 1];
     const isWanted = next ? wantsItem(next) : isAsked;
     if (next && isWanted && step.state === "holding") {
@@ -93,8 +103,9 @@ export function createRunner(
     give: (input) => steps[0]!.give(input),
     isIdle: () => steps.every(isIdle),
     nextTurn() {
+      const isAwaiting = steps.some((step) => step.state === "awaiting");
       for (let at = steps.length - 1; at >= 0; at--) {
-        const take = turnAt(at);
+        const take = turnAt(at, isAwaiting);
         if (take) return { at, take };
       }
       return undefined;
