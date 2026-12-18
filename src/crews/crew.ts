@@ -44,7 +44,6 @@ export type ICrew = {
 
 const crews = {
   none: createPool,
-  output: createPool,
   steps: createLine,
   "one-per-step": createLine,
 };

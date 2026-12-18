@@ -225,7 +225,6 @@ When several items are in work at once, a quick one could overtake a slow one. A
 | Order               | Inside                                                                             | Out                   |
 | ------------------- | ---------------------------------------------------------------------------------- | --------------------- |
 | `"steps"` (default) | several can be in one operator, but none goes on to the next before an earlier one | in the source's order |
-| `"output"`          | any item can overtake any other                                                    | in the source's order |
 | `"none"`            | any item can overtake any other                                                    | as they're ready      |
 | `"one-per-step"`    | each operator has one item at a time, as on an assembly line                       | in the source's order |
 
@@ -237,12 +236,10 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
 ```
 
 - **`"steps"`** gives every operator the items in the source's order. Only an awaited `batch` predicate can be asked about an item before the one before it is in the group.
-- **`"output"`** is for when only the result's order matters. An item that is ready early waits for those before it, and counts as one of the `count` until then.
-- **`"none"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it.
+- **`"none"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
 - **`"one-per-step"`** gives every operator the items in order, as `"steps"` does, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
-- **With `"output"` and `"none"`, an operator sees the items in the order they get to it.** What it remembers is still shared, so a `take(2)` gives 2 items and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
-- An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "output"]` as a count and an order: `const options = { concurrent: [3, "output"] } as const`.
-- A composed operator in another one keeps its own count and order. Only in one with the order `"output"` does it get a single item at a time, since otherwise nobody could tell whose item comes out.
+- An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "none"]` as a count and an order: `const options = { concurrent: [3, "none"] } as const`.
+- A composed operator in another one keeps its own count and order.
 
 ### Stopping with a signal
 

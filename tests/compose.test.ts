@@ -103,13 +103,7 @@ describe("the concurrent option of a pipeline", () => {
     expect(log.closed).toBe(true);
   });
 
-  test.each([
-    undefined,
-    1,
-    [1, "output"],
-    [1, "steps"],
-    [1, "one-per-step"],
-  ] as const)(
+  test.each([undefined, 1, [1, "steps"], [1, "one-per-step"]] as const)(
     "with %j an operator that has enough closes the source before a later callback runs",
     async (concurrent) => {
       const log: string[] = [];

@@ -245,7 +245,7 @@ describe("compose", () => {
     // @ts-expect-error not an option
     Yielded.compose(toText, { concurent: 2 });
     Yielded.compose(toText, { concurrent: [2, "steps"] });
-    Yielded([1], toText, { concurrent: [2, "output"], signal });
+    Yielded([1], toText, { concurrent: [2, "none"], signal });
     const kept = { concurrent: [2, "one-per-step"] } as const;
     Yielded.compose(toText, kept);
     // @ts-expect-error an order goes with a count

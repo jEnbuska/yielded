@@ -6,20 +6,15 @@ type IWorker = { runner: IRunner; failure?: { error: unknown } };
 
 /**
  * Several runners, up to `concurrent`, each with its own copy of the operators and
- * one item at a time. They overtake each other, because none waits for another.
- *
- * - the order `"none"`: what is ready goes out;
- * - the order `"output"`: what is ready waits until everything before it is out,
- *   and its runner with it. So no more than `concurrent` items are ever held.
+ * one item at a time. None waits for another, so they overtake each other, and
+ * what is ready goes out: the order `"none"`.
  */
 export function createPool({
   operators,
   concurrent,
-  order,
   onReady,
 }: ICrewOptions): ICrew {
-  const isOrdered = order === "output";
-  /** Those with an item, in the order the items came in. */
+  /** Those with an item. */
   let busy: IWorker[] = [];
   /** Those that need one. */
   let free: IWorker[] = [];
@@ -51,9 +46,7 @@ export function createPool({
     } else if (output) {
       busy = without(busy, worker);
       free = without(free, worker);
-    } else if (runner.wantsItem() && (runner.isIdle() || !isOrdered)) {
-      // A block in it can want an item while it still works on others. In
-      // order, nobody could then tell whose item it gives.
+    } else if (runner.wantsItem()) {
       busy = without(busy, worker);
       if (!free.includes(worker)) free.push(worker);
     }
@@ -62,15 +55,14 @@ export function createPool({
     try {
       turn.take();
     } catch (error) {
-      // It waits for its time, like an item, and nothing else is begun.
+      // It goes out after what is ready, and nothing else is begun.
       worker.failure = { error };
       hasFailed = true;
-      const stays = isOrdered ? busy.slice(0, busy.indexOf(worker)) : ready;
       for (const other of everyone()) {
         if (other === worker) other.runner.fail(error);
-        else if (!stays.includes(other)) other.runner.close();
+        else if (!ready.includes(other)) other.runner.close();
       }
-      busy = [...stays, worker];
+      busy = [...ready, worker];
       free = [];
     }
     place(worker);
@@ -80,8 +72,8 @@ export function createPool({
   const taker = () => free.find(({ runner }) => runner.wantsItem());
 
   const output = () => {
-    const worker = isOrdered ? busy[0] : ready[0];
-    if (!worker || !ready.includes(worker)) return undefined;
+    const worker = ready[0];
+    if (!worker) return undefined;
     return worker.failure ?? { data: worker.runner.output()!.value };
   };
 
@@ -115,7 +107,7 @@ export function createPool({
     },
     output,
     take() {
-      const worker = isOrdered ? busy[0]! : ready[0]!;
+      const worker = ready[0]!;
       ready = without(ready, worker);
       worker.runner.take();
       worker.runner.ask();

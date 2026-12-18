@@ -6,8 +6,8 @@ import {
 } from "../../src/index.ts";
 import { later } from "../utils.ts";
 
-// Random pipelines, each run one item at a time and then in an order that
-// keeps the items in line, which has to give exactly the same: the items,
+// Random pipelines, each run one item at a time and then in an order where
+// nothing overtakes, which has to give exactly the same: the items,
 // their order, and where an error comes. The pipelines are the same in every
 // run of the tests. A failure names its own, to write a test of it.
 
@@ -78,7 +78,6 @@ async function collect(items: AsyncIterable<unknown>) {
 }
 
 describe.each([
-  ["output", independent],
   ["steps", { ...independent, ...remembering }],
   ["one-per-step", { ...independent, ...remembering }],
 ] as [IYieldedOrder, typeof independent][])("order: %j", (order, kinds) => {
@@ -95,17 +94,13 @@ describe.each([
       concurrent: 1 + pick(5),
       // The first few are in a block of their own.
       inBlock: pick(chosen.length + 1),
-      blockOrder:
-        order === "output"
-          ? (["output", "steps", "one-per-step"] as const)[pick(3)]!
-          : order,
     };
   });
 
   test("gives what one item at a time gives, for 200 random pipelines", async () => {
     await Promise.all(
       pipelines.map(async (pipeline) => {
-        const { chosen, size, concurrent, inBlock, blockOrder } = pipeline;
+        const { chosen, size, concurrent, inBlock } = pipeline;
         const source = Array.from({ length: size }, (_, n) => n + 1);
         const create = () => chosen.map(([name, n]) => kinds[name]!(n));
         const expected = await collect(pipe(source, ...create()));
@@ -114,7 +109,7 @@ describe.each([
         const flat = await collect(pipe(source, ...create(), options));
         const operators = create();
         const block = compose(...operators.slice(0, inBlock), {
-          concurrent: [3, blockOrder],
+          concurrent: [3, order],
         });
         const rest = operators.slice(inBlock);
         const nested = await collect(pipe(source, block, ...rest, options));

@@ -10,7 +10,7 @@ import { later, tracked, trackedAsync } from "./utils.ts";
 // the default, "none".
 
 /** Those where the items come out in the source's order. */
-const inOrder: IYieldedOrder[] = ["output", "steps", "one-per-step"];
+const inOrder: IYieldedOrder[] = ["steps", "one-per-step"];
 
 /** Those where no item overtakes another anywhere. */
 const noOvertaking: IYieldedOrder[] = ["steps", "one-per-step"];
@@ -153,43 +153,6 @@ describe.each(inOrder)("order: %j", (order) => {
       options,
     ).forEach((n) => log.push(`out ${n}`));
     expect(log).toEqual([1, 2, 3].flatMap((n) => [`read ${n}`, `out ${n}`]));
-  });
-});
-
-describe('order: "output"', () => {
-  test("lets items overtake each other inside", async () => {
-    const log: string[] = [];
-    const result = Yielded(
-      [1, 2],
-      noted("a", log, (n) => (n === 1 ? 30 : 5)),
-      noted("b", log, () => 5),
-      { concurrent: [2, "output"] },
-    ).toArray();
-    expect(await result).toEqual([1, 2]);
-    expect(log).toEqual([
-      "a 1 starts",
-      "a 2 starts",
-      "a 2 ends",
-      "b 2 starts",
-      "b 2 ends",
-      "a 1 ends",
-      "b 1 starts",
-      "b 1 ends",
-    ]);
-  });
-
-  test("holds no more than `concurrent` items, those that wait included", async () => {
-    const { source, log } = tracked();
-    const result = Yielded(
-      source,
-      Yielded.resolve(Yielded.map((n) => later(n, n === 1 ? 40 : 1))),
-      { concurrent: [3, "output"] },
-    );
-    const first = result.next();
-    await later(undefined, 20);
-    expect(log.reads).toBe(3);
-    expect(await first).toEqual({ done: false, value: 1 });
-    await result.return();
   });
 });
 
@@ -406,7 +369,7 @@ describe('order: "one-per-step"', () => {
 });
 
 describe.each(inOrder)("a block with order: %j in another", (order) => {
-  test.each(["output", "steps", "one-per-step"] as const)(
+  test.each(["steps", "one-per-step"] as const)(
     "keeps its items and their order in one with order: %j",
     async (inner) => {
       const source = Array.from({ length: 15 }, (_, n) => n);
@@ -429,7 +392,7 @@ describe.each(inOrder)("a block with order: %j in another", (order) => {
 });
 
 describe('order: "none"', () => {
-  test.each(["none", "output", "steps", "one-per-step"] as const)(
+  test.each(["none", "steps", "one-per-step"] as const)(
     "loses no item with a block in it that has order: %j",
     async (order) => {
       const items = Array.from({ length: 20 }, (_, n) => n);
@@ -460,7 +423,7 @@ describe('order: "none"', () => {
   );
 });
 
-describe.each(["none", "output", "steps", "one-per-step"] as const)(
+describe.each(["none", "steps", "one-per-step"] as const)(
   "a resolve around a block with order: %j",
   (order) => {
     test("awaits what it gives while the items in it go on", async () => {
@@ -488,7 +451,9 @@ describe("the option", () => {
     const order = "sideways" as IYieldedOrder;
     const create = () => Yielded.compose(first, { concurrent: [2, order] });
     expect(create).toThrow(RangeError);
-    expect(create).toThrow('order must be one of "none", "output", "steps"');
+    expect(create).toThrow(
+      'order must be one of "none", "steps", "one-per-step"',
+    );
     expect(() => Yielded([], { concurrent: [2, order] })).toThrow(
       'but got "sideways"',
     );
