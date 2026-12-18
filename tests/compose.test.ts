@@ -578,13 +578,15 @@ describe("a composed operator among a pipeline's own operators", () => {
         running[name]--;
         return to;
       };
-    // The first user is there while the filter is still asked about 3.
+    // The first user is there while the filter is still asked about 3. When
+    // its answer comes, 3 goes on to be fetched before anything else, and is
+    // there before user 2 is mapped.
     const result = Yielded(
       [1, 2, 3, 4],
       Yielded.filter(step("filter", (n) => (n === 3 ? 60 : 2), true)),
       Yielded.compose(
         Yielded.map((n: number) =>
-          step("fetch", () => (n === 2 ? 30 : 10), n * 10)(n),
+          step("fetch", () => (n === 2 ? 30 : n === 3 ? 4 : 10), n * 10)(n),
         ),
         { concurrent: 2 },
       ),
@@ -602,9 +604,9 @@ describe("a composed operator among a pipeline's own operators", () => {
       "filter 3",
       "map 20",
       "fetch 3",
+      "map 30",
       "filter 4",
       "fetch 4",
-      "map 30",
       "map 40",
     ]);
   });

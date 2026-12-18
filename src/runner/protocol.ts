@@ -63,6 +63,10 @@ export type IOperatorSelf = {
    * goes on. It gives `true` if the block has something to say after that.
    */
   goOn?(): boolean;
+  /** A block that holds an item to give: whether it takes one now. */
+  canTake?(): boolean;
+  /** Gives it that item, which goes to what is in it without resuming it. */
+  accept?(input: IOperatorInput): void;
 };
 
 /** Starts one copy of an operator. Only a block needs `self`. */

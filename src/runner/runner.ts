@@ -104,6 +104,21 @@ export function createRunner(
     return undefined;
   };
 
+  /**
+   * An operator that got its answer goes on with it, and gives what it then
+   * has, before anything else: nobody looks for other work in between.
+   */
+  const answeredTurnAt = (index: number) => {
+    const step = steps[index]!;
+    const next = steps[index + 1];
+    if (!step.hasAnswer) return undefined;
+    if (step.state === "ready") return () => goOn(index);
+    if (step.state === "holding" && wantsItem(next)) {
+      return () => next!.give({ done: false, value: step.take() });
+    }
+    return undefined;
+  };
+
   return {
     ask: () => void (isAsked = true),
     output() {
@@ -125,6 +140,10 @@ export function createRunner(
       return { error: failed.error };
     },
     nextTurn() {
+      for (let at = steps.length - 1; at >= 0; at--) {
+        const take = answeredTurnAt(at);
+        if (take) return { at, take };
+      }
       const isAwaiting = steps.some((step) => step.state === "awaiting");
       for (let at = steps.length - 1; at >= 0; at--) {
         const take = turnAt(at, isAwaiting);

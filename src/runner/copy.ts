@@ -35,6 +35,12 @@ export type ICopy = {
   isIdle: boolean;
   /** It goes on with an item it just got, not with an answer. */
   hasNewItem: boolean;
+  /**
+   * The answer it awaited has come, and it hasn't given what it has since.
+   * It goes on with that before anything else does: nobody looks for other
+   * work between an operator's RESOLVE and what it says next.
+   */
+  hasAnswer: boolean;
   /** It has asked for an item before. */
   hasBegun: boolean;
   /** It can want an item while it has others in work. */
@@ -49,6 +55,8 @@ export type ICopy = {
   goOnInside(): void;
   /** Gives it the item it waits for, or the end. */
   give(input: IOperatorInput): void;
+  /** A block that holds an item to give: whether it takes one now. */
+  takesMore(): boolean;
   /** Takes the item it holds. */
   take(): unknown;
   /** It has returned, but isn't done before `closing` is. */
@@ -84,11 +92,13 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
   const awaitAnswer = (
     data: unknown,
     next: (answer: any) => IOperatorResult,
+    isAnswer = true,
   ) => {
     const settle = (settled: typeof resume) => {
       // It may have been closed in the meantime.
       if (copy.state !== "awaiting") return;
       goOnWith(settled);
+      copy.hasAnswer = isAnswer;
       onReady();
     };
     copy.state = "awaiting";
@@ -157,6 +167,7 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
     wantsItem: false,
     isIdle: false,
     hasNewItem: true,
+    hasAnswer: false,
     hasBegun: false,
     isBlock: false,
     isInsideReady: false,
@@ -169,6 +180,10 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
         copy.isInsideReady = false;
         fail(generator, error);
       }
+      // It keeps its turn while it has something to say or to give.
+      if (copy.state !== "ready" && copy.state !== "holding") {
+        copy.hasAnswer = false;
+      }
     },
     goOnInside() {
       copy.isInsideReady = false;
@@ -179,26 +194,32 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
       }
     },
     give(input) {
+      // A block that holds an item isn't resumed for another.
+      if (copy.state === "holding") return self.accept!(input);
       goOnWith(() => accept(input));
       copy.hasNewItem = true;
     },
+    takesMore: () => !!self.canTake?.(),
     take() {
       copy.state = "paused";
       copy.hasNewItem = false;
+      copy.hasAnswer = false;
       resume = () => generator.next(undefined);
       return copy.data;
     },
     finishAfter(closing) {
-      awaitAnswer(closing, () => ({ done: true, value: undefined }));
+      awaitAnswer(closing, () => ({ done: true, value: undefined }), false);
     },
     close() {
       copy.state = "done";
       copy.isInsideReady = false;
+      copy.hasAnswer = false;
       close(generator);
     },
     fail(error) {
       copy.state = "done";
       copy.isInsideReady = false;
+      copy.hasAnswer = false;
       fail(generator, error);
     },
   };
@@ -209,9 +230,11 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
 export const isReady = ({ state }: ICopy) =>
   state === "ready" || state === "paused";
 
-/** Whether it takes an item now. */
+/** Whether it takes an item now. A block may while it holds one to give. */
 export const wantsItem = (copy?: ICopy) =>
-  copy?.state === "waiting" && copy.wantsItem;
+  copy?.state === "waiting"
+    ? copy.wantsItem
+    : copy?.state === "holding" && copy.takesMore();
 
 /** Whether it only waits for an item, with nothing in work. */
 export const isIdle = (copy: ICopy) =>

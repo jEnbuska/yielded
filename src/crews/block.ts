@@ -22,6 +22,14 @@ export function* runBlock(crew: ICrew, self: IOperatorSelf): IAnyOperator {
   };
   /** An item that there may be no place for yet, or the end, which stays. */
   let arrived: IOperatorInput | undefined;
+  // Giving it an item is nobody's work, so one that comes while it holds an
+  // item to give goes straight to its crew.
+  self.canTake = () => !arrived && crew.wantsItem();
+  self.accept = (input) => {
+    crew.give(input);
+    if (input.done) arrived = input;
+    self.onReady();
+  };
   try {
     // Nothing is run before the first read.
     yield { type: "RESOLVE", data: undefined };
