@@ -6,9 +6,15 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  * and the source is closed. A `Promise` is truthy, whatever it resolves to,
  * unless `Yielded.resolve(…)` awaits it.
  */
+export function takeWhile<T, R extends T>(
+  predicate: (next: T, index: number) => next is R,
+): ICreateOperator<T, R>;
 export function takeWhile<T>(
   predicate: (next: T, index: number) => unknown,
-): ICreateOperator<T> {
+): ICreateOperator<T>;
+export function takeWhile(
+  predicate: (next: any, index: number) => unknown,
+): ICreateOperator<any> {
   assertIsCallback("takeWhile", "predicate", predicate);
   return function createTakeWhile() {
     let index = 0;

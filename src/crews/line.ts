@@ -19,6 +19,8 @@ type IStation = {
   block?: ICopy;
   /** It needs no more copies: one has returned, or there can be only one. */
   hasEnough: boolean;
+  /** A copy has returned, so the operator takes no more items. */
+  hasReturned: boolean;
   /** No more items will come to it. */
   isEnded: boolean;
 };
@@ -60,6 +62,7 @@ export function createLine({
     busy: [],
     free: [],
     hasEnough: order === "one-per-step",
+    hasReturned: false,
     isEnded: false,
   }));
   // One that checks something in its generator throws here.
@@ -115,18 +118,31 @@ export function createLine({
     }
     if (copy.state !== "waiting" && copy.state !== "done") return;
     station.busy = station.busy.filter((other) => other !== copy);
-    if (copy.state === "done") {
-      if (copy === station.block) station.block = undefined;
-      station.hasEnough = true;
-      if (!isDone(station)) return;
-      closeBefore(index);
-      const closing = onEnough?.();
-      if (!closing) return;
-      // It is done only after that. Then it gets here again.
-      copy.finishAfter(closing);
-      station.busy.push(copy);
-    } else if (copy.isBlock) station.block = copy;
-    else station.free.push(copy);
+    if (copy.state === "waiting" && !station.hasReturned) {
+      if (copy.isBlock) station.block = copy;
+      else station.free.push(copy);
+      return;
+    }
+    // It wants an item that an operator which has returned doesn't get.
+    if (copy.state === "waiting") copy.close();
+    if (copy === station.block) station.block = undefined;
+    station.hasEnough = true;
+    // After the end each copy returns in its turn, and may give what it holds.
+    if (!station.isEnded && !station.hasReturned) {
+      // With one item at a time the operator would have returned by now, so
+      // it gets no new item: not the copies that wait for one, nor anything
+      // before it. Those that have an item go on, and what they share tells
+      // them whether theirs still counts.
+      station.hasReturned = true;
+      for (const other of station.free) other.close();
+      station.free = [];
+    } else if (!isDone(station)) return;
+    closeBefore(index);
+    const closing = onEnough?.();
+    if (!closing) return;
+    // It is done only after that. Then it gets here again.
+    copy.finishAfter(closing);
+    station.busy.push(copy);
   };
 
   /** Whether it needs another copy, for an item that is there for it. */

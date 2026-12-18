@@ -85,6 +85,26 @@ describe.each(inOrder)("order: %j", (order) => {
     expect(await pipeline.first()).toBe(1);
   });
 
+  test.each([4, 5, 6, 7, 8])(
+    "an operator that has returned needs no later item, nor its error (which is item %i)",
+    async (failing) => {
+      const { source, log } = tracked();
+      const result = Yielded(
+        source,
+        Yielded.map((n) => {
+          if (n === failing) throw new Error("never needed");
+          return n;
+        }),
+        Yielded.resolve(Yielded.map((n) => later(n, 5))),
+        Yielded.resolve(Yielded.takeWhile((n) => later(n < 3, 5))),
+        { concurrent: [4, order] },
+      ).toArray();
+      // With one item at a time, 3 stops it, and nothing after 3 is read.
+      expect(await result).toEqual([1, 2]);
+      expect(log.closed).toBe(true);
+    },
+  );
+
   test("closes the source once what is after it has enough", async () => {
     const { source, log } = tracked();
     const result = Yielded(

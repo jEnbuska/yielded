@@ -10,9 +10,11 @@ export function take<T>(count: number): ICreateOperator<T> {
   return function createTake() {
     let left = size;
     return function* runTake() {
-      // Counted before the read, so that copies never read more than `size`.
-      while (left-- > 0) {
+      while (left > 0) {
         const data = yield { type: "READ" };
+        // Counted when the item comes, not when it's asked for: a copy that
+        // returns then never leaves another one waiting for an item it needs.
+        if (left-- <= 0) return;
         yield { type: "WRITE", data };
       }
     };
