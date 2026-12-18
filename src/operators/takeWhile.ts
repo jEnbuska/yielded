@@ -4,8 +4,8 @@ import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
  * Gives items until `predicate` returns a falsy value for one, then finishes,
- * and the source is closed. A `Promise` is truthy, whatever it resolves to,
- * unless `Yielded.resolve(…)` awaits it.
+ * and the source is closed. A `Promise` it returns is awaited, and what it
+ * resolves to is the answer.
  *
  * It needs its items one at a time, in order: `Yielded(…)` throws a
  * `TypeError` when it runs in another order than "one-per-step".
@@ -31,7 +31,7 @@ export function takeWhile(
         const data = yield { type: "READ" };
         // Another copy may have stopped it during the read, or the answer.
         if (isStopped) return;
-        if (!(yield { type: "TAP", data: predicate(data, index++) })) {
+        if (!(yield { type: "RESOLVE", data: predicate(data, index++) })) {
           isStopped = true;
         }
         if (!isStopped) yield { type: "WRITE", data };

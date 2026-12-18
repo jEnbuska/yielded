@@ -1,6 +1,7 @@
 // What Yielded takes as its source and as its `signal` option.
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
+import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import type { IOperatorInput } from "./protocol.ts";
 
 type IAnyIterator = Iterator<unknown> | AsyncIterator<unknown>;
@@ -56,26 +57,39 @@ export function openSource(source: unknown) {
   let iterator = isPromisedSource(source) ? undefined : open(source);
   let isOpen = true;
   let isReading = false;
-  return {
-    async readSource(): Promise<IOperatorInput> {
-      try {
-        if (!iterator) {
-          const resolved = await source;
-          // An abort may have closed the pipeline while this waited.
-          if (!isOpen) return { done: true, value: undefined };
-          iterator = open(resolved);
-        }
-        isReading = true;
-        const item = await iterator.next();
-        isReading = false;
-        if (item.done) isOpen = false;
-        return item;
-      } catch (error) {
-        // Closed in the meantime, so nobody waits for this read any more.
+  const readItem = async (): Promise<IOperatorInput> => {
+    try {
+      if (!iterator) {
+        const resolved = await source;
+        // An abort may have closed the pipeline while this waited.
         if (!isOpen) return { done: true, value: undefined };
-        // A source that failed isn't closed, just as `for…of` doesn't close it.
-        isReading = false;
-        isOpen = false;
+        iterator = open(resolved);
+      }
+      isReading = true;
+      const item = await iterator.next();
+      isReading = false;
+      if (item.done) isOpen = false;
+      return item;
+    } catch (error) {
+      // Closed in the meantime, so nobody waits for this read any more.
+      if (!isOpen) return { done: true, value: undefined };
+      // A source that failed isn't closed, just as `for…of` doesn't close it.
+      isReading = false;
+      isOpen = false;
+      throw error;
+    }
+  };
+  return {
+    /** An item that is a `Promise` is awaited, as one an operator gives is. */
+    async readSource(): Promise<IOperatorInput> {
+      const item = await readItem();
+      if (item.done || !isPromiseLike(item.value)) return item;
+      try {
+        return { done: false, value: await item.value };
+      } catch (error) {
+        // Closed in the meantime, so nobody waits for this item any more.
+        if (!isOpen) return { done: true, value: undefined };
+        // The source itself didn't fail, so the pipeline closes it.
         throw error;
       }
     },

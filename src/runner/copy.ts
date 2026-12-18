@@ -8,13 +8,15 @@ import {
   type IOperatorSelf,
   type IRunOperator,
 } from "./protocol.ts";
+import { isPromiseLike } from "../utils/isPromiseLike.ts";
 
 export type ICopy = {
   /**
    * - `paused`: it gave its item away, or hasn't begun, and can go on;
    * - `ready`: it got what it waited for, and can go on;
    * - `waiting`: for an item, or in a block for something in it to go on;
-   * - `awaiting`: an answer, and nothing else can let it go on;
+   * - `awaiting`: a `Promise`, an answer or an item it gives, and nothing
+   *   else can let it go on;
    * - `holding`: it has an item to give, `data`;
    * - `failed`: with `error`;
    * - `done`: it has returned, or was closed.
@@ -127,12 +129,23 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
         accept = (input) => generator.next(input);
         return;
       case "WRITE":
+        // A Promise is awaited here, so the next operator never reads one. It
+        // is this operator's work until then, as an answer it awaits is.
+        if (isPromiseLike(message.data)) {
+          return awaitAnswer(message.data, (data) => ({
+            done: false,
+            value: { type: "WRITE", data },
+          }));
+        }
         copy.state = "holding";
         copy.data = message.data;
         return;
-      case "TAP":
-        return goOnWith(() => generator.next(message.data));
       case "RESOLVE":
+        // Only a Promise is waited for. Anything else goes straight back, so
+        // a callback that answers at once costs no turn.
+        if (!isPromiseLike(message.data)) {
+          return goOnWith(() => generator.next(message.data));
+        }
         return awaitAnswer(message.data, (answer) => generator.next(answer));
       default:
         throw unexpectedMessage(message);

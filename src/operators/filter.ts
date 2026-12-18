@@ -2,8 +2,8 @@ import { assertIsCallback } from "../utils/callback.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
- * Gives the items `predicate` returns a truthy value for. A `Promise` is
- * truthy, whatever it resolves to, unless `Yielded.resolve(…)` awaits it.
+ * Gives the items `predicate` returns a truthy value for. A `Promise` it
+ * returns is awaited, and what it resolves to is the answer.
  */
 export function filter<T, TOut extends T>(
   predicate: (next: T, index: number) => next is TOut,
@@ -20,7 +20,7 @@ export function filter<T>(
     return function* runFilter() {
       while (true) {
         const data = yield { type: "READ" };
-        if (yield { type: "TAP", data: predicate(data, index++) }) {
+        if (yield { type: "RESOLVE", data: predicate(data, index++) }) {
           yield { type: "WRITE", data };
         }
       }

@@ -47,12 +47,12 @@ export type IYieldedSource =
   | IAsyncSource
   | Promise<ISyncSource | IAsyncSource>;
 
-/** The items a source gives. */
+/** The items a source gives. One that is a `Promise` is awaited. */
 export type ISourceItem<TSource extends IYieldedSource> =
   TSource extends ISyncSource<infer T>
-    ? T
+    ? Awaited<T>
     : Awaited<TSource> extends IAsyncSource<infer T> | ISyncSource<infer T>
-      ? T
+      ? Awaited<T>
       : never;
 
 /**

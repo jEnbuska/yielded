@@ -5,7 +5,8 @@ import type { ICreateOperator } from "../runner/protocol.ts";
 /**
  * Groups items into arrays. `predicate` gets the group so far and the next
  * item, and a falsy value from it gives the group on and starts a new one
- * with that item. The last group is given when the source ends.
+ * with that item. A `Promise` from it is awaited. The last group is given
+ * when the source ends.
  *
  * It needs its items one at a time, in order: `Yielded(…)` throws a
  * `TypeError` when it runs in another order than "one-per-step".
@@ -29,7 +30,10 @@ export function batch<T>(
           const index = nextIndex++;
           let fits: unknown = true;
           if (group.length > 0) {
-            fits = yield { type: "TAP", data: predicate(group, next, index) };
+            fits = yield {
+              type: "RESOLVE",
+              data: predicate(group, next, index),
+            };
           }
           if (fits) {
             group.push(next);

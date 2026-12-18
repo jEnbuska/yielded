@@ -24,7 +24,7 @@ export function* runBlock(crew: ICrew, self: IOperatorSelf): IAnyOperator {
   let arrived: IOperatorInput | undefined;
   try {
     // Nothing is run before the first read.
-    yield { type: "TAP", data: undefined };
+    yield { type: "RESOLVE", data: undefined };
     self.onReady();
     while (true) {
       const output = crew.output();

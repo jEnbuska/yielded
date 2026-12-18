@@ -5,22 +5,22 @@ import type { IYieldedOrder } from "../types.ts";
 
 /** Read the next item for me. I get it back. */
 type ReadOperator = { type: "READ" };
-/** Give `data` to the next operator. I'm resumed when it asks for more. */
-type WriteOperator<T> = { type: "WRITE"; data: T };
-/** Await `data`. I get back what it resolves to. */
-type ResolveOperator<T> = { type: "RESOLVE"; data: T };
 /**
- * `data` is what a callback gave me. I get it back as it is, or what it
- * resolves to when I'm inside `Yielded.resolve(operator)`.
+ * Give `data` to the next operator. A `Promise` is awaited first, so the next
+ * operator gets what it resolves to. I'm resumed when it asks for more.
  */
-type TapOperator = { type: "TAP"; data: unknown };
+type WriteOperator<T> = { type: "WRITE"; data: T | PromiseLike<T> };
+/**
+ * `data` is what a callback gave me, which may be a `Promise`. I get back
+ * what it resolves to, or `data` itself, at once, if it isn't one.
+ */
+type ResolveOperator<T> = { type: "RESOLVE"; data: T };
 
 /** What an operator yields to the runner. */
 export type IYieldedHandleNext<TOut> =
   | ReadOperator
   | WriteOperator<TOut>
-  | ResolveOperator<any>
-  | TapOperator;
+  | ResolveOperator<any>;
 
 /**
  * One step of a pipeline, running: a sync generator that yields what it needs
@@ -111,6 +111,6 @@ export function unexpectedMessage(message: unknown): TypeError {
     ? `${describe((message as { type?: unknown }).type)} as its type`
     : describe(message);
   return new TypeError(
-    `An operator must yield a READ, WRITE, TAP or RESOLVE message, but got ${got}`,
+    `An operator must yield a READ, WRITE or RESOLVE message, but got ${got}`,
   );
 }

@@ -20,10 +20,16 @@ function toIterable<T>(value: IFlatMapResult<T>): Iterable<T> {
 
 /**
  * Gives each item of what `mapper` returns, one at a time, so a step after it
- * that stops early leaves the rest unread, and closes what was being read.
+ * that stops early leaves the rest unread, and closes what was being read. A
+ * `Promise` is awaited, whether `mapper` returns one or it is one of the items.
  */
 export function flatMap<TIn, TOut>(
-  mapper: (next: TIn, index: number) => IFlatMapResult<TOut>,
+  mapper: (
+    next: TIn,
+    index: number,
+  ) =>
+    | IFlatMapResult<TOut | PromiseLike<TOut>>
+    | PromiseLike<IFlatMapResult<TOut | PromiseLike<TOut>>>,
 ): ICreateOperator<TIn, TOut> {
   assertIsCallback("flatMap", "mapper", mapper);
   return function createFlatMap() {
@@ -31,8 +37,14 @@ export function flatMap<TIn, TOut>(
     return function* runFlatMap() {
       while (true) {
         const next = yield { type: "READ" };
-        for (const data of toIterable(mapper(next, index++)))
-          yield { type: "WRITE", data };
+        // What a RESOLVE gives back isn't an item, which is all the
+        // generator's type knows of.
+        const answer: unknown = yield {
+          type: "RESOLVE",
+          data: mapper(next, index++),
+        };
+        const inner = answer as IFlatMapResult<TOut | PromiseLike<TOut>>;
+        for (const data of toIterable(inner)) yield { type: "WRITE", data };
       }
     };
   };

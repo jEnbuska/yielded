@@ -7,7 +7,6 @@ import { flat } from "./operators/flat.ts";
 import { flatMap } from "./operators/flatMap.ts";
 import { map } from "./operators/map.ts";
 import { mapPairwise } from "./operators/mapPairwise.ts";
-import { resolve } from "./operators/resolve.ts";
 import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
@@ -41,11 +40,6 @@ const yieldedOperators = {
    */
   batch,
   /**
-   * The same operator, with its callback's `Promise`s awaited, one at a time
-   * and in order, unless it's in a `Yielded.compose(…, { concurrent })`.
-   */
-  resolve,
-  /**
    * One operator made of several, to give them a name or to use them again.
    * With `{ concurrent: count }` it works on up to `count` items at once, and
    * gives each on as it's ready, so not in the source's order.
@@ -60,8 +54,8 @@ const yieldedOperators = {
  * sync or async. It is lazy: nothing is read before a resolver, or the
  * pipeline's own `next()`, asks for it.
  *
- * A callback's `Promise` is an item like any other, until
- * `Yielded.resolve(operator)` awaits it.
+ * A `Promise` an operator's callback returns is awaited, one at a time and
+ * in order, unless it's in a `Yielded.compose(…, { concurrent })`.
  *
  * @example
  * ```ts
@@ -74,7 +68,7 @@ const yieldedOperators = {
  *
  * await Yielded(
  *   ["a", "b"],
- *   Yielded.resolve(Yielded.map((id) => load(id))),
+ *   Yielded.map((id) => load(id)),
  * ).toArray();
  * ```
  */

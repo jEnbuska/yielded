@@ -9,11 +9,12 @@ function toFlatDepth(depth: number | undefined): number {
 
 /**
  * Flattens the items that are arrays, `depth` levels deep, as
- * `Array.prototype.flat` does. Other iterables are given as they are.
+ * `Array.prototype.flat` does. Other iterables are given as they are. An
+ * item of such an array that is a `Promise` is awaited.
  */
 export function flat<T, const Depth extends number = 1>(
   depth?: Depth,
-): ICreateOperator<T, FlatArray<T[], Depth>> {
+): ICreateOperator<T, Awaited<FlatArray<T[], Depth>>> {
   const flatDepth = toFlatDepth(depth);
   return function createFlat() {
     return function* runFlat() {
@@ -23,7 +24,10 @@ export function flat<T, const Depth extends number = 1>(
           Array.isArray(next) && flatDepth > 0
             ? next.flat(flatDepth - 1)
             : [next as FlatArray<T[], Depth>];
-        for (const data of items) yield { type: "WRITE", data };
+        for (const data of items) {
+          // What the runner makes of a Promise, which the types can't follow.
+          yield { type: "WRITE", data: data as Awaited<typeof data> };
+        }
       }
     };
   };
