@@ -24,10 +24,10 @@ export function compose<TIn, TOut>(
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }
-
-  return function createCompose(pipelineOptions) {
+  // Of the pipeline's options, only its signal is for the operators in it.
+  return function createCompose({ signal }) {
     // Once, so that the copies share what an operator remembers.
-    const copies = operators.map((operator) => operator(pipelineOptions));
+    const copies = operators.map((operator) => operator({ signal }));
     return function* runCompose(self) {
       const { onReady } = self;
       const crew = startCrew({

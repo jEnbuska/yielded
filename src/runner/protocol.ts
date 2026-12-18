@@ -37,7 +37,10 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
   TIn
 >;
 
-/** What an operator gets of the options of the pipeline it is in. */
+/**
+ * What an operator gets of the options of the pipeline it is in: its signal,
+ * and nothing else. `concurrent` is for the pipeline, or a `compose`, itself.
+ */
 type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
 
 /**

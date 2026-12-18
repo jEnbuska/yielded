@@ -54,8 +54,8 @@ export function resolve<TIn, TOut = TIn>(
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, Awaited<TOut>> {
   assertIsCallback("resolve", "operator", operator);
-  return function createResolve(options) {
-    const runOperator = operator(options);
+  return function createResolve({ signal }) {
+    const runOperator = operator({ signal });
     return function* runResolve(self) {
       const generator = runOperator(self);
       try {
