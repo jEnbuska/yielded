@@ -225,7 +225,7 @@ await Yielded(
 ```
 
 - One that isn't in a `Yielded.resolve(…)` is not awaited, as anywhere else.
-- `count` is for the operators it is given with, however many `Yielded.resolve(…)`s are among them, and the source is read up to `count` items ahead. A composed operator among them has its own, so the pipeline's operators before and after it each have the pipeline's `count`.
+- `count` is for the whole composed operator, however many `Yielded.resolve(…)`s are in it, and the source is read up to `count` items ahead.
 - The work furthest down the pipeline always goes on first. So an item that can go out does so at once, even while the source, or an operator before it, is still working on the next one.
 - When an item rejects, the items before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
 - A slow item holds back the ones after it. When their order doesn't matter, an order after the count lets them through.
@@ -249,10 +249,9 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
 
 - **`"many-per-step"`** gives every operator the items in the source's order. `batch` and `takeWhile` don't run in it, except in a `Yielded.compose(…)` of their own.
 - **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, and each of them one at a time, so `batch` and `takeWhile` run in it. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
-- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `dropLast` and `mapPairwise`. `batch` and `takeWhile` don't run in it, except in a `Yielded.compose(…)` of their own, where they get the items one at a time, as they're ready.
+- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `dropLast` and `mapPairwise`. `batch` and `takeWhile` don't run in it, nor in anything inside it.
 - An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "unordered"]` as a count and an order: `const options = { concurrent: [3, "unordered"] } as const`.
-- A composed operator in another one, or in a pipeline, keeps its own count and order, and what is around it doesn't change how its operators run. Its operators are never copied, so a `Yielded.compose(Yielded.takeWhile(…))` in an `"unordered"` pipeline is one `takeWhile` with one item at a time.
-- A composed operator is for `Yielded(…)`, `Yielded.compose(…)` and `Yielded.resolve(…)`. Code of your own that wraps an operator can't start one.
+- A composed operator in another one keeps its own count and order.
 
 ### Stopping with a signal
 

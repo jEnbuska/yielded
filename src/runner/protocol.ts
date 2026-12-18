@@ -40,19 +40,48 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
 /**
  * What an operator gets of the options of the pipeline it is in: its signal,
  * and the order it runs in, so that one that can't work in an order can
- * refuse it (`assertIsOnePerStep`). `order` is that of the pipeline, or of
- * the `compose` it is given to: one item at a time is "one-per-step".
+ * refuse it (`assertIsOnePerStep`). `order` is that of the pipeline or the
+ * `compose` around it: one item at a time is "one-per-step", and all that is
+ * in an "unordered" one is "unordered".
  */
 type IYieldedOperatorOptions = { signal: AbortSignal; order: IYieldedOrder };
 
-/** Starts one copy of an operator. */
-export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
+/**
+ * Wait, for an item if `wantsItem`, or until something inside goes on. I get
+ * the item or the end, or `undefined` if it isn't there yet. `isIdle` says that
+ * there is nothing in work inside. Only a block says this, so it isn't among
+ * the messages for everyone.
+ */
+type IWaitOperator = { type: "WAIT"; wantsItem: boolean; isIdle: boolean };
+
+/** How a block and the runner it is in reach each other, between messages. */
+export type IOperatorSelf = {
+  /** The block calls this at once when something in it can go on. */
+  onReady(): void;
+  /**
+   * The runner calls this when it's the block's turn: one of its own runners
+   * goes on. It gives `true` if the block has something to say after that.
+   */
+  goOn?(): boolean;
+};
+
+/** The generator of a block. */
+export type IRunBlock = Generator<
+  IYieldedHandleNext<any> | IWaitOperator,
+  void,
+  any
+>;
+
+/** Starts one copy of an operator. Only a block needs `self`. */
+export type IRunOperator<TIn, TOut = TIn> = (
+  self: IOperatorSelf,
+) => Generator<IYieldedHandleNext<TOut> | IWaitOperator, void, TIn>;
 
 /**
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
  * Each `Yielded(…)` calls it once, so what an operator remembers starts from
  * the beginning every time. What it returns starts a copy of the operator: one
- * with one item at a time, and up to `concurrent` with `{ concurrent }`, which
+ * in a pipeline, and up to `concurrent` in a `Yielded.compose(…, { concurrent })`, which
  * share what is declared outside the generator.
  */
 export type ICreateOperator<TIn, TOut = TIn> = (

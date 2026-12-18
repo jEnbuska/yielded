@@ -1,4 +1,5 @@
-import { createComposed } from "../crews/parts.ts";
+import { runBlock } from "../crews/block.ts";
+import { startCrew } from "../crews/crew.ts";
 import { splitOptions } from "../runner/options.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 import { assertIsCallback } from "../utils/callback.ts";
@@ -9,14 +10,13 @@ import { assertIsCallback } from "../utils/callback.ts";
  * last one gives. `concurrent` is how many items it works on at once, or that
  * with the order they go on in, `[count, order]`.
  *
- * It has no generator of its own: it says which operators share a crew, with
- * what count and order (`src/crews/parts.ts`). The pipeline puts them in its
- * place, so they are never copied, whatever is around them.
+ * It has a crew, as a pipeline has (`src/crews/`), and is an operator to the
+ * one it is in.
  *
- * The copies of an operator in it share what that remembers, such as what
- * `take` has left or an `index`, but it sees the items in the order they get
- * to it. An operator gets that order in its options, and `batch` and
- * `takeWhile` refuse all but "one-per-step".
+ * The copies share what an operator remembers, such as what `take` has left
+ * or an `index`, but it sees the items in the order they get to it. An
+ * operator gets that order in its options, and `batch` and `takeWhile` refuse
+ * all but "one-per-step".
  */
 export function compose<TIn, TOut>(
   ...rest: unknown[]
@@ -25,5 +25,25 @@ export function compose<TIn, TOut>(
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }
-  return createComposed({ operators, concurrent, order });
+  // Of the options of what it is in, its signal is for the operators in it,
+  // and its order only says what theirs is.
+  return function createCompose({ signal, order: outer }) {
+    // Each runner of an unordered crew has its own copy of all that is in
+    // it, so nothing in it gets its items in order, whatever its own order.
+    const inner = outer === "unordered" ? outer : order;
+    // Once, so that the copies share what an operator remembers.
+    const copies = operators.map((operator) =>
+      operator({ signal, order: inner }),
+    );
+    return function* runCompose(self) {
+      const { onReady } = self;
+      const crew = startCrew({
+        operators: copies,
+        concurrent,
+        order,
+        onReady,
+      });
+      yield* runBlock(crew, self);
+    };
+  };
 }

@@ -551,50 +551,14 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
       expect(await result.toArray()).toEqual(expected);
     });
 
-    test("throws next to others in a `compose` that isn't one per step, whatever is around that", () => {
-      const inside = Yielded.compose(create(), {
-        concurrent: [3, "unordered"],
+    test("throws in a `compose` of its own in an unordered one", () => {
+      const inside = Yielded.compose(Yielded.compose(create()), {
+        concurrent: [3, "one-per-step"],
       });
       expect(() =>
-        Yielded([], inside, { concurrent: [2, "one-per-step"] }),
+        Yielded([], inside, { concurrent: [2, "unordered"] }),
       ).toThrow('it runs in the order "unordered"');
     });
-  });
-
-  test("takeWhile in a `compose` of its own gets one item at a time in an unordered pipeline, as they get to it", async () => {
-    const asked: [number, number][] = [];
-    const { source, log } = tracked([30, 10, 50, 20, 40]);
-    const result = Yielded(
-      source,
-      waiting(),
-      Yielded.compose(
-        Yielded.takeWhile((n: number, index) => {
-          asked.push([n, index]);
-          return n !== 30;
-        }),
-        { concurrent: 1 },
-      ),
-      { concurrent: [5, "unordered"] },
-    );
-    expect(await result.toArray()).toEqual([10, 20]);
-    // One generator: each item once, in the order they were ready.
-    expect(asked).toEqual([
-      [10, 0],
-      [20, 1],
-      [30, 2],
-    ]);
-    expect(log.closed).toBe(true);
-  });
-
-  test("batch in a `compose` of its own groups what an unordered pipeline gives, as it comes", async () => {
-    const result = Yielded(
-      [30, 10, 50, 20, 40],
-      waiting(),
-      Yielded.compose(inPairs()),
-      Yielded.resolve(Yielded.map((group) => later(group, 5))),
-      { concurrent: [5, "unordered"] },
-    );
-    expect(await result.toArray()).toEqual([[10, 20], [30, 40], [50]]);
   });
 
   test("batch has its groups while one of them waits to be read", async () => {

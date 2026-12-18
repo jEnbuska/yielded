@@ -1,4 +1,10 @@
-import { isReady, startCopy, type ICopy } from "../runner/copy.ts";
+import {
+  isIdle,
+  isReady,
+  startCopy,
+  wantsItem,
+  type ICopy,
+} from "../runner/copy.ts";
 import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
 
@@ -9,6 +15,8 @@ type IStation = {
   busy: ICopy[];
   /** Copies that need one. */
   free: ICopy[];
+  /** A block takes items while it has others, so one copy of it is enough. */
+  block?: ICopy;
   /** It needs no more copies: one has returned, or there can be only one. */
   hasEnough: boolean;
   /** A copy has returned, so the operator takes no more items. */
@@ -17,10 +25,15 @@ type IStation = {
   isEnded: boolean;
 };
 
-const copiesOf = ({ busy, free }: IStation) => [...busy, ...free];
+const copiesOf = ({ block, busy, free }: IStation) => [
+  ...(block ? [block] : []),
+  ...busy,
+  ...free,
+];
 /** The only one that can hand an item on to the next operator. */
-const firstOf = ({ busy }: IStation) => busy[0];
-const hasItems = ({ busy }: IStation) => busy.length > 0;
+const firstOf = ({ block, busy }: IStation) => block ?? busy[0];
+const hasItems = ({ block, busy }: IStation) =>
+  busy.length > 0 || (!!block && !isIdle(block));
 const isDone = (station: IStation) => copiesOf(station).length === 0;
 
 /**
@@ -69,9 +82,12 @@ export function createLine({
       stations.slice(index).every(({ busy }) => busy.length === 0)
     );
   };
-  const takesItem = (index: number) =>
-    stations[index]!.free.length > 0 && hasRoom(index);
+  const takesItem = (index: number) => {
+    const { block, free } = stations[index]!;
+    return block ? wantsItem(block) : free.length > 0 && hasRoom(index);
+  };
   const giveTo = (station: IStation, input: IOperatorInput) => {
+    if (station.block) return station.block.give(input);
     const copy = station.free.shift()!;
     station.busy.push(copy);
     copy.give(input);
@@ -81,6 +97,7 @@ export function createLine({
   const closeBefore = (index: number) => {
     for (const station of stations.slice(0, index).reverse()) {
       for (const copy of copiesOf(station)) copy.close();
+      station.block = undefined;
       station.busy = [];
       station.free = [];
       station.hasEnough = true;
@@ -102,11 +119,13 @@ export function createLine({
     if (copy.state !== "waiting" && copy.state !== "done") return;
     station.busy = station.busy.filter((other) => other !== copy);
     if (copy.state === "waiting" && !station.hasReturned) {
-      station.free.push(copy);
+      if (copy.isBlock) station.block = copy;
+      else station.free.push(copy);
       return;
     }
     // It wants an item that an operator which has returned doesn't get.
     if (copy.state === "waiting") copy.close();
+    if (copy === station.block) station.block = undefined;
     station.hasEnough = true;
     // After the end each copy returns in its turn, and may give what it holds.
     if (!station.isEnded && !station.hasReturned) {
@@ -128,8 +147,8 @@ export function createLine({
 
   /** Whether it needs another copy, for an item that is there for it. */
   const needsCopy = (index: number) => {
-    const { busy, free, hasEnough, isEnded } = stations[index]!;
-    if (hasEnough || isEnded) return false;
+    const { busy, free, block, hasEnough, isEnded } = stations[index]!;
+    if (block || hasEnough || isEnded) return false;
     const canTake = free.length > 0 || busy.some((copy) => !copy.hasBegun);
     const before = stations[index - 1];
     const isWaitedFor = !before || firstOf(before)?.state === "holding";
@@ -139,7 +158,7 @@ export function createLine({
   /** What operator `index` can do, if anything. */
   const turnAt = (index: number): (() => void) | undefined => {
     const station = stations[index]!;
-    const { busy, free } = station;
+    const { block, busy, free } = station;
     const next = stations[index + 1];
     const first = firstOf(station);
 
@@ -152,9 +171,10 @@ export function createLine({
     // Those behind the first one only get as far as their callback.
     const canGoOn = (copy: ICopy) =>
       isReady(copy) && (copy === first || copy.hasNewItem);
-    const goesOn = busy.find(canGoOn);
+    const goesOn = block && canGoOn(block) ? block : busy.find(canGoOn);
     if (goesOn) return () => goOn(index, goesOn);
-    if (station.isEnded && free.length > 0) {
+    if (block?.isInsideReady) return () => block.goOnInside();
+    if (station.isEnded && (free.length > 0 || wantsItem(block))) {
       return () => giveTo(station, { done: true, value: undefined });
     }
     if (needsCopy(index)) return () => void startAt(station);
