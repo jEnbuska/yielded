@@ -432,11 +432,9 @@ describe("resolvers", () => {
     await numbers().forEach(async (n) => void n);
     // @ts-expect-error an async reducer
     await numbers().reduce(async (acc, n) => (await acc) + n, 0);
+    const zero = Promise.resolve(0);
     // @ts-expect-error an async reducer, with a Promise to start from
-    await numbers().reduce(
-      async (acc, n) => (await acc) + n,
-      Promise.resolve(0),
-    );
+    await numbers().reduce(async (acc, n) => (await acc) + n, zero);
     // @ts-expect-error an async selector
     await numbers().sumBy(async (n) => n);
     // @ts-expect-error an async selector
