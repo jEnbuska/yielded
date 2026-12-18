@@ -74,7 +74,7 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
 
   const crew = start(source, () =>
     startCrew({
-      operators: operators.map((operator) => operator({ signal })),
+      operators: operators.map((operator) => operator({ signal, order })),
       concurrent,
       order,
       onReady: schedule,

@@ -5,16 +5,19 @@
  * with the count, as `concurrent: [3, "unordered"]`. A step is an operator:
  *
  * - `"many-per-step"`, the default: none can, though several can be in the
- *   same operator at once. It gives what one item at a time gives;
+ *   same operator at once. It gives what one item at a time gives, and
+ *   `batch` and `takeWhile` don't run in it;
  * - `"one-per-step"`: none can, because each operator has one item at a time,
  *   as on an assembly line;
- * - `"unordered"`: any can, and they come out as they're ready.
+ * - `"unordered"`: any can, and they come out as they're ready. `batch` and
+ *   `takeWhile` don't run in it.
  */
 export type IYieldedOrder = "many-per-step" | "one-per-step" | "unordered";
 
 /**
  * How many items are in work at once: an integer from 1 to 50. Or that count
  * with an order, `[count, order]`, which says which of them may overtake which.
+ * A count of 1 is one item at a time, so it takes no order but "one-per-step".
  */
 export type IYieldedConcurrent =
   | number

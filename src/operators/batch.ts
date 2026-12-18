@@ -1,16 +1,23 @@
 import { assertIsCallback } from "../utils/callback.ts";
+import { assertIsOnePerStep } from "../utils/order.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
  * Groups items into arrays. `predicate` gets the group so far and the next
  * item, and a falsy value from it gives the group on and starts a new one
  * with that item. The last group is given when the source ends.
+ *
+ * It needs its items one at a time, in order: `Yielded(…)` throws a
+ * `TypeError` when it runs in another order than "one-per-step".
  */
 export function batch<T>(
   predicate: (acc: T[], next: T, index: number) => unknown,
 ): ICreateOperator<T, T[]> {
   assertIsCallback("batch", "predicate", predicate);
-  return function createBatch() {
+  return function createBatch({ order }) {
+    // The predicate is asked about the group, so an item can't get to it
+    // before the one ahead of it is in its group.
+    assertIsOnePerStep("batch", order);
     let nextIndex = 0;
     let group: T[] = [];
     let copies = 0;

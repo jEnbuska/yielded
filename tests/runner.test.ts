@@ -384,7 +384,10 @@ describe("an operator", () => {
   test("passed already called throws a TypeError, also as the last argument", () => {
     const pipeline = Yielded as unknown as (...args: unknown[]) => unknown;
     const { signal } = new AbortController();
-    const called = Yielded.map((n: number) => n)({ signal })({ onReady() {} });
+    const called = Yielded.map((n: number) => n)({
+      signal,
+      order: "one-per-step",
+    })({ onReady() {} });
     expect(() => pipeline([1], called)).toThrow(TypeError);
     expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);
   });

@@ -95,3 +95,25 @@ export function traced<TIn, TOut>(
     };
   };
 }
+
+/**
+ * One of the caller's own operators that holds every item, and gives them as
+ * one array when the source ends, whatever order it runs in. Its copies hold
+ * them together, and the last one to end gives them.
+ */
+export function gathered<T>(): ICreateOperator<T, T[]> {
+  return function createGathered() {
+    const held: T[] = [];
+    let copies = 0;
+    return function* runGathered() {
+      copies++;
+      try {
+        while (true) held.push(yield { type: "READ" });
+      } finally {
+        if (--copies === 0 && held.length > 0) {
+          yield { type: "WRITE", data: held };
+        }
+      }
+    };
+  };
+}

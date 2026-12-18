@@ -13,9 +13,10 @@ import { assertIsCallback } from "../utils/callback.ts";
  * It has a crew, as a pipeline has (`src/crews/`), and is an operator to the
  * one it is in.
  *
- * Anything can run in it. The copies share what an operator remembers, such as
- * what `take` has left or an `index`, but it sees the items in the order they
- * get to it.
+ * The copies share what an operator remembers, such as what `take` has left
+ * or an `index`, but it sees the items in the order they get to it. An
+ * operator gets that order in its options, and `batch` and `takeWhile` refuse
+ * all but "one-per-step".
  */
 export function compose<TIn, TOut>(
   ...rest: unknown[]
@@ -24,10 +25,16 @@ export function compose<TIn, TOut>(
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }
-  // Of the pipeline's options, only its signal is for the operators in it.
-  return function createCompose({ signal }) {
+  // Of the options of what it is in, its signal is for the operators in it,
+  // and its order only says what theirs is.
+  return function createCompose({ signal, order: outer }) {
+    // Each runner of an unordered crew has its own copy of all that is in
+    // it, so nothing in it gets its items in order, whatever its own order.
+    const inner = outer === "unordered" ? outer : order;
     // Once, so that the copies share what an operator remembers.
-    const copies = operators.map((operator) => operator({ signal }));
+    const copies = operators.map((operator) =>
+      operator({ signal, order: inner }),
+    );
     return function* runCompose(self) {
       const { onReady } = self;
       const crew = startCrew({

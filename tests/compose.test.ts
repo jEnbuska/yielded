@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Yielded, type ICreateOperator } from "../src/index.ts";
-import { later, tracked } from "./utils.ts";
+import { gathered, later, tracked } from "./utils.ts";
 
 // Yielded.compose(…operators, { concurrent }): one operator made of several.
 // Most of these are about the order "unordered": `orders.test.ts` has the others.
@@ -104,7 +104,7 @@ describe("the concurrent option of a pipeline", () => {
     expect(log.closed).toBe(true);
   });
 
-  test.each([undefined, 1, [1, "many-per-step"], [1, "one-per-step"]] as const)(
+  test.each([undefined, 1, [1, "one-per-step"]] as const)(
     "with %j an operator that has enough closes the source before a later callback runs",
     async (concurrent) => {
       const log: string[] = [];
@@ -329,7 +329,7 @@ describe("a concurrent block", () => {
       [30, 10, 20],
       Yielded.compose(
         Yielded.resolve(Yielded.map(mapper)),
-        Yielded.batch(() => true),
+        gathered<number>(),
         { concurrent: [3, "unordered"] },
       ),
     ).toArray();
@@ -339,7 +339,6 @@ describe("a concurrent block", () => {
   test.each([
     ["filter", Yielded.filter],
     ["tap", Yielded.tap],
-    ["takeWhile", Yielded.takeWhile],
   ] as const)(
     "runs the callback of a resolved %s concurrently",
     async (_name, create) => {
@@ -438,7 +437,7 @@ describe("a concurrent block", () => {
     const result = Yielded(
       [1, 2, 3],
       Yielded.compose(Yielded.resolve(Yielded.map(mapper)), {
-        concurrent: [1, "unordered"],
+        concurrent: 1,
       }),
     ).toArray();
     expect(await result).toEqual([1, 2, 3]);
@@ -490,41 +489,8 @@ describe("the copies of a block share what an operator remembers", () => {
       expect(
         await run(Yielded.mapPairwise((a: number, b: number) => [a, b])),
       ).toHaveLength(8);
-      const groups = await run(
-        Yielded.batch((group: number[]) => group.length < 2),
-      );
-      expect(groups.map((group: number[]) => group.length)).toEqual([
-        2, 2, 2, 2, 1,
-      ]);
-      expect(sorted(groups.flat())).toEqual(source);
     },
   );
-
-  test("takeWhile stops all of them", async () => {
-    const log = tracked();
-    const result = await Yielded(
-      log.source,
-      Yielded.compose(
-        Yielded.resolve(Yielded.map((n) => later(n, 5))),
-        Yielded.takeWhile((n) => n !== 4),
-        { concurrent: [3, "unordered"] },
-      ),
-    ).toArray();
-    expect(result).toEqual([1, 2, 3]);
-    expect(log.log.closed).toBe(true);
-  });
-
-  test("an awaited batch loses no item, though a group can get too large", async () => {
-    const groups = await Yielded(
-      source,
-      Yielded.compose(
-        wait(),
-        Yielded.resolve(Yielded.batch((group) => later(group.length < 2, 3))),
-        { concurrent: [3, "unordered"] },
-      ),
-    ).toArray();
-    expect(sorted(groups.flat())).toEqual(source);
-  });
 });
 
 describe("a block reads and gives", () => {
@@ -647,7 +613,7 @@ describe("an error in a concurrent one", () => {
       failing,
       Yielded.compose(
         Yielded.compose(
-          Yielded.batch(() => true),
+          gathered<number>(),
           Yielded.tap((group) => groups.push(group)),
           { concurrent: [2, "unordered"] },
         ),

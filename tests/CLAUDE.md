@@ -19,7 +19,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 
 - An operator or a resolver is tested over both kinds of source with `describe.each(sources)` from [`utils.ts`](utils.ts): `pipe(items, …operators)` reads them from an array, and from an async iterable.
 - An operator with a callback is tested in a `Yielded.resolve(…)` too, with a callback that returns a `Promise`.
-- `tracked()` and `trackedAsync()` give a source that counts its `reads` and tells when it's `closed`, over given items or without end. Use them for anything about laziness, reading ahead or closing.
+- `tracked()` and `trackedAsync()` give a source that counts its `reads` and tells when it's `closed`, over given items or without end. Use them for anything about laziness, reading ahead or closing. `gathered()` is an operator that holds every item and gives them at the end of the source, for tests of that in the orders `batch` refuses.
 - `later(value, ms)` is a `Promise` that resolves after a delay.
 - Type a case's callback parameters (`(n: number) => n * 2`) where `pipe` is used, since it is untyped.
 - A new operator gets its cases in `operators.test.ts`, over both sources, a line in the empty-source test, and its types in `types.test.ts`. A new resolver likewise, in `resolvers.test.ts`.

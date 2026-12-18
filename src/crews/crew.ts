@@ -49,14 +49,18 @@ const crews = {
 };
 
 export function startCrew(options: ICrewOptions): ICrew {
-  // With one item at a time, every order is the same.
+  // One item at a time needs no line: one runner is enough.
   if (options.concurrent === 1) return createSolo(options);
   return crews[options.order](options);
 }
 
 /**
- * Reads the `concurrent` option: one item at a time without it, and a count
- * alone has the order "many-per-step", which gives what one item at a time gives.
+ * Reads the `concurrent` option into a count and an order:
+ *
+ * - without it, or with a count of 1, one item at a time, which is
+ *   "one-per-step": each operator has one item. Another order with a count of
+ *   1 is refused, because it would say something that isn't so;
+ * - a higher count alone has the order "many-per-step".
  */
 export function toCountAndOrder(
   concurrent: IYieldedConcurrent = 1,
@@ -64,10 +68,19 @@ export function toCountAndOrder(
   const pair: readonly unknown[] = Array.isArray(concurrent)
     ? concurrent
     : [concurrent];
-  const [count, order = "many-per-step"] = pair as [number, IYieldedOrder?];
-  if (Object.hasOwn(crews, order)) return [toConcurrentCount(count), order];
-  const orders = Object.keys(crews).map((name) => `"${name}"`);
+  const [given, order] = pair as [number, IYieldedOrder?];
+  if (order !== undefined && !Object.hasOwn(crews, order)) {
+    const orders = Object.keys(crews).map((name) => `"${name}"`);
+    throw new RangeError(
+      `{ concurrent: [count, order] }: order must be one of ${orders.join(", ")}, but got ${describe(order)}`,
+    );
+  }
+  const count = toConcurrentCount(given);
+  if (count > 1) return [count, order ?? "many-per-step"];
+  if (order === undefined || order === "one-per-step") {
+    return [count, "one-per-step"];
+  }
   throw new RangeError(
-    `{ concurrent: [count, order] }: order must be one of ${orders.join(", ")}, but got ${describe(order)}`,
+    `{ concurrent: [1, "${order}"] }: with a count of 1 the order can only be "one-per-step"`,
   );
 }

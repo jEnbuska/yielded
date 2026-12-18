@@ -1,7 +1,7 @@
 // What an operator says to the runner, and what it gets back for it.
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
-import type { IYieldedOptions } from "../types.ts";
+import type { IYieldedOrder } from "../types.ts";
 
 /** Read the next item for me. I get it back. */
 type ReadOperator = { type: "READ" };
@@ -39,9 +39,12 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
 
 /**
  * What an operator gets of the options of the pipeline it is in: its signal,
- * and nothing else. `concurrent` is for the pipeline, or a `compose`, itself.
+ * and the order it runs in, so that one that can't work in an order can
+ * refuse it (`assertIsOnePerStep`). `order` is that of the pipeline or the
+ * `compose` around it: one item at a time is "one-per-step", and all that is
+ * in an "unordered" one is "unordered".
  */
-type IYieldedOperatorOptions = Required<Pick<IYieldedOptions, "signal">>;
+type IYieldedOperatorOptions = { signal: AbortSignal; order: IYieldedOrder };
 
 /**
  * Wait, for an item if `wantsItem`, or until something inside goes on. I get

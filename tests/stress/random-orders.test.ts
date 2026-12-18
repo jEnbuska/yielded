@@ -49,13 +49,16 @@ const remembering: Record<string, (n: number) => ICreateOperator<any>> = {
   take: (n) => Yielded.take(n + 1),
   drop: (n) => Yielded.drop(n),
   dropLast: (n) => Yielded.dropLast(n),
+  mapPairwise: () => Yielded.mapPairwise((before, next) => [before, next]),
+};
+/** Those that run only with one item per step. */
+const onePerStep: Record<string, (n: number) => ICreateOperator<any>> = {
   takeWhile: (n) => Yielded.takeWhile((item) => sum(item) < 12 + n),
   slowTakeWhile: (n) =>
     Yielded.resolve(
       Yielded.takeWhile((item) => slowly(item, sum(item) < 10 + n)),
     ),
   batch: (n) => Yielded.batch((group) => group.length < n + 1),
-  mapPairwise: () => Yielded.mapPairwise((before, next) => [before, next]),
 };
 
 /** The same numbers from 0 up to `limit` every time. */
@@ -79,7 +82,7 @@ async function collect(items: AsyncIterable<unknown>) {
 
 describe.each([
   ["many-per-step", { ...independent, ...remembering }],
-  ["one-per-step", { ...independent, ...remembering }],
+  ["one-per-step", { ...independent, ...remembering, ...onePerStep }],
 ] as [IYieldedOrder, typeof independent][])("order: %j", (order, kinds) => {
   const names = Object.keys(kinds);
   const pick = createPick(2026);
@@ -91,7 +94,8 @@ describe.each([
     return {
       chosen,
       size: pick(10),
-      concurrent: 1 + pick(5),
+      // From 2: a count of 1 takes no order but "one-per-step".
+      concurrent: 2 + pick(4),
       // The first few are in a block of their own.
       inBlock: pick(chosen.length + 1),
     };

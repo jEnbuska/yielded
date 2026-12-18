@@ -281,7 +281,7 @@ describe("async work", () => {
       "a block in a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
         compose(compose(...operators, { concurrent: [count, "unordered"] }), {
-          concurrent: [1, "unordered"],
+          concurrent: 1,
         }),
     ],
     [
