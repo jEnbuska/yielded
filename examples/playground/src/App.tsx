@@ -52,6 +52,22 @@ const base = {
   order: "",
   resolver: "toArray",
 } as const;
+/** An example of docs/concurrency-decisions.md: check, fetch, save. */
+const traced = (
+  size: number,
+  concurrent: number,
+  fetches: number,
+  save = "save",
+): Pipeline => ({
+  ...base,
+  size,
+  concurrent,
+  steps: [
+    fnStep("filter", "check"),
+    composeStep(fetches, "", [fnStep("map", "fetch")]),
+    fnStep("map", save),
+  ],
+});
 const examples: Record<string, () => Pipeline> = {
   "Filter, fetch 2 at once, enrich": () => ({
     ...base,
@@ -61,6 +77,12 @@ const examples: Record<string, () => Pipeline> = {
       fnStep("map", "enrichUserDetails"),
     ],
   }),
+  "Decisions: one runner, 2 fetches at once": () => traced(4, 1, 2),
+  "Decisions: concurrent 2": () => traced(6, 2, 4),
+  "Decisions: concurrent 3": () => traced(6, 3, 4),
+  "Decisions: concurrent 4, and 9 items": () => traced(9, 4, 4),
+  "Decisions: concurrent 2, and a slow save": () => traced(6, 2, 4, "slowSave"),
+  "Decisions: concurrent 3, and a slow save": () => traced(6, 3, 4, "slowSave"),
   "Only sync operators": () => ({
     ...base,
     size: 8,

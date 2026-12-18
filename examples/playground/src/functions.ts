@@ -110,6 +110,19 @@ const presets: Record<FnKind, Record<string, string>> = {
     saveToDb: `async (n) => {
   await sleep(20);
 }`,
+    // The callbacks of docs/concurrency-decisions.md, with its times.
+    fetch: `async (n) => {
+  await sleep(60);
+  return n;
+}`,
+    save: `async (n) => {
+  await sleep(20);
+  return n;
+}`,
+    slowSave: `async (n) => {
+  await sleep(90);
+  return n;
+}`,
     failingFetch: `async (n) => {
   await sleep(25);
   if (num(n) === 3) throw new Error("fetch failed for 3");
@@ -130,6 +143,10 @@ const presets: Record<FnKind, Record<string, string>> = {
     isFirstThree: `(n, index) => index < 3`,
     always: `() => true`,
     never: `() => false`,
+    check: `async (n) => {
+  await sleep(20);
+  return true;
+}`,
     checkIsExistingUserId: `async (id) => {
   await sleep(15);
   return num(id) % 4 !== 0;
