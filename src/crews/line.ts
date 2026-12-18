@@ -122,14 +122,21 @@ export function createLine({
     }
   };
   /**
-   * Whether a runner can begin a call. While a block holds an item, the last
-   * idle runner stays with it. `from` is the block the item for the call
-   * comes out of, which then has one less. A block that one runner runs gives
-   * no more items than it gets (`assertIsNotComposedForOne`), so that runner
-   * is never kept from the only item there is.
+   * Whether a runner can begin a call at operator `index`. While a block
+   * holds an item, the last idle runner stays with it, and makes no call.
+   * `from` is the block the item for the call comes out of, which then has
+   * one less.
+   *
+   * A runner that is alone stays too: it reads no item and begins nothing
+   * before the block. But a block can hold an item that no call brought it,
+   * as one with `batch` does at the end of the source, while the item ahead
+   * still needs a call. Nobody else can make that call, and the block's item
+   * can't get out before it, so the lone runner makes the calls after the
+   * block.
    */
-  const canBegin = (from?: IStation) => {
-    const stays = stations.some((station) =>
+  const canBegin = (index: number, from?: IStation) => {
+    const kept = concurrent === 1 ? stations.slice(index) : stations;
+    const stays = kept.some((station) =>
       station === from ? station.inside > 1 : holdsItem(station),
     );
     return idle.length > (stays ? 1 : 0);
@@ -157,16 +164,16 @@ export function createLine({
     const before = stations[index - 1];
     // An item of the source is brought by a runner: one that is idle, and
     // needn't stay.
-    const canRead = () => inWork() < concurrent && !isHeldUp() && canBegin();
+    const canRead = () => inWork() < concurrent && !isHeldUp() && canBegin(0);
     if (!before && !canRead()) return false;
     // Giving a block an item is nobody's work: the runner that made the
     // call for it has it. A later item that an operator gives for the same
     // one, as `flatMap` does, has no runner, and is brought by one that is
     // idle and needn't stay, as an item of the source is.
     const isBrought = !before || !!before.block || !firstOf(before)!.hasGiven;
-    if (block) return wantsItem(block) && (isBrought || canBegin());
+    if (block) return wantsItem(block) && (isBrought || canBegin(index));
     if (free.length === 0) return false;
-    return !before || canBegin(before.block && before);
+    return !before || canBegin(index, before.block && before);
   };
   /** Gives operator `index` an item, or the end. `from` is the copy it was in. */
   const giveTo = (index: number, input: IOperatorInput, from?: ICopy) => {

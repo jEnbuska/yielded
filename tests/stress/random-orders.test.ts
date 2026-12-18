@@ -174,13 +174,23 @@ async function collect(items: AsyncIterable<unknown>) {
   return collected;
 }
 
+/**
+ * A pipeline that stops would otherwise end the whole run with a timeout that
+ * names nothing. Its signal aborts it instead, so its result is the
+ * `TimeoutError`, under its own name.
+ */
+const stopsAfter = (ms = 10_000) => AbortSignal.timeout(ms);
+
 /** What a pipeline gives one item at a time, and as it is written. */
 async function run({ nodes, size, options }: IPipeline) {
   const source = Array.from({ length: size }, (_, n) => n + 1);
   const alone = flatten(nodes).map(({ kind, n }) => kinds[kind]!(n));
   const expected = await collect(pipe(source, ...alone));
   const got = await collect(
-    pipe(source, ...build(nodes), { concurrent: optionOf(options) }),
+    pipe(source, ...build(nodes), {
+      concurrent: optionOf(options),
+      signal: stopsAfter(),
+    }),
   );
   const name = `${show(nodes)}, ${JSON.stringify(optionOf(options))}, over ${size} items`;
   return { name, expected, got };
@@ -284,11 +294,17 @@ describe("random pipelines", () => {
             { length: 4 + pipeline.size },
             (_, n) => n + 1,
           );
-          await collect(
+          const got = await collect(
             pipe(source, ...operators, {
               concurrent: optionOf(pipeline.options),
+              signal: stopsAfter(),
             }),
           );
+          if (`${got.at(-1)}`.startsWith("TimeoutError")) {
+            over.push(
+              `it stopped: ${show(pipeline.nodes)}, ${JSON.stringify(optionOf(pipeline.options))}`,
+            );
+          }
           for (const { name, limit, most } of scopes) {
             if (most <= limit) continue;
             over.push(
@@ -327,4 +343,76 @@ describe("random pipelines", () => {
       });
     }
   }, 60_000);
+});
+
+describe("`map` and `batch` before, in and after a composed operator", () => {
+  // A group that `batch` gives at the end of the source is an item no call
+  // brought. With one runner it once stopped 1510 of these pipelines, each
+  // with a `batch` in the composed operator and two operators after it.
+  const around: IKinds = {
+    map: () => Yielded.map((item) => later(item)),
+    "batch of 1": () => Yielded.batch(() => false),
+    "batch of 2": () => Yielded.batch((group) => group.length < 2),
+    "batch of 3": () => Yielded.batch((group) => group.length < 3),
+    "batch of all": () => Yielded.batch(() => true),
+  };
+  /** Every list of `min` to `max` of them. */
+  const lists = (min: number, max: number) => {
+    const all: string[][] = min === 0 ? [[]] : [];
+    let longest: string[][] = [[]];
+    for (let length = 1; length <= max; length++) {
+      longest = longest.flatMap((list) =>
+        Object.keys(around).map((name) => [...list, name]),
+      );
+      if (length >= min) all.push(...longest);
+    }
+    return all;
+  };
+  const made = (list: string[]) => list.map((name) => around[name]!(0));
+  const cases = [3, 5].flatMap((size) =>
+    lists(0, 1).flatMap((before) =>
+      lists(1, 3).flatMap((inside) =>
+        lists(0, 2).map((after) => ({ size, before, inside, after })),
+      ),
+    ),
+  );
+
+  test.each([1, 2])(
+    "give what they give written out, with %i at a time, for every list of them",
+    async (concurrent) => {
+      const wrong: string[] = [];
+      const check = async ({
+        size,
+        before,
+        inside,
+        after,
+      }: (typeof cases)[0]) => {
+        const source = Array.from({ length: size }, (_, n) => n + 1);
+        const expected = await collect(
+          pipe(source, ...made([...before, ...inside, ...after])),
+        );
+        const got = await collect(
+          pipe(
+            source,
+            ...made(before),
+            compose(...made(inside)),
+            ...made(after),
+            {
+              concurrent: [concurrent, "one-per-step"],
+              signal: stopsAfter(),
+            },
+          ),
+        );
+        if (JSON.stringify(got) === JSON.stringify(expected)) return;
+        wrong.push(
+          `${before} | compose(${inside}) | ${after}, over ${size} items: ${JSON.stringify(got)}`,
+        );
+      };
+      for (let from = 0; from < cases.length; from += 1500) {
+        await Promise.all(cases.slice(from, from + 1500).map(check));
+      }
+      expect(wrong).toEqual([]);
+    },
+    180_000,
+  );
 });

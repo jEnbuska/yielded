@@ -744,6 +744,76 @@ describe("a composed operator among a pipeline's own operators", () => {
     ).toEqual([[1, 2], [3]]);
   });
 
+  describe("with one runner, a block that holds a group `batch` gave at the end of the source", () => {
+    // That group is an item no call brought. The one ahead of it can still
+    // need a call, which only the runner that stays with the block can make.
+    test("lets the group ahead of it get its calls after the block", async () => {
+      const order: string[] = [];
+      const noted = (name: string) =>
+        Yielded.map(async (groups: number[][]) => {
+          order.push(`${name} ${JSON.stringify(groups)}`);
+          return later(groups, 2);
+        });
+      // `batch` gives a group when the next item comes. So [[1, 2], [3, 4]]
+      // leaves the block when [5] gets to it, at the end of the source, and
+      // the block has [[5]] to give when it gets the end right after.
+      const result = Yielded(
+        [1, 2, 3, 4, 5],
+        Yielded.batch((group: number[]) => group.length < 2),
+        Yielded.compose(Yielded.batch((group: number[][]) => group.length < 2)),
+        noted("first"),
+        noted("second"),
+      );
+      expect(await result.toArray()).toEqual([
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        [[5]],
+      ]);
+      expect(order).toEqual([
+        "first [[1,2],[3,4]]",
+        "second [[1,2],[3,4]]",
+        "first [[5]]",
+        "second [[5]]",
+      ]);
+    });
+
+    test("lets it through operators that make no call", async () => {
+      const each = <T>() => Yielded.batch<T>(() => false);
+      const result = Yielded(
+        [1, 2, 3],
+        Yielded.compose(each<number>(), each<number[]>()),
+        each<number[][]>(),
+        Yielded.batch<number[][][]>(() => true),
+      );
+      expect(await result.toArray()).toEqual([[[[[1]]], [[[2]]], [[[3]]]]]);
+    });
+
+    test("reads no new item, and calls nothing before the block, meanwhile", async () => {
+      const { source, log } = tracked([1, 2, 3, 4]);
+      const reads: number[] = [];
+      const result = Yielded(
+        source,
+        Yielded.compose(
+          Yielded.batch((group: number[]) => group.length < 2),
+          Yielded.map((group: number[]) => later(group, 5)),
+        ),
+        Yielded.map(async (group: number[]) => {
+          reads.push(log.reads);
+          return later(group, 5);
+        }),
+      );
+      expect(await result.toArray()).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+      // [1, 2] leaves `batch` when 3 is read. It is in the block's `map` for
+      // 5 ms after that, and 4 isn't read meanwhile. [3, 4] comes at the end.
+      expect(reads).toEqual([3, 4]);
+    });
+  });
+
   describe("with a count above 1, where one runner runs it", () => {
     const double = Yielded.map((n: number) => n * 2);
     const inner = Yielded.compose(double, { concurrent: 2 });
