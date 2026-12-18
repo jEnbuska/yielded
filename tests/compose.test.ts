@@ -272,20 +272,31 @@ describe("a resolve in a concurrent one", () => {
     expect(after.log.most).toBe(1);
   });
 
-  test("each copy of a block inside a block has its own count", async () => {
-    const { mapper, log } = slow();
+  test("one inside another has its own count, and the outer count is for the outer one's own operators", async () => {
+    const outer = slow();
+    const inner = slow();
     const numbers = Array.from({ length: 12 }, (_, index) => index);
     const result = Yielded(
       numbers,
       Yielded.compose(
-        Yielded.compose(Yielded.resolve(Yielded.map(mapper)), {
+        Yielded.resolve(Yielded.map(outer.mapper)),
+        Yielded.compose(Yielded.resolve(Yielded.map(inner.mapper)), {
           concurrent: [2, "unordered"],
         }),
         { concurrent: [3, "unordered"] },
       ),
     ).toArray();
     expect((await result).toSorted((a, b) => a - b)).toEqual(numbers);
-    expect(log.most).toBe(6);
+    expect(outer.log.most).toBe(3);
+    expect(inner.log.most).toBe(2);
+  });
+
+  test("can't be started by another operator's code: only `Yielded`, `compose` and `resolve` take it", () => {
+    const composed = Yielded.compose(Yielded.map((n: number) => n));
+    const { signal } = new AbortController();
+    const start = () => composed({ signal, order: "one-per-step" });
+    expect(start).toThrow(TypeError);
+    expect(start).toThrow("it can't be started by itself");
   });
 
   test("works over an async source", async () => {
@@ -491,6 +502,74 @@ describe("the copies of a block share what an operator remembers", () => {
       ).toHaveLength(8);
     },
   );
+});
+
+describe("a pipeline is split into parts at each composed operator", () => {
+  const counts = [1, [3, "many-per-step"], [3, "one-per-step"]] as const;
+  const cases = counts.flatMap((inner) =>
+    counts.map((outer) => [inner, outer] as const),
+  );
+
+  test.each(cases)(
+    "an error in a part with %j comes after the items ahead of it in the next, with %j",
+    async (inner, outer) => {
+      const failAtNine = (n: number) => {
+        if (n === 9) throw new Error("failed at 9");
+        return n;
+      };
+      const result = Yielded(
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        Yielded.compose(Yielded.map(failAtNine), { concurrent: inner }),
+        Yielded.resolve(Yielded.map((n: number, index) => later([n, index]))),
+        { concurrent: outer },
+      );
+      const given: unknown[] = [];
+      const reading = (async () => {
+        for await (const item of result) given.push(item);
+      })();
+      await expect(reading).rejects.toThrow("failed at 9");
+      expect(given).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, n - 1]));
+    },
+  );
+
+  test("with one item at a time, a part begins nothing before the next asks for it", async () => {
+    const { source, log } = tracked();
+    const pipeline = Yielded(
+      source,
+      Yielded.compose(Yielded.map((n: number) => n * 2)),
+      Yielded.map((n) => n + 1),
+      Yielded.compose(Yielded.take(2)),
+    );
+    expect(await pipeline.next()).toEqual({ done: false, value: 3 });
+    expect(log.reads).toBe(1);
+    expect(await pipeline.next()).toEqual({ done: false, value: 5 });
+    expect(log.reads).toBe(2);
+    expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+    expect(log).toEqual({ reads: 2, closed: true });
+  });
+
+  test("a part that has enough closes the parts before it, and the source", async () => {
+    const { source, log } = tracked();
+    const started: number[] = [];
+    const result = Yielded(
+      source,
+      Yielded.compose(
+        Yielded.resolve(
+          Yielded.map(async (n: number) => {
+            started.push(n);
+            return later(n, 5);
+          }),
+        ),
+        { concurrent: [3, "unordered"] },
+      ),
+      Yielded.take(2),
+    );
+    expect(await result.toArray()).toHaveLength(2);
+    expect(log.closed).toBe(true);
+    const startedThen = started.length;
+    await later(undefined, 20);
+    expect(started).toHaveLength(startedThen);
+  });
 });
 
 describe("a block reads and gives", () => {

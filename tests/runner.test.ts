@@ -148,12 +148,9 @@ describe("the runner reads only what the last operator needs", () => {
         "0",
         Yielded.map((n: number) => n),
       ),
-      traced(
-        trace,
-        "1",
-        Yielded.compose(Yielded.resolve(Yielded.map(later<number>)), {
-          concurrent: [2, "unordered"],
-        }),
+      Yielded.compose(
+        traced(trace, "1", Yielded.resolve(Yielded.map(later<number>))),
+        { concurrent: [2, "unordered"] },
       ),
       traced(
         trace,
@@ -387,7 +384,7 @@ describe("an operator", () => {
     const called = Yielded.map((n: number) => n)({
       signal,
       order: "one-per-step",
-    })({ onReady() {} });
+    })();
     expect(() => pipeline([1], called)).toThrow(TypeError);
     expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);
   });

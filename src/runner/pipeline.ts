@@ -1,5 +1,7 @@
 // A pipeline: its source, its signal, and whose turn it is.
-import { startCrew, type ICrew } from "../crews/crew.ts";
+import { createChain } from "../crews/chain.ts";
+import type { ICrew } from "../crews/crew.ts";
+import { toParts } from "../crews/parts.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import { splitOptions } from "./options.ts";
 import type { IOperatorInput } from "./protocol.ts";
@@ -7,8 +9,8 @@ import { createResult } from "./result.ts";
 import { isIterator, openSource } from "./source.ts";
 
 /**
- * The pipeline: a source, a signal, and a crew that takes the items through
- * the operators, up to `concurrent` at a time.
+ * The pipeline: a source, a signal, and the crews that take the items through
+ * the operators: one for each of its parts, in a chain (`crews/chain.ts`).
  *
  * `next()` asks for an item, and nothing runs before the first one. From
  * there on `takeTurns` lets one operator go on at a time, always the furthest
@@ -73,10 +75,7 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
   };
 
   const crew = start(source, () =>
-    startCrew({
-      operators: operators.map((operator) => operator({ signal, order })),
-      concurrent,
-      order,
+    createChain(toParts({ operators, concurrent, order }, signal), {
       onReady: schedule,
       onEnough: () => closeSource(),
     }),

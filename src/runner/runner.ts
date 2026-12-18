@@ -1,5 +1,4 @@
-// Takes items through operators, one after another: those of a pipeline, or
-// one copy of those in a block.
+// Takes items through operators, one after another, with one copy of each.
 import { isIdle, startCopy, wantsItem } from "./copy.ts";
 import type { IOperatorInput, IRunOperator } from "./protocol.ts";
 
@@ -74,7 +73,6 @@ export function createRunner(
     if (step.state === "ready" || (step.state === "paused" && isWanted)) {
       return () => goOn(index);
     }
-    if (step.isInsideReady) return () => step.goOnInside();
     return undefined;
   };
 

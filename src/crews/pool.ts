@@ -13,6 +13,7 @@ export function createPool({
   operators,
   concurrent,
   onReady,
+  onEnough,
 }: ICrewOptions): ICrew {
   /** Those with an item. */
   let busy: IWorker[] = [];
@@ -26,7 +27,7 @@ export function createPool({
   let hasFailed = false;
 
   const start = () => {
-    const worker = { runner: createRunner(operators, onReady) };
+    const worker = { runner: createRunner(operators, onReady, onEnough) };
     started++;
     busy.push(worker);
     return worker;
@@ -75,9 +76,6 @@ export function createPool({
     place(worker);
   };
 
-  /** One can be busy with something else inside, and free again after it. */
-  const taker = () => free.find(({ runner }) => runner.wantsItem());
-
   const output = () => {
     const worker = ready[0];
     if (!worker) return undefined;
@@ -104,11 +102,10 @@ export function createPool({
       if (!canStart || free.length > 0 || output()) return undefined;
       return { at: 0, take: () => start().runner.ask() };
     },
-    wantsItem: () => !hasFailed && !!taker(),
+    wantsItem: () => !hasFailed && free.length > 0,
     give(input) {
       if (input.done) isEnded = true;
-      const worker = taker()!;
-      free = without(free, worker);
+      const worker = free.shift()!;
       busy.push(worker);
       worker.runner.give(input);
     },

@@ -5,7 +5,9 @@ import {
   type ICreateOperator,
   type IRunOperator,
 } from "../runner/protocol.ts";
+import { composedOf, createComposed } from "../crews/parts.ts";
 import { assertIsCallback } from "../utils/callback.ts";
+import { map } from "./map.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 
 /** Runs `generator` on from `result`, and awaits each `Promise` it gives. */
@@ -19,7 +21,6 @@ function* resolving(
     switch (message?.type) {
       // For the runner, which awaits a RESOLVE itself.
       case "READ":
-      case "WAIT":
       case "RESOLVE":
         result = generator.next(yield message);
         break;
@@ -54,10 +55,20 @@ export function resolve<TIn, TOut = TIn>(
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, Awaited<TOut>> {
   assertIsCallback("resolve", "operator", operator);
+  const inner = composedOf(operator);
+  // A composed one has no callback of its own. What it gives is awaited by
+  // one more operator in it, so with its count and order.
+  if (inner) {
+    const awaited = resolve(map((item: unknown) => item));
+    return createComposed({
+      ...inner,
+      operators: [...inner.operators, awaited],
+    });
+  }
   return function createResolve(options) {
     const runOperator = operator(options);
-    return function* runResolve(self) {
-      const generator = runOperator(self);
+    return function* runResolve() {
+      const generator = runOperator();
       try {
         yield* resolving(generator, generator.next());
       } catch (error) {
