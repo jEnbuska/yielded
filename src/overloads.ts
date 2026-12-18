@@ -96,5 +96,4 @@ export interface IYieldedCompose {
   <T0, T1, T2, T3>(o1: Op<T0, T1>, o2: Op<T1, T2>, o3: Op<T2, T3>, options?: IYieldedComposeOptions): Op<T0, T3>;
   <T0, T1, T2>(o1: Op<T0, T1>, o2: Op<T1, T2>, options?: IYieldedComposeOptions): Op<T0, T2>;
   <T0, T1>(o1: Op<T0, T1>, options?: IYieldedComposeOptions): Op<T0, T1>;
-  <T0>(options?: IYieldedComposeOptions): Op<T0, T0>;
 }

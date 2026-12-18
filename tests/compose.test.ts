@@ -50,10 +50,6 @@ describe("without options", () => {
     await pipeline.return();
     expect(log.closed).toBe(true);
   });
-
-  test("with no operators gives the items as they are", async () => {
-    expect(await Yielded([1, 2], Yielded.compose()).toArray()).toEqual([1, 2]);
-  });
 });
 
 describe("the concurrent option of a pipeline", () => {
@@ -257,9 +253,6 @@ describe("a concurrent block", () => {
       ),
     ).toArray();
     expect(await result).toEqual([2, 4]);
-    expect(
-      await Yielded([1, 2], Yielded.compose({ concurrent: 3 })).toArray(),
-    ).toEqual([1, 2]);
     const promises = await Yielded(
       [1, 2],
       Yielded.compose(Yielded.map(later), { concurrent: 3 }),
@@ -358,7 +351,8 @@ describe("a concurrent block", () => {
   test.each([0, -1, 1.5, 51, NaN])(
     "throws a RangeError at once for a count of %s",
     (count) => {
-      const create = () => Yielded.compose({ concurrent: count });
+      const create = () =>
+        Yielded.compose(Yielded.take(1), { concurrent: count });
       expect(create).toThrow(RangeError);
       expect(create).toThrow("{ concurrent }");
       expect(() => Yielded([], { concurrent: count })).toThrow(RangeError);

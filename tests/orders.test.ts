@@ -486,9 +486,10 @@ describe.each(["none", "output", "steps", "one-per-step"] as const)(
 describe("the option", () => {
   test("is checked at once", () => {
     const order = "sideways" as IYieldedOrder;
-    expect(() => Yielded.compose({ order })).toThrow(RangeError);
+    const first = Yielded.take(1);
+    expect(() => Yielded.compose(first, { order })).toThrow(RangeError);
     expect(() => Yielded([], { order })).toThrow('but got "sideways"');
-    expect(() => Yielded.compose({ order: undefined })).not.toThrow();
+    expect(() => Yielded.compose(first, { order: undefined })).not.toThrow();
   });
 
   test('is "none" by default', async () => {

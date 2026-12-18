@@ -210,9 +210,15 @@ describe("compose", () => {
       ),
     );
     expectTypeOf(result).toEqualTypeOf<IYielded<string>>();
-    expectTypeOf(
-      Yielded([1], Yielded.compose({ concurrent: 2 })),
-    ).toEqualTypeOf<IYielded<number>>();
+  });
+
+  test("needs an operator", async () => {
+    // @ts-expect-error nothing to compose
+    const empty: ICreateOperator<number> = Yielded.compose();
+    // @ts-expect-error nothing to compose
+    const idle: ICreateOperator<number> = Yielded.compose({ concurrent: 2 });
+    // They still give the items on, as a pipeline with no operators does.
+    expect(await Yielded([1, 2], empty, idle).toArray()).toEqual([1, 2]);
   });
 
   test("takes what its first operator takes and gives what its last one gives", () => {

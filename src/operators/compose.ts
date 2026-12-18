@@ -40,7 +40,8 @@ export function compose<TIn, TOut>(
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }
-  // A runner needs an operator to start at.
+  // A runner needs an operator to start at. A pipeline with no operators
+  // makes a block of none.
   if (operators.length === 0) operators.push(map((item) => item));
 
   return function createCompose(pipelineOptions) {
