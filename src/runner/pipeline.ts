@@ -1,28 +1,34 @@
 // A pipeline: its source, its signal, and whose turn it is.
-import { compose } from "../operators/compose.ts";
+import { startCrew, toCountAndOrder, type ICrew } from "../crews/crew.ts";
 import type { IYieldedOptions } from "../types.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import { splitOptions } from "./options.ts";
 import type { IOperatorInput } from "./protocol.ts";
 import { createResult } from "./result.ts";
-import { createRunner, type IRunner } from "./runner.ts";
 import { assertIsAbortSignal, isIterator, openSource } from "./source.ts";
 
 /**
- * The pipeline: a source, a signal, and a runner with the operators, to which
- * `Yielded.compose(…)` is one like any other.
+ * The pipeline: a source, a signal, and a crew that takes the items through
+ * the operators, up to `concurrent` at a time.
  *
- * `next()` asks the last operator for an item, and one that wants nothing,
- * such as `take(0)`, never reaches the source. From there on `takeTurns` lets
- * one operator go on at a time, always the furthest down that can. The source
- * comes after all of them.
+ * `next()` asks for an item, and nothing runs before the first one. From
+ * there on `takeTurns` lets one operator go on at a time, always the furthest
+ * down that can, and the source is read when nothing else can go on. With one
+ * item at a time, the next one is begun only when it's asked for.
  */
 export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
-  const { operators, signal } = readArguments(rest);
+  const { operators, options } = splitOptions<IYieldedOptions>(rest);
+  // Without one, a signal of its own that nothing aborts: a shared one would
+  // hold on to the listener of each pipeline that isn't read to its end.
+  const { signal = new AbortController().signal, concurrent } = options ?? {};
+  assertIsAbortSignal(signal);
+  const [count, order] = toCountAndOrder(concurrent);
 
   /** The `next()` that is running. */
   let reading: PromiseWithResolvers<IOperatorInput> | undefined;
-  /** An item of the source, until the first operator takes it. */
+  /** The reader has the crew's item, which the crew keeps until the next read. */
+  let isGiven = false;
+  /** An item of the source, until the crew takes it. The end stays. */
   let arrived: IOperatorInput | undefined;
   let isSourceBusy = false;
   let isFinished = false;
@@ -36,19 +42,21 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
       while (true) {
         if (isFinished) return;
         signal.throwIfAborted();
-        const output = runner.output();
-        const turn = runner.nextTurn();
-        if (reading && output) {
-          if (output.done) finish();
-          else runner.take();
-          reading.resolve(output);
+        const output = isGiven ? undefined : crew.output();
+        const turn = crew.nextTurn();
+        if (output && "error" in output) throw output.error;
+        if (output && reading) {
+          isGiven = true;
+          reading.resolve({ done: false, value: output.data });
           reading = undefined;
+        } else if (crew.isDone()) {
+          return end();
         } else if (turn) {
           turn.take();
-        } else if (arrived && runner.wantsItem()) {
-          runner.give(arrived);
-          arrived = undefined;
-        } else if (runner.wantsItem() && !isSourceBusy) {
+        } else if (arrived && crew.wantsItem()) {
+          crew.give(arrived);
+          if (!arrived.done) arrived = undefined;
+        } else if (!arrived && crew.wantsItem() && !isSourceBusy) {
           isSourceBusy = true;
           readSource().then((input) => {
             isSourceBusy = false;
@@ -69,12 +77,14 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
     queueMicrotask(takeTurns);
   };
 
-  const runner = start(source, () =>
-    createRunner(
-      operators.map((operator) => operator({ signal })),
-      schedule,
-      () => closeSource(),
-    ),
+  const crew = start(source, () =>
+    startCrew({
+      operators: operators.map((operator) => operator({ signal })),
+      count,
+      order,
+      onReady: schedule,
+      onEnough: () => closeSource(),
+    }),
   );
   // In this order: a source that is refused throws here, before anything
   // listens.
@@ -86,20 +96,33 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
     // Or a signal that lives on would keep the pipeline.
     signal.removeEventListener("abort", schedule);
   };
+  /** The reader gets `error`, with its next `next()` if none is running. */
+  const reject = (error: unknown) => {
+    if (reading) reading.reject(error);
+    else failure = { error };
+  };
+  /** Every operator has returned. */
+  const end = () => {
+    finish();
+    const done = () => reading?.resolve({ done: true, value: undefined });
+    const closing = closeSource();
+    if (closing) closing.then(done, reject);
+    else done();
+  };
   const stop = (error: unknown) => {
     if (isFinished) return;
     finish();
-    runner.fail(error);
-    const reject = () => {
-      if (reading) reading.reject(error);
-      else failure = { error };
-    };
+    crew.fail(error);
     const closing = closeSource();
     // `error` is the one to report, also if closing fails. After an abort
     // nothing waits for the source, which may never close.
     if (signal.aborted) closing?.catch(ignoreError);
-    if (signal.aborted || !closing) reject();
-    else closing.then(reject, reject);
+    if (signal.aborted || !closing) reject(error);
+    else
+      closing.then(
+        () => reject(error),
+        () => reject(error),
+      );
   };
 
   const next = async (): Promise<IOperatorInput> => {
@@ -110,8 +133,10 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
     }
     signal.throwIfAborted();
     if (isFinished) return { done: true, value: undefined };
+    // Only now, so that nothing is begun before it's asked for.
+    if (isGiven) crew.take();
+    isGiven = false;
     reading = Promise.withResolvers();
-    runner.ask();
     schedule();
     return reading.promise;
   };
@@ -128,32 +153,17 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
     return: () =>
       inTurn(async () => {
         finish();
-        runner.close();
+        crew.close();
         await closeSource();
         return { done: true, value: undefined };
       }),
   });
 }
 
-/** What comes after the source: the operators, and the options at the end. */
-function readArguments(rest: unknown[]) {
-  const { operators, options = {} } = splitOptions<IYieldedOptions>(rest);
-  // Without one, a signal of its own that nothing aborts: a shared one would
-  // hold on to the listener of each pipeline that isn't read to its end.
-  const { signal = new AbortController().signal, ...composeOptions } = options;
-  assertIsAbortSignal(signal);
-  const isConcurrent = composeOptions.concurrent !== undefined;
-  // The usual case: the pipeline's runner takes the operators as they are.
-  if (!isConcurrent && operators.length > 0) return { operators, signal };
-  // Several items at once is what a block does, so all of them go into one.
-  // With no operators, the block is the one the runner needs to start at.
-  return { operators: [compose(...operators, composeOptions)], signal };
-}
-
 /** Starts the operators, and closes the source if one throws. */
-function start(source: unknown, startRunner: () => IRunner): IRunner {
+function start(source: unknown, create: () => ICrew): ICrew {
   try {
-    return startRunner();
+    return create();
   } catch (error) {
     // Nothing is opened yet, but a source that is an iterator was given open.
     // `error` is what is thrown, also if closing it throws or rejects.

@@ -1,41 +1,11 @@
-// A block: what `Yielded.compose(…)` gives. It is an operator to the runner it
-// is in, and has a crew inside that does the work.
+// A block: what `Yielded.compose(…)` gives. It is an operator to the crew or
+// runner it is in, and has a crew of its own that does the work.
 import type {
   IOperatorInput,
   IOperatorSelf,
   IRunBlock,
-  IRunOperator,
 } from "../runner/protocol.ts";
-import type { ITurn } from "../runner/runner.ts";
-import type { IYieldedOrder } from "../types.ts";
-
-export type ICrewOptions = {
-  operators: IRunOperator<any>[];
-  /** How many items can be in work at once. */
-  count: number;
-  order: IYieldedOrder;
-  /** To be called at once when something can go on that had to wait. */
-  onReady(): void;
-};
-
-/** Takes items through the operators of a block, several at a time. */
-export type ICrew = {
-  /** What to do next: what the operator furthest down can do. */
-  nextTurn(): ITurn | undefined;
-  /** Whether it takes an item, or the end, now. */
-  wantsItem(): boolean;
-  give(input: IOperatorInput): void;
-  /** The item that goes out next, if it is ready, or the error instead. */
-  output(): { data: unknown } | { error: unknown } | undefined;
-  /** Takes that item. */
-  take(): void;
-  /** Whether it has nothing in work, and only waits for an item. */
-  isIdle(): boolean;
-  /** Whether all of it has returned. */
-  isDone(): boolean;
-  close(): void;
-  fail(error: unknown): void;
-};
+import type { ICrew } from "./crew.ts";
 
 /**
  * What a block does is the first of these that it can: give the item that goes

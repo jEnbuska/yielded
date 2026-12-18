@@ -1,5 +1,5 @@
 import { createRunner, type IRunner, type ITurn } from "../runner/runner.ts";
-import type { ICrew, ICrewOptions } from "./block.ts";
+import type { ICrew, ICrewOptions } from "./crew.ts";
 
 /** A runner with an item. */
 type IWorker = { runner: IRunner; failure?: { error: unknown } };
@@ -17,6 +17,7 @@ export function createPool({
   count,
   order,
   onReady,
+  onEnough,
 }: ICrewOptions): ICrew {
   const isOrdered = order === "output";
   /** Those with an item, in the order the items came in. */
@@ -30,7 +31,9 @@ export function createPool({
   let hasFailed = false;
 
   const start = () => {
-    const worker = { runner: createRunner(operators, onReady) };
+    // With several, one that has enough says nothing about the others.
+    const enough = count === 1 ? onEnough : undefined;
+    const worker = { runner: createRunner(operators, onReady, enough) };
     started++;
     busy.push(worker);
     return worker;

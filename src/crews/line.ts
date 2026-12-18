@@ -6,7 +6,7 @@ import {
   type ICopy,
 } from "../runner/copy.ts";
 import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
-import type { ICrew, ICrewOptions } from "./block.ts";
+import type { ICrew, ICrewOptions } from "./crew.ts";
 
 /** An operator in the line. */
 type IStation = {
@@ -50,6 +50,7 @@ export function createLine({
   count,
   order,
   onReady,
+  onEnough,
 }: ICrewOptions): ICrew {
   const startAt = (station: IStation) =>
     station.busy.push(startCopy(station.run, onReady));
@@ -68,13 +69,13 @@ export function createLine({
 
   /** Whether one more item can be in work, at operator `index` or after it. */
   const hasRoom = (index: number) => {
-    const inWork = stations.flatMap(({ busy }) => busy);
-    if (index === 0) return inWork.length < count;
+    const inWork = stations.reduce((sum, { busy }) => sum + busy.length, 0);
+    if (index === 0) return inWork < count;
     // One that waits for the next operator to take its item doesn't count
     // then: it may have many to give, and has to get rid of them.
     const waiting = stations.filter(({ busy }) => busy[0]?.state === "holding");
     return (
-      inWork.length - waiting.length < count ||
+      inWork - waiting.length < count ||
       stations.slice(index).every(({ busy }) => busy.length === 0)
     );
   };
@@ -117,7 +118,13 @@ export function createLine({
     if (copy.state === "done") {
       if (copy === station.block) station.block = undefined;
       station.hasEnough = true;
-      if (isDone(station)) closeBefore(index);
+      if (!isDone(station)) return;
+      closeBefore(index);
+      const closing = onEnough?.();
+      if (!closing) return;
+      // It is done only after that. Then it gets here again.
+      copy.finishAfter(closing);
+      station.busy.push(copy);
     } else if (copy.isBlock) station.block = copy;
     else station.free.push(copy);
   };
@@ -146,9 +153,9 @@ export function createLine({
       return () => void (next.isEnded = true);
     }
     // Those behind the first one only get as far as their callback.
-    const goesOn = [first, ...busy].find(
-      (copy) => copy && isReady(copy) && (copy === first || copy.hasNewItem),
-    );
+    const canGoOn = (copy: ICopy) =>
+      isReady(copy) && (copy === first || copy.hasNewItem);
+    const goesOn = block && canGoOn(block) ? block : busy.find(canGoOn);
     if (goesOn) return () => goOn(index, goesOn);
     if (block?.isInsideReady) return () => block.goOnInside();
     if (station.isEnded && (free.length > 0 || wantsItem(block))) {

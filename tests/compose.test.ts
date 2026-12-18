@@ -78,6 +78,60 @@ describe("the concurrent option of a pipeline", () => {
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
+  test("runs nothing before it is read, and then works ahead of the reader", async () => {
+    const { source, log } = tracked();
+    const started: number[] = [];
+    const pipeline = Yielded(
+      source,
+      Yielded.resolve(
+        Yielded.map((n) => {
+          started.push(n);
+          return later(n, 5);
+        }),
+      ),
+      { concurrent: 3 },
+    );
+    await later(undefined, 10);
+    expect(log.reads).toBe(0);
+    expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+    await later(undefined, 20);
+    // The three it can have: the one the reader has still counts.
+    expect(started).toEqual([1, 2, 3]);
+    await pipeline.return();
+    expect(log.closed).toBe(true);
+  });
+
+  test.each([
+    undefined,
+    1,
+    [1, "output"],
+    [1, "steps"],
+    [1, "one-per-step"],
+  ] as const)(
+    "with %j an operator that has enough closes the source before a later callback runs",
+    async (concurrent) => {
+      const log: string[] = [];
+      const source = (async function* () {
+        try {
+          yield* [1, 2, 3];
+        } finally {
+          await later(undefined, 5);
+          log.push("closed");
+        }
+      })();
+      const result = Yielded(
+        source,
+        Yielded.take(2),
+        // It gives its group only once there are no more items.
+        Yielded.batch(() => true),
+        Yielded.tap((group) => log.push(`after ${group.join()}`)),
+        { concurrent },
+      );
+      expect(await result.toArray()).toEqual([[1, 2]]);
+      expect(log).toEqual(["closed", "after 1,2"]);
+    },
+  );
+
   test("works with no operators, and with undefined", async () => {
     expect(await Yielded([1, 2], { concurrent: 2 }).toArray()).toEqual([1, 2]);
     expect(
