@@ -21,6 +21,7 @@ export function createPool({
   /** Those with something to give, in the order they were ready. */
   let ready: IWorker[] = [];
   let started = 0;
+  /** No more items come, or are needed. */
   let isEnded = false;
   let hasFailed = false;
 
@@ -46,6 +47,12 @@ export function createPool({
     } else if (output) {
       busy = without(busy, worker);
       free = without(free, worker);
+      // An operator in it has returned by itself, so it needs no new item.
+      // The runners that have one go on.
+      if (isEnded) return;
+      isEnded = true;
+      for (const other of free) other.runner.close();
+      free = [];
     } else if (runner.wantsItem()) {
       busy = without(busy, worker);
       if (!free.includes(worker)) free.push(worker);

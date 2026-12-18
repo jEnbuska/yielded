@@ -237,7 +237,7 @@ await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
 
 - **`"many-per-step"`** gives every operator the items in the source's order. Only an awaited `batch` predicate can be asked about an item before the one before it is in the group.
 - **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
-- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
+- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
 - An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "unordered"]` as a count and an order: `const options = { concurrent: [3, "unordered"] } as const`.
 - A composed operator in another one keeps its own count and order.
 
@@ -396,6 +396,7 @@ await Yielded(["f", "g", "h"], everyOther).toArray();
 
 - **The second level** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets the pipeline's options, `({ signal }) => …`, with a `signal` that is always there.
 - **The generator** runs once in a pipeline, and up to `count` times side by side in a `Yielded.compose(…, { concurrent: count })`. Those copies share the second level, as they do for the library's own operators. So change what they share in one go, with no `yield` between reading and writing it: another copy can run during a `yield`.
+- **When a copy returns, the operator is finished**, as it is with one item at a time: none of its copies gets another item, and those that still have one go on. So count an item when it comes, not when you ask for it, as `take` does: a copy that returns then never leaves another one waiting for an item it needs.
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
 

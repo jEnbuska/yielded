@@ -235,6 +235,50 @@ describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
   });
 });
 
+describe.each(noOvertaking)("order: %j, when an operator returns", (order) => {
+  test.each([1, 2, 3, 4, 5])(
+    "take(%i) gives that many, with more items at once than it takes",
+    async (size) => {
+      const { source, log } = tracked();
+      const result = Yielded(
+        source,
+        Yielded.resolve(Yielded.map((n) => later(n, 9 - n))),
+        Yielded.take(size),
+        { concurrent: [5, order] },
+      );
+      expect(await result.toArray()).toEqual([1, 2, 3, 4, 5].slice(0, size));
+      expect(log.closed).toBe(true);
+    },
+  );
+
+  test("its copies that wait for an item get none", async () => {
+    const taken: number[] = [];
+    const once: ICreateOperator<number> = () => {
+      let isDone = false;
+      return function* () {
+        while (!isDone) {
+          const data = yield { type: "READ" };
+          taken.push(data);
+          if (data !== 2) continue;
+          isDone = true;
+          yield { type: "WRITE", data };
+        }
+      };
+    };
+    const { source, log } = tracked();
+    const result = Yielded(
+      source,
+      Yielded.resolve(Yielded.map((n) => later(n, 5))),
+      once,
+      { concurrent: [3, order] },
+    );
+    expect(await result.toArray()).toEqual([2]);
+    expect(log.closed).toBe(true);
+    // No item after the one it returned at is given to a copy that waited.
+    expect(taken.filter((n) => n > 3)).toEqual([]);
+  });
+});
+
 describe('order: "many-per-step"', () => {
   const options = { concurrent: [3, "many-per-step"] } as const;
 

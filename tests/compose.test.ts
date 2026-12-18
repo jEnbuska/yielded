@@ -58,12 +58,13 @@ describe("the concurrent option of a pipeline", () => {
   test("is for all of its operators", async () => {
     const { mapper, log } = slow((n) => n);
     const result = Yielded(
-      [30, 10, 20, 5],
+      [60, 20, 40, 10],
       Yielded.resolve(Yielded.map(mapper)),
       Yielded.take(3),
       { concurrent: [3, "unordered"] },
     ).toArray();
-    expect(await result).toEqual([10, 20, 30]);
+    // The first three to get to `take`: 10 is read when 20 is ready.
+    expect(await result).toEqual([20, 10, 40]);
     expect(log.most).toBe(3);
   });
 
@@ -365,7 +366,7 @@ describe("a concurrent block", () => {
     expect(await result).toEqual([5, 15, 40]);
   });
 
-  test("its copies share a take, and the source is closed after the last", async () => {
+  test("its copies share a take, which gives the first items that get to it", async () => {
     const { source, log } = tracked();
     const { mapper } = slow();
     const result = Yielded(
@@ -375,7 +376,12 @@ describe("a concurrent block", () => {
       }),
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2]);
-    expect(log).toEqual({ reads: 2, closed: true });
+    // One for each of the three, and at most one that was asked for before
+    // `take` had its two. None once it has returned.
+    expect(log.reads).toBeLessThanOrEqual(4);
+    await later(undefined, 30);
+    expect(log.reads).toBeLessThanOrEqual(4);
+    expect(log.closed).toBe(true);
   });
 
   test("with nothing to await runs every item through one copy", async () => {
@@ -475,7 +481,7 @@ describe("the copies of a block share what an operator remembers", () => {
     async (_name, inBlock) => {
       const run = (operator: ICreateOperator<any>) =>
         Yielded(source, inBlock(operator)).toArray();
-      expect(sorted(await run(Yielded.take(2)))).toEqual([1, 2]);
+      expect(await run(Yielded.take(2))).toHaveLength(2);
       expect(sorted(await run(Yielded.drop(2)))).toEqual([3, 4, 5, 6, 7, 8, 9]);
       expect(await run(Yielded.dropLast(2))).toHaveLength(7);
       expect(sorted(await run(Yielded.map((_item, index) => index)))).toEqual([
