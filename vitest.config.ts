@@ -20,8 +20,13 @@ export default defineConfig({
         test: { name: "scripts", include: ["tests/scripts/**/*.test.ts"] },
       },
       {
-        // Large datasets and timing-based benchmarks
-        test: { name: "perf", include: ["tests/stress/**/*.test.ts"] },
+        // Large datasets and timing-based benchmarks. CI's runners take a few
+        // times as long as a laptop, so the limit is a generous one.
+        test: {
+          name: "perf",
+          include: ["tests/stress/**/*.test.ts"],
+          testTimeout: 30_000,
+        },
       },
     ],
     coverage: {

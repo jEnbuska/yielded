@@ -43,15 +43,16 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
         if (isFinished) return;
         signal.throwIfAborted();
         const output = isGiven ? undefined : crew.output();
-        const turn = crew.nextTurn();
         if (output && "error" in output) throw output.error;
         if (output && reading) {
           isGiven = true;
           reading.resolve({ done: false, value: output.data });
           reading = undefined;
-        } else if (crew.isDone()) {
-          return end();
-        } else if (turn) {
+          continue;
+        }
+        if (crew.isDone()) return end();
+        const turn = crew.nextTurn();
+        if (turn) {
           turn.take();
         } else if (arrived && crew.wantsItem()) {
           crew.give(arrived);

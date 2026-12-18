@@ -1,5 +1,5 @@
-// A crew takes items through operators, several at a time, in an order. A
-// pipeline has one, and so has each `Yielded.compose(…)`.
+// A crew takes items through operators, up to a count at a time, in an order.
+// A pipeline has one, and so has each `Yielded.compose(…)`.
 import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
 import type { ITurn } from "../runner/runner.ts";
 import type { IYieldedConcurrent, IYieldedOrder } from "../types.ts";
@@ -7,6 +7,7 @@ import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
 import { createLine } from "./line.ts";
 import { createPool } from "./pool.ts";
+import { createSolo } from "./solo.ts";
 
 export type ICrewOptions = {
   operators: IRunOperator<any>[];
@@ -48,8 +49,11 @@ const crews = {
   "one-per-step": createLine,
 };
 
-export const startCrew = (options: ICrewOptions): ICrew =>
-  crews[options.order](options);
+export function startCrew(options: ICrewOptions): ICrew {
+  // With one item at a time, every order is the same.
+  if (options.count === 1) return createSolo(options);
+  return crews[options.order](options);
+}
 
 /**
  * Reads the `concurrent` option: one item at a time without it, and a count

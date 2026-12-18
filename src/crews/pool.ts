@@ -5,8 +5,8 @@ import type { ICrew, ICrewOptions } from "./crew.ts";
 type IWorker = { runner: IRunner; failure?: { error: unknown } };
 
 /**
- * Up to `count` runners, each with its own copy of the operators and one item
- * at a time. They overtake each other, because none waits for another.
+ * Several runners, up to `count`, each with its own copy of the operators and
+ * one item at a time. They overtake each other, because none waits for another.
  *
  * - the order `"none"`: what is ready goes out;
  * - the order `"output"`: what is ready waits until everything before it is out,
@@ -17,7 +17,6 @@ export function createPool({
   count,
   order,
   onReady,
-  onEnough,
 }: ICrewOptions): ICrew {
   const isOrdered = order === "output";
   /** Those with an item, in the order the items came in. */
@@ -31,9 +30,7 @@ export function createPool({
   let hasFailed = false;
 
   const start = () => {
-    // With several, one that has enough says nothing about the others.
-    const enough = count === 1 ? onEnough : undefined;
-    const worker = { runner: createRunner(operators, onReady, enough) };
+    const worker = { runner: createRunner(operators, onReady) };
     started++;
     busy.push(worker);
     return worker;
@@ -90,13 +87,20 @@ export function createPool({
 
   return {
     nextTurn() {
-      let furthest: ITurn | undefined;
-      for (const worker of everyone()) {
-        const turn = worker.runner.nextTurn();
-        if (!turn || (furthest && turn.at <= furthest.at)) continue;
-        furthest = { at: turn.at, take: () => goOn(worker, turn) };
+      let turn: ITurn | undefined;
+      let its: IWorker | undefined;
+      for (const workers of [busy, free]) {
+        for (const worker of workers) {
+          const next = worker.runner.nextTurn();
+          if (!next || (turn && next.at <= turn.at)) continue;
+          turn = next;
+          its = worker;
+        }
       }
-      if (furthest) return furthest;
+      if (turn && its) {
+        const [worker, furthest] = [its, turn];
+        return { at: turn.at, take: () => goOn(worker, furthest) };
+      }
       const canStart = !isEnded && !hasFailed && started < count;
       if (!canStart || free.length > 0 || output()) return undefined;
       return { at: 0, take: () => start().runner.ask() };
@@ -117,7 +121,7 @@ export function createPool({
       worker.runner.ask();
     },
     isIdle: () => everyone().every(({ runner }) => runner.isIdle()),
-    isDone: () => everyone().length === 0,
+    isDone: () => busy.length + free.length === 0,
     close() {
       for (const { runner } of everyone()) runner.close();
     },
