@@ -1,7 +1,8 @@
 // The public types of what `Yielded(…)` takes and returns.
 
 /**
- * Which items may overtake which, when several are in work at once:
+ * Which items may overtake which, when several are in work at once. It goes
+ * with the count, as `concurrent: [3, "output"]`:
  *
  * - `"none"`, the default: any can, and they come out as they're ready;
  * - `"output"`: any can inside, but they come out in the source's order;
@@ -11,14 +12,17 @@
  */
 export type IYieldedOrder = "none" | "output" | "steps" | "one-per-step";
 
+/**
+ * How many items are in work at once: an integer from 1 to 50. Or that count
+ * with an order, `[count, order]`, which says which of them may overtake which.
+ */
+export type IYieldedConcurrent =
+  | number
+  | readonly [count: number, order: IYieldedOrder];
+
 export type IYieldedComposeOptions = {
-  /**
-   * How many items it works on at once: an integer from 1, the default, to 50.
-   * With the order "one-per-step" the default is as many as there are operators.
-   */
-  concurrent?: number;
-  /** Which items may overtake which. */
-  order?: IYieldedOrder;
+  /** How many items it works on at once, 1 by default, and in which order. */
+  concurrent?: IYieldedConcurrent;
 };
 
 export type IYieldedOptions = IYieldedComposeOptions & {

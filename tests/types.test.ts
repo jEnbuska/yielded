@@ -244,11 +244,19 @@ describe("compose", () => {
     Yielded.compose(toText, { signal });
     // @ts-expect-error not an option
     Yielded.compose(toText, { concurent: 2 });
+    Yielded.compose(toText, { concurrent: [2, "steps"] });
+    Yielded([1], toText, { concurrent: [2, "output"], signal });
+    const kept = { concurrent: [2, "one-per-step"] } as const;
+    Yielded.compose(toText, kept);
+    // @ts-expect-error an order goes with a count
     Yielded.compose(toText, { order: "steps" });
-    Yielded([1], toText, { concurrent: 2, order: "output", signal });
+    // @ts-expect-error an order goes with a count
+    expect(() => Yielded.compose(toText, { concurrent: ["steps"] })).toThrow(
+      "the count must be",
+    );
     // @ts-expect-error not an order
-    expect(() => Yielded.compose(toText, { order: "sideways" })).toThrow(
-      "sideways",
+    expect(() => Yielded.compose(toText, { concurrent: [2, "up"] })).toThrow(
+      "order must be one of",
     );
   });
 

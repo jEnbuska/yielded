@@ -142,11 +142,11 @@ function readArguments(rest: unknown[]) {
   // hold on to the listener of each pipeline that isn't read to its end.
   const { signal = new AbortController().signal, ...composeOptions } = options;
   assertIsAbortSignal(signal);
-  const { concurrent, order } = composeOptions;
-  const isBlock = concurrent !== undefined || order !== undefined;
-  // One block of all of them does the work then. It is also there when there
-  // are none, because the runner needs an operator to start at.
-  if (!isBlock && operators.length > 0) return { operators, signal };
+  const isConcurrent = composeOptions.concurrent !== undefined;
+  // The usual case: the pipeline's runner takes the operators as they are.
+  if (!isConcurrent && operators.length > 0) return { operators, signal };
+  // Several items at once is what a block does, so all of them go into one.
+  // With no operators, the block is the one the runner needs to start at.
   return { operators: [compose(...operators, composeOptions)], signal };
 }
 

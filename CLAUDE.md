@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-`@jenbuska/yielded` is a TypeScript library, published to npm, for lazy async pipelines over sync and async sources: `Yielded(source, …operators)` runs a source through sync generator operators and always gives a `Promise` of the result, `Yielded.resolve(operator)` awaits what an operator's callback returns, and `Yielded.compose(…operators, { concurrent: n })` makes one operator of several, with up to `n` items in flight and an `order` that says which may overtake which. See [README.md](README.md) for what it does and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR and release rules and their reasons.
+`@jenbuska/yielded` is a TypeScript library, published to npm, for lazy async pipelines over sync and async sources: `Yielded(source, …operators)` runs a source through sync generator operators and always gives a `Promise` of the result, `Yielded.resolve(operator)` awaits what an operator's callback returns, and `Yielded.compose(…operators, { concurrent: n })` makes one operator of several, with up to `n` items in flight, and `[n, order]` says which of them may overtake which. See [README.md](README.md) for what it does and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR and release rules and their reasons.
 
 ## Where the rules are
 

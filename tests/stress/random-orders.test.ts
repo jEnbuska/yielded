@@ -110,12 +110,11 @@ describe.each([
         const create = () => chosen.map(([name, n]) => kinds[name]!(n));
         const expected = await collect(pipe(source, ...create()));
 
-        const options = { concurrent, order };
+        const options = { concurrent: [concurrent, order] } as const;
         const flat = await collect(pipe(source, ...create(), options));
         const operators = create();
         const block = compose(...operators.slice(0, inBlock), {
-          concurrent: 3,
-          order: blockOrder,
+          concurrent: [3, blockOrder],
         });
         const rest = operators.slice(inBlock);
         const nested = await collect(pipe(source, block, ...rest, options));

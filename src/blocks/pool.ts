@@ -8,8 +8,8 @@ type IWorker = { runner: IRunner; failure?: { error: unknown } };
  * Up to `count` runners, each with its own copy of the operators and one item
  * at a time. They overtake each other, because none waits for another.
  *
- * - `order: "none"`: what is ready goes out;
- * - `order: "output"`: what is ready waits until everything before it is out,
+ * - the order `"none"`: what is ready goes out;
+ * - the order `"output"`: what is ready waits until everything before it is out,
  *   and its runner with it. So no more than `count` items are ever held.
  */
 export function createPool({
