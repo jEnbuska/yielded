@@ -1,9 +1,9 @@
 // A block: what `Yielded.compose(…)` gives. It is an operator to the crew or
 // runner it is in, and has a crew of its own that does the work.
 import type {
+  IAnyOperator,
   IOperatorInput,
   IOperatorSelf,
-  IRunBlock,
 } from "../runner/protocol.ts";
 import type { ICrew } from "./crew.ts";
 
@@ -11,7 +11,7 @@ import type { ICrew } from "./crew.ts";
  * What a block does is the first of these that it can: give the item that goes
  * out next, take one that has come, or wait for either.
  */
-export function* runBlock(crew: ICrew, self: IOperatorSelf): IRunBlock {
+export function* runBlock(crew: ICrew, self: IOperatorSelf): IAnyOperator {
   // One turn at a time, so that something further down the pipeline can go
   // on first.
   self.goOn = () => {

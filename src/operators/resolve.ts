@@ -3,7 +3,7 @@ import {
   unexpectedMessage,
   type IAnyOperator,
   type ICreateOperator,
-  type IRunOperator,
+  type IOperatorResult,
 } from "../runner/protocol.ts";
 import { assertIsCallback } from "../utils/callback.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
@@ -11,8 +11,8 @@ import { isPromiseLike } from "../utils/isPromiseLike.ts";
 /** Runs `generator` on from `result`, and awaits each `Promise` it gives. */
 function* resolving(
   generator: IAnyOperator,
-  result: ReturnType<IAnyOperator["next"]>,
-): ReturnType<IRunOperator<any, any>> {
+  result: IOperatorResult,
+): IAnyOperator {
   while (!result.done) {
     // Optional, for a bare `yield`.
     const message = result.value;

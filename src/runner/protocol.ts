@@ -65,13 +65,6 @@ export type IOperatorSelf = {
   goOn?(): boolean;
 };
 
-/** The generator of a block. */
-export type IRunBlock = Generator<
-  IYieldedHandleNext<any> | IWaitOperator,
-  void,
-  any
->;
-
 /** Starts one copy of an operator. Only a block needs `self`. */
 export type IRunOperator<TIn, TOut = TIn> = (
   self: IOperatorSelf,
@@ -88,7 +81,7 @@ export type ICreateOperator<TIn, TOut = TIn> = (
   options: IYieldedOperatorOptions,
 ) => IRunOperator<TIn, TOut>;
 
-export type IAnyOperator = ReturnType<IRunOperator<any, unknown>>;
+export type IAnyOperator = ReturnType<IRunOperator<any, any>>;
 /** What an operator's generator gives: a message, or that it has finished. */
 export type IOperatorResult = ReturnType<IAnyOperator["next"]>;
 

@@ -109,15 +109,12 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
     finish();
     crew.fail(error);
     const closing = closeSource();
+    const report = () => reject(error);
     // `error` is the one to report, also if closing fails. After an abort
     // nothing waits for the source, which may never close.
-    if (signal.aborted) closing?.catch(ignoreError);
-    if (signal.aborted || !closing) reject(error);
-    else
-      closing.then(
-        () => reject(error),
-        () => reject(error),
-      );
+    if (closing && !signal.aborted) return void closing.then(report, report);
+    closing?.catch(ignoreError);
+    report();
   };
 
   const next = async (): Promise<IOperatorInput> => {
