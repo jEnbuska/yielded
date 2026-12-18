@@ -1,0 +1,164 @@
+import { describe, expect, test } from "vitest";
+import { Yielded } from "../src/index.ts";
+
+// When each call starts in an ordered pipeline around a composed operator:
+// the maintainer's traces of docs/concurrency-decisions.md, on a clock.
+
+/**
+ * A clock that moves only when nothing else can go on, so the times are
+ * exact. Calls that end at the same moment end one after another, each in a
+ * turn of its own, as with real timers.
+ */
+function createClock() {
+  let now = 0;
+  const timers: { at: number; wake: () => void }[] = [];
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  return {
+    now: () => now,
+    sleep: (ms: number) =>
+      new Promise<void>((wake) => timers.push({ at: now + ms, wake })),
+    /** Lets time pass until `result` settles. */
+    async run<T>(result: Promise<T>): Promise<T> {
+      let isSettled = false;
+      const settle = () => void (isSettled = true);
+      result.then(settle, settle);
+      while (true) {
+        await turn();
+        await turn();
+        if (isSettled) return result;
+        if (timers.length === 0) throw new Error("Nothing is running");
+        // Those of one moment in the order they were set.
+        timers.sort((a, b) => a.at - b.at);
+        const next = timers.shift()!;
+        now = next.at;
+        next.wake();
+      }
+    },
+  };
+}
+
+type IExample = {
+  items: number;
+  /** Of the pipeline. */
+  concurrent: number;
+  /** `concurrent` of the composed operator. */
+  fetches: number;
+  /** How long a `save` takes. */
+  save?: number;
+};
+
+/**
+ * `Yielded(ids, filter(check), compose(map(fetch), { concurrent }), map(save))`
+ * with a `check` of 20 ms and a `fetch` of 60: when each call started, as
+ * `item@ms`, and when the last one ended.
+ */
+async function run({ items, concurrent, fetches, save = 20 }: IExample) {
+  const clock = createClock();
+  const starts = {
+    check: [] as string[],
+    fetch: [] as string[],
+    save: [] as string[],
+  };
+  const call =
+    <T>(name: keyof typeof starts, ms: number, answer: (item: number) => T) =>
+    async (item: number) => {
+      starts[name].push(`${item}@${clock.now()}`);
+      await clock.sleep(ms);
+      return answer(item);
+    };
+  const result = Yielded(
+    Array.from({ length: items }, (_, index) => index + 1),
+    Yielded.filter(call("check", 20, () => true)),
+    Yielded.compose(Yielded.map(call("fetch", 60, (item) => item)), {
+      concurrent: fetches,
+    }),
+    Yielded.map(call("save", save, (item) => item)),
+    { concurrent },
+  ).toArray();
+  expect(await clock.run(result)).toHaveLength(items);
+  return {
+    check: starts.check.join(" "),
+    fetch: starts.fetch.join(" "),
+    save: starts.save.join(" "),
+    done: clock.now(),
+  };
+}
+
+describe("an ordered pipeline around a composed operator", () => {
+  test("concurrent 3: one runner stays while the composed operator holds an item", async () => {
+    expect(await run({ items: 6, concurrent: 3, fetches: 4 })).toEqual({
+      // 4 and 5 by two runners, while the third stays. 6 only once 5, which
+      // waited for room, is in, and two runners are idle again.
+      check: "1@0 2@0 3@0 4@20 5@20 6@120",
+      // 5 gets in as soon as 1 is taken out.
+      fetch: "1@20 2@20 3@20 4@40 5@80 6@140",
+      // 3 is ready at 80 ms too, and waits for one of the two that save.
+      save: "1@80 2@80 3@100 4@100 5@140 6@200",
+      done: 220,
+    });
+  });
+
+  test("concurrent 4 and 9 items: items are checked while the composed operator is full", async () => {
+    expect(await run({ items: 9, concurrent: 4, fetches: 4 })).toEqual({
+      // 5 to 7 at 20 ms, by three runners. No more while they wait for room.
+      check: "1@0 2@0 3@0 4@0 5@20 6@20 7@20 8@100 9@100",
+      fetch: "1@20 2@20 3@20 4@20 5@80 6@80 7@80 8@120 9@140",
+      // Three at a time: 4 waits for a runner.
+      save: "1@80 2@80 3@80 4@100 5@140 6@140 7@140 8@180 9@200",
+      done: 220,
+    });
+  });
+
+  test("concurrent 2: one call of the pipeline's own at a time while the composed operator holds an item", async () => {
+    expect(await run({ items: 6, concurrent: 2, fetches: 4 })).toEqual({
+      check: "1@0 2@0 3@20 4@40 5@60 6@160",
+      fetch: "1@20 2@20 3@40 4@60 5@80 6@180",
+      // 5 is the last one in there, so nobody stays for it, and 6 is checked.
+      save: "1@80 2@100 3@120 4@140 5@160 6@240",
+      done: 260,
+    });
+  });
+
+  test("the pipeline's own calls never exceed its concurrent", async () => {
+    // `check` and `save` of 40 ms and a `fetch` of 30: an item comes out
+    // while two are checked.
+    const clock = createClock();
+    const running = { own: 0, most: 0 };
+    const own =
+      <T>(answer: (item: number) => T) =>
+      async (item: number) => {
+        running.most = Math.max(running.most, ++running.own);
+        await clock.sleep(40);
+        running.own--;
+        return answer(item);
+      };
+    const result = Yielded(
+      [1, 2, 3, 4, 5, 6],
+      Yielded.filter(own(() => true)),
+      Yielded.compose(
+        Yielded.map(async (item: number) => {
+          await clock.sleep(30);
+          return item;
+        }),
+        { concurrent: 2 },
+      ),
+      Yielded.map(own((item) => item)),
+      { concurrent: 2 },
+    ).toArray();
+    expect(await clock.run(result)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(running.most).toBe(2);
+  });
+});
+
+describe("one runner around a composed operator", () => {
+  test("an item that passed the filter is fetched at once, before a user that is ready is saved", async () => {
+    const times = await run({ items: 4, concurrent: 1, fetches: 2, save: 15 });
+    expect(times).toEqual({
+      check: "1@0 2@20 3@95 4@130",
+      // 3 at 115 ms, when its check ends, though user 2 is ready since 100.
+      fetch: "1@20 2@40 3@115 4@150",
+      save: "1@80 2@115 3@175 4@210",
+      done: 225,
+    });
+  });
+});
