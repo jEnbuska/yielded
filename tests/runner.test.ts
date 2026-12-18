@@ -119,58 +119,27 @@ describe("the runner reads only what the last operator needs", () => {
     expect(await pipeline.toArray()).toEqual([20]);
     expect(trace).toEqual([
       // 1, which the filter leaves out. The Promise `later` writes is awaited
-      // by the runner, with no message of its own.
+      // by the runner, with no message of its own. An operator asks for its
+      // next item as soon as the one it gave is taken, but the source is read
+      // only when everything after it has nothing.
       "map WRITE",
       "later WRITE",
+      "map READ",
       "filter RESOLVE",
       "filter READ",
       "later READ",
-      "map READ",
       // 2, which it gives on
       "map WRITE",
       "later WRITE",
+      "map READ",
       "filter RESOLVE",
       "filter WRITE",
       "take WRITE",
+      "filter READ",
+      "later READ",
       "take DONE",
     ]);
     expect(log).toEqual({ reads: 2, closed: true });
-  });
-
-  test("goes one operator back or on at a time, and never skips one", async () => {
-    const trace: string[] = [];
-    const { source } = tracked();
-    await Yielded(
-      source,
-      traced(
-        trace,
-        "0",
-        Yielded.map((n: number) => n),
-      ),
-      traced(
-        trace,
-        "1",
-        Yielded.compose(Yielded.map(later<number>), {
-          concurrent: [2, "unordered"],
-        }),
-      ),
-      traced(
-        trace,
-        "2",
-        Yielded.filter((n: number) => n % 2 === 0),
-      ),
-      traced(
-        trace,
-        "3",
-        Yielded.flatMap((n: number) => [n, n]),
-      ),
-      traced(trace, "4", Yielded.take<number>(5)),
-    ).consume();
-    // After the first message of each, which is asked for at the start.
-    const indexes = trace.slice(5).map((line) => Number(line[0]));
-    const steps = indexes.slice(1).map((index, at) => index - indexes[at]!);
-    expect(indexes).toContain(0);
-    expect(steps.filter((step) => Math.abs(step) > 1)).toEqual([]);
   });
 
   test("after return() nothing is read", async () => {
@@ -403,6 +372,7 @@ describe("an operator", () => {
     const called = Yielded.map((n: number) => n)({
       signal,
       order: "one-per-step",
+      concurrent: 1,
     })({ onReady() {} });
     expect(() => pipeline([1], called)).toThrow(TypeError);
     expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);
@@ -512,6 +482,7 @@ describe("an operator", () => {
       Yielded.compose(prepend, tap(), {
         concurrent: [2, "unordered"],
       }),
+      { concurrent: 2 },
     );
     expect(seen).toEqual([]);
     expect(await pipeline.toArray()).toEqual([0, 1]);
@@ -526,10 +497,9 @@ describe("an operator", () => {
     const message = 'READ, WRITE or RESOLVE message, but got "NEXT"';
     await expect(Yielded([1], wrong).toArray()).rejects.toThrow(message);
     await expect(
-      Yielded(
-        [1],
-        Yielded.compose(wrong, { concurrent: [2, "unordered"] }),
-      ).toArray(),
+      Yielded([1], Yielded.compose(wrong, { concurrent: [2, "unordered"] }), {
+        concurrent: 2,
+      }).toArray(),
     ).rejects.toThrow(message);
   });
 
@@ -555,6 +525,7 @@ describe("an operator", () => {
       Yielded(
         [1],
         Yielded.compose(bare("concurrent"), { concurrent: [2, "unordered"] }),
+        { concurrent: 2 },
       ).toArray(),
     ).rejects.toThrow(message);
     expect(closed).toEqual(["alone", "concurrent"]);

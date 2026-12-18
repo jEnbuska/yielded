@@ -42,9 +42,15 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
  * and the order it runs in, so that one that can't work in an order can
  * refuse it (`assertIsOnePerStep`). `order` is that of the pipeline or the
  * `compose` around it: one item at a time is "one-per-step", and all that is
- * in an "unordered" one is "unordered".
+ * in an "unordered" one is "unordered". `concurrent` is how many runners run
+ * the operator: the count of the pipeline or the `compose` around it, and 1
+ * in an "unordered" one, where each runner has its own copy of it.
  */
-type IYieldedOperatorOptions = { signal: AbortSignal; order: IYieldedOrder };
+type IYieldedOperatorOptions = {
+  signal: AbortSignal;
+  order: IYieldedOrder;
+  concurrent: number;
+};
 
 /**
  * Wait, for an item if `wantsItem`, or until something inside goes on. I get

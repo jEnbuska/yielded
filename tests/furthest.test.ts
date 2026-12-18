@@ -22,6 +22,7 @@ describe.each(["unordered", "many-per-step"] as const)(
       await Yielded(
         slowly([1, 2, 3], 40, log),
         Yielded.compose(take(5), { concurrent: [3, order] }),
+        { concurrent: 2 },
       ).forEach((item) => log.push(`out ${item}`));
       expect(log).toEqual([
         "read 1",
@@ -40,11 +41,14 @@ describe.each(["unordered", "many-per-step"] as const)(
         take(40),
         Yielded.tap((item) => log.push(`into the block ${item}`)),
         Yielded.compose(take(5), { concurrent: [3, order] }),
+        { concurrent: 2 },
       ).forEach((item) => log.push(`out ${item}`));
+      // The pipeline's 2 runners bring 1 and 2. They are out before 3 is,
+      // which one of the runners brings meanwhile.
       expect(log).toEqual([
         "into the block 1",
-        "out 1",
         "into the block 2",
+        "out 1",
         "out 2",
         "into the block 3",
         "out 3",
@@ -58,6 +62,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         Yielded.compose(take(5), { concurrent: [2, order] }),
         Yielded.tap((item) => log.push(`between ${item}`)),
         Yielded.compose(take(5), { concurrent: [2, order] }),
+        { concurrent: 2 },
       ).forEach((item) => log.push(`out ${item}`));
       expect(log).toEqual(
         [1, 2, 3].flatMap((n) => [`read ${n}`, `between ${n}`, `out ${n}`]),
@@ -90,6 +95,7 @@ describe.each(["unordered", "many-per-step"] as const)(
             { concurrent: [2, order] },
           ),
           Yielded.tap((n) => log.push(`after the block ${n}`)),
+          { concurrent: 2 },
         ).toArray();
         await later(undefined, 30);
         expect(log.splice(0)).toEqual(["before the block 1"]);
@@ -117,6 +123,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         Yielded.compose(step("first"), step("second"), step("third"), {
           concurrent: [2, order],
         }),
+        { concurrent: 2 },
       );
       await pipeline.next();
       log.length = 0;
@@ -140,6 +147,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         await Yielded(
           never,
           Yielded.compose(take(5), { concurrent: [2, order] }),
+          { concurrent: 2 },
         ).first(),
       ).toBe(1);
       expect(performance.now() - started).toBeLessThan(200);
@@ -158,6 +166,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         // Still busy when the read fails.
         Yielded.batch(() => true),
         Yielded.map((group) => later(group, 60)),
+        { concurrent: [2, "one-per-step"] },
       ).toArray();
       expect(result).toEqual([[1]]);
     });
@@ -187,6 +196,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         Yielded(
           failing,
           Yielded.compose(take(200), { concurrent: [2, order] }),
+          { concurrent: 2 },
         ).toArray(),
       ).rejects.toBe(error);
     });

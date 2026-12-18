@@ -122,15 +122,21 @@ export function createLine({
     }
   };
   /**
-   * Whether a runner can begin a call. While a block holds an item, the last
-   * idle runner stays with it. `from` is the block the item for the call
-   * comes out of, which then has one less.
+   * Whether a runner can begin a call of operator `index`. While a block
+   * holds an item, the last idle runner stays with it. `from` is the block
+   * the item for the call comes out of, which then has one less.
    */
-  const canBegin = (from?: IStation) => {
+  const canBegin = (index: number, from?: IStation) => {
     const stays = stations.some((station) =>
       station === from ? station.inside > 1 : holdsItem(station),
     );
-    return idle.length > (stays ? 1 : 0);
+    if (idle.length > (stays ? 1 : 0)) return true;
+    // One that is alone has nobody to leave an item to. It brings nothing new
+    // while a block holds an item, but it takes on what is past every such
+    // block, or that item would stay where it is for good: a block that gives
+    // two items for one has the second while the first needs a call.
+    const isAlone = idle.length === 1 && calling.size === 0;
+    return isAlone && !stations.slice(index).some(holdsItem);
   };
   /** A copy got an item, and a runner calls its callback with it. */
   const begin = (copy: ICopy, from?: ICopy) => {
@@ -152,11 +158,15 @@ export function createLine({
     );
   const takesItem = (index: number) => {
     const { block, free } = stations[index]!;
+    const before = stations[index - 1];
+    // An item of the source is brought by a runner: one that is idle, and
+    // needn't stay.
+    const canRead = () => inWork() < concurrent && !isHeldUp() && canBegin(0);
+    if (!before && !canRead()) return false;
+    // Giving a block an item is nobody's work.
     if (block) return wantsItem(block);
     if (free.length === 0) return false;
-    const before = stations[index - 1];
-    if (before) return canBegin(before.block && before);
-    return inWork() < concurrent && !isHeldUp() && canBegin();
+    return !before || canBegin(index, before.block && before);
   };
   /** Gives operator `index` an item, or the end. `from` is the copy it was in. */
   const giveTo = (index: number, input: IOperatorInput, from?: ICopy) => {

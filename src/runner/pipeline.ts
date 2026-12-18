@@ -74,7 +74,14 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
 
   const crew = start(source, () =>
     startCrew({
-      operators: operators.map((operator) => operator({ signal, order })),
+      operators: operators.map((operator) =>
+        // Each runner of an unordered pipeline has its own copy of them.
+        operator({
+          signal,
+          order,
+          concurrent: order === "unordered" ? 1 : concurrent,
+        }),
+      ),
       concurrent,
       order,
       onReady: schedule,

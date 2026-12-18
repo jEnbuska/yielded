@@ -38,6 +38,7 @@ describe("large datasets", () => {
           concurrent: [10, "unordered"],
         },
       ),
+      { concurrent: 2 },
     ).sumBy((n) => n);
     expect(result).toBe((50_000 * 50_001) / 2);
   });

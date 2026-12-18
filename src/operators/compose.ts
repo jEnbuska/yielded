@@ -27,13 +27,24 @@ export function compose<TIn, TOut>(
   }
   // Of the options of what it is in, its signal is for the operators in it,
   // and its order only says what theirs is.
-  return function createCompose({ signal, order: outer }) {
+  return function createCompose({ signal, order: outer, concurrent: runners }) {
+    // A runner stays with it while it has an item (`crews/line.ts`). The only
+    // one would then never bring it a second item, or never take one out.
+    if (concurrent > 1 && runners === 1) {
+      throw new TypeError(
+        `compose: { concurrent: ${concurrent} } needs more than one runner around it, but it is run by one, which stays with it while it has an item. Give the pipeline or the compose around it a concurrent of 2 or more, in an order other than "unordered"`,
+      );
+    }
     // Each runner of an unordered crew has its own copy of all that is in
     // it, so nothing in it gets its items in order, whatever its own order.
     const inner = outer === "unordered" ? outer : order;
     // Once, so that the copies share what an operator remembers.
     const copies = operators.map((operator) =>
-      operator({ signal, order: inner }),
+      operator({
+        signal,
+        order: inner,
+        concurrent: inner === "unordered" ? 1 : concurrent,
+      }),
     );
     return function* runCompose(self) {
       const { onReady } = self;

@@ -119,16 +119,28 @@ function createPipelines(
     const order = concurrent === 1 ? undefined : orders[pick(orders.length)];
     return { concurrent, order };
   };
-  const nodes = (enclosing: IYieldedOrder, depth: number): INode[] =>
+  /** How many runners run what is in something with these options. */
+  const runnersOf = ({
+    concurrent,
+    order,
+  }: Pick<IBlock, "concurrent" | "order">) =>
+    order === "unordered" ? 1 : concurrent;
+  const nodes = (
+    enclosing: IYieldedOrder,
+    runners: number,
+    depth: number,
+  ): INode[] =>
     Array.from({ length: 1 + pick(depth === 0 ? 5 : 3) }, (): INode => {
       if (depth < 2 && pick(10) < 3) {
-        const options = counted(4);
+        // One with a count above 1 throws where one runner runs it.
+        const options = counted(runners === 1 ? 1 : 4);
         // Everything in an unordered one is unordered.
         const inner =
           enclosing === "unordered"
             ? enclosing
             : (options.order ?? "one-per-step");
-        return { compose: nodes(inner, depth + 1), ...options };
+        const inside = enclosing === "unordered" ? 1 : runnersOf(options);
+        return { compose: nodes(inner, inside, depth + 1), ...options };
       }
       const names = Object.keys(kindsIn(enclosing));
       return { kind: names[pick(names.length)]!, n: pick(4) };
@@ -137,7 +149,7 @@ function createPipelines(
     const options = counted(5);
     return {
       options: { compose: [], ...options },
-      nodes: nodes(options.order ?? "one-per-step", 0),
+      nodes: nodes(options.order ?? "one-per-step", runnersOf(options), 0),
       size: pick(12),
     };
   });

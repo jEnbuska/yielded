@@ -180,14 +180,18 @@ describe("an ordered pipeline around a composed operator", () => {
 });
 
 describe("one runner around a composed operator", () => {
-  test("an item that passed the filter is fetched at once, before a user that is ready is saved", async () => {
-    const times = await run({ items: 4, concurrent: 1, fetches: 2, save: 15 });
-    expect(times).toEqual({
-      check: "1@0 2@20 3@95 4@130",
-      // 3 at 115 ms, when its check ends, though user 2 is ready since 100.
-      fetch: "1@20 2@40 3@115 4@150",
-      save: "1@80 2@115 3@175 4@210",
-      done: 225,
+  test("stays with it while it has an item, so each item is saved before the next is checked", async () => {
+    expect(await run({ items: 3, concurrent: 1, fetches: 1 })).toEqual({
+      check: "1@0 2@100 3@200",
+      fetch: "1@20 2@120 3@220",
+      save: "1@80 2@180 3@280",
+      done: 300,
     });
+  });
+
+  test("a composed operator that works on several items at once throws there", async () => {
+    await expect(run({ items: 3, concurrent: 1, fetches: 2 })).rejects.toThrow(
+      "needs more than one runner",
+    );
   });
 });

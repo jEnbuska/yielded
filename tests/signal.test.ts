@@ -122,7 +122,7 @@ describe("async work", () => {
           Yielded.compose(Yielded.map(hang), {
             concurrent: [2, "unordered"],
           }),
-          aborting(),
+          { ...aborting(), concurrent: 2 },
         ),
     ],
     ["a source's next()", () => Yielded(asyncSource(hang), aborting())],
@@ -198,7 +198,7 @@ describe("async work", () => {
         Yielded(
           [1, 2],
           Yielded.compose(failing, { concurrent: [2, "unordered"] }),
-          aborting(),
+          { ...aborting(), concurrent: 2 },
         ).toArray(),
       ).rejects.toBe("enough");
       await expect(
@@ -258,7 +258,7 @@ describe("async work", () => {
           concurrent: [2, "unordered"],
         },
       ),
-      { signal: controller.signal },
+      { signal: controller.signal, concurrent: 2 },
     ).consume();
     setTimeout(() => controller.abort(), 35);
     const error = await result.catch((reason: unknown) => reason);
@@ -279,7 +279,7 @@ describe("async work", () => {
       "a block in a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
         compose(compose(...operators, { concurrent: [count, "unordered"] }), {
-          concurrent: 1,
+          concurrent: 2,
         }),
     ],
   ] as [
@@ -304,6 +304,7 @@ describe("async work", () => {
         });
       const result = Yielded(source, block(2, step("first"), step("second")), {
         signal: controller.signal,
+        concurrent: 2,
       }).toArray();
       setTimeout(() => controller.abort(), 5);
       const error = await result.catch((reason: unknown) => reason);

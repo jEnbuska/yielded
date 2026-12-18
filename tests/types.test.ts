@@ -239,6 +239,7 @@ describe("compose", () => {
         { concurrent: 3 },
       ),
       Yielded.map((size) => size / 1024),
+      { concurrent: 2 },
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<number>>();
   });
@@ -250,6 +251,7 @@ describe("compose", () => {
         Yielded.map((n) => String(n)),
         { concurrent: 2 },
       ),
+      { concurrent: 2 },
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
@@ -260,7 +262,9 @@ describe("compose", () => {
     // @ts-expect-error nothing to compose
     const idle: ICreateOperator<number> = Yielded.compose({ concurrent: 2 });
     // They still give the items on, as a pipeline with no operators does.
-    expect(await Yielded([1, 2], empty, idle).toArray()).toEqual([1, 2]);
+    expect(
+      await Yielded([1, 2], empty, idle, { concurrent: 2 }).toArray(),
+    ).toEqual([1, 2]);
   });
 
   test("takes what its first operator takes and gives what its last one gives", () => {
@@ -270,11 +274,11 @@ describe("compose", () => {
       { concurrent: 2 },
     );
     expectTypeOf(block).toEqualTypeOf<ICreateOperator<string, number>>();
-    expectTypeOf(Yielded(["a"], block)).toEqualTypeOf<
+    expectTypeOf(Yielded(["a"], block, { concurrent: 2 })).toEqualTypeOf<
       IYieldedPipeline<number>
     >();
     // @ts-expect-error the block takes strings
-    Yielded([1], block);
+    Yielded([1], block, { concurrent: 2 });
   });
 
   test("its options are optional, and have no signal", () => {
@@ -317,6 +321,7 @@ describe("compose", () => {
         Yielded.map((response) => response.size),
         { concurrent: 3 },
       ),
+      { concurrent: 2 },
     );
     expectTypeOf(nested).toEqualTypeOf<IYieldedPipeline<number>>();
     const resolved = Yielded(
@@ -326,6 +331,7 @@ describe("compose", () => {
         { concurrent: 3 },
       ),
       Yielded.map((response) => response.size),
+      { concurrent: 2 },
     );
     expectTypeOf(resolved).toEqualTypeOf<IYieldedPipeline<number>>();
   });
@@ -339,6 +345,7 @@ describe("compose", () => {
         Yielded.filter(async (text) => text.length > 0),
         { concurrent: 3 },
       ),
+      { concurrent: 2 },
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });

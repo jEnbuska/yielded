@@ -7,7 +7,6 @@ import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
 import { createLine } from "./line.ts";
 import { createPool } from "./pool.ts";
-import { createSolo } from "./solo.ts";
 
 export type ICrewOptions = {
   operators: IRunOperator<any>[];
@@ -49,8 +48,9 @@ const crews = {
 };
 
 export function startCrew(options: ICrewOptions): ICrew {
-  // One item at a time needs no line: one runner is enough.
-  if (options.concurrent === 1) return createSolo(options);
+  // One runner is a line of one, whatever the order: the same rules for
+  // every count (the maintainer's decision).
+  if (options.concurrent === 1) return createLine(options);
   return crews[options.order](options);
 }
 

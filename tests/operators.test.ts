@@ -351,7 +351,9 @@ describe("an operator's arguments", () => {
     (_where, create) => {
       const { source, log } = tracked([1, 2]);
       source.next();
-      expect(() => Yielded(source, create())).toThrow(RangeError);
+      expect(() => Yielded(source, create(), { concurrent: 2 })).toThrow(
+        RangeError,
+      );
       expect(log.closed).toBe(true);
     },
   );
@@ -365,7 +367,9 @@ describe("an operator's arguments", () => {
         Yielded.map((n: number) => n),
         { concurrent: [2, "unordered"] },
       );
-      expect(() => Yielded([1], block, refusing)).toThrow(RangeError);
+      expect(() => Yielded([1], block, refusing, { concurrent: 2 })).toThrow(
+        RangeError,
+      );
       await later(undefined, 5);
       expect(errors).toEqual([]);
     } finally {
