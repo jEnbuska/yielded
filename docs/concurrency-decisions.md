@@ -6,7 +6,7 @@ How a pipeline runs with `concurrent`, decision by decision, each with its code 
 
 - A box is one call of a callback, with the item's number in it. A dashed box is an item that is ready and waits for the next operator.
 - A timeline is either **measured** or **simulated**, and its title says which.
-  - Measured: the code of `src/`, run on a clock that moves only when every callback waits, so the times are exact.
+  - Measured: the code of `src/`, run on a clock that moves only when every callback waits, so the times are exact. Calls that end at the same moment end one after another, each in a turn of its own, as with real timers. The [playground](../examples/playground) gives the same timelines.
   - Simulated: the rules written beside it, applied by a script. Nothing in `src/` does it.
 - The letters are runners. `A`, `B` and `C` are the pipeline's, and `a` to `d` those of the composed operator. A row is a runner, so a box on row `B` is a call that runner `B` made.
 - The `idle` rows of a simulated timeline show each of the pipeline's runners when it makes no call: it stays with the composed operator, or it is free and has nothing to do.
@@ -95,6 +95,8 @@ Decided 2026-12-18. The pipeline has one runner, `A`. An answer it waits for ins
 
 ![One runner filters and enriches one at a time while up to 2 users are fetched](concurrency/one-at-a-time.svg)
 
+**Seen in the playground on 2026-12-18, and maybe against "If filter yields WRITE we jump to map":** when the filter's answer comes while a user is ready, the runner enriches that user first, because the work furthest down goes first, and the item that passed the filter is given to the composed operator only after it. With an `enrich` of 15 ms, item 3 has passed the filter at 115 ms and is fetched from 130. The fetch is not the runner's own work, so it could start at 115.
+
 ### 7. An ordered pipeline gives what one item at a time gives
 
 With every order but `"unordered"` the result is the same as with one item at a time: the items, their order, and where an error comes. `tests/stress/random-orders.test.ts` checks it on random pipelines.
@@ -140,7 +142,7 @@ Yielded(
 | `fetch` calls at once         | up to 4                           | up to 2                    |
 | Items in the pipeline at once | up to 6                           | up to 2                    |
 
-![Reading A is done in 220 ms with 4 fetches at once, reading B in 300 ms with 2](concurrency/reading-a-b.svg)
+![Reading A is done in 160 ms with 4 fetches at once, reading B in 300 ms with 2](concurrency/reading-a-b.svg)
 
 Not decided in so many words. Decision 6 and the traces below all have more fetches at once than the pipeline's `concurrent`, which is reading A.
 
@@ -327,7 +329,7 @@ Limiting items is also behind two things an ordered pipeline does today:
 
   ![Today's code runs check 3, check 4 and save 1 at once; with runners save 1 waits](concurrency/over-the-count.svg)
 
-- **Fewer calls than `concurrent`.** Items that were checked ahead and wait for the composed operator are counted, so `save` runs one at a time in "`concurrent: 2`" and "`concurrent: 4`, and 9 items" below.
+- **Fewer calls than `concurrent`, when calls end in the same turn.** If the two `fetch` calls that end at 80 ms end in one turn, as two `Promise`s settled by the same event do, `save` runs one at a time in "`concurrent: 2`" and "`concurrent: 4`, and 9 items" below, and they take 220 and 280 ms where they take 160 and 220 with a turn each. Real timers give each a turn, so the playground doesn't show it. Why it happens isn't found yet.
 
 Neither can happen with runners: a call needs a runner, and there are as many as `concurrent`.
 
@@ -335,13 +337,17 @@ Neither can happen with runners: a call needs a runner, and there are as many as
 
 Each has three timelines: rules 1 to 6 with 6a, the same with 6b, and the code as it is. "Nobody stays" is rules 1 to 4 and 6 without rule 5, with 6a and with 6b; it has no timeline. A time in bold is a trace.
 
+**Today's code follows none of the traces.** In all five examples it takes what "Nobody stays" takes with 6a, in the playground too: it checks while the composed operator is full, and no runner stays with it (rule 5), so `check` and `save` together run `concurrent` calls at once the whole time. In "`concurrent: 4`, and 9 items" it ends when the trace does, with other calls on the way.
+
+Until 2026-12-18 this column said 220, 180, 530, 350 and 280 ms. Those were measured with every call of one moment ending in the same turn, which real timers don't do ("Fewer calls than `concurrent`" above).
+
 | Example                          | Rule 6a    | Rule 6b    | Nobody stays (6a / 6b) | Today's code |
 | -------------------------------- | ---------- | ---------- | ---------------------- | ------------ |
-| `concurrent: 2`                  | 260 ms     | **240 ms** | 160 / 220 ms           | 220 ms       |
-| `concurrent: 3`                  | **220 ms** | **220 ms** | 160 / 160 ms           | 180 ms       |
-| `concurrent: 2`, and a slow save | 610 ms     | 520 ms     | 350 / 430 ms           | 530 ms       |
-| `concurrent: 3`, and a slow save | 430 ms     | 430 ms     | 260 / 260 ms           | 350 ms       |
-| `concurrent: 4`, and 9 items     | **220 ms** | 300 ms     | 220 / 300 ms           | 280 ms       |
+| `concurrent: 2`                  | 260 ms     | **240 ms** | 160 / 220 ms           | 160 ms       |
+| `concurrent: 3`                  | **220 ms** | **220 ms** | 160 / 160 ms           | 160 ms       |
+| `concurrent: 2`, and a slow save | 610 ms     | 520 ms     | 350 / 430 ms           | 350 ms       |
+| `concurrent: 3`, and a slow save | 430 ms     | 430 ms     | 260 / 260 ms           | 260 ms       |
+| `concurrent: 4`, and 9 items     | **220 ms** | 300 ms     | 220 / 300 ms           | 220 ms       |
 
 #### `concurrent: 2`
 
@@ -357,7 +363,7 @@ Yielded(
 
 ![concurrent 2: rule 6a, rule 6b, and today's code](concurrency/concurrent-2.svg)
 
-The second timeline is the trace. One runner stays from 20 to 120 ms, so `save` runs one at a time, and items 2 and 3 each wait 20 ms. By 6a item 5 is checked at 60 ms. It is fetched from 80 ms, so the composed operator isn't empty until 160, `save` runs one at a time for longer, and it ends 20 ms later. Today's code also runs `save` one at a time from 80 to 160 ms, because items 5 and 6 were checked ahead.
+The second timeline is the trace. One runner stays from 20 to 120 ms, so `save` runs one at a time, and items 2 and 3 each wait 20 ms. By 6a item 5 is checked at 60 ms. It is fetched from 80 ms, so the composed operator isn't empty until 160, `save` runs one at a time for longer, and it ends 20 ms later. Today's code checks items 3 and 4 together at 20 ms and items 5 and 6 at 40, and saves two at a time, at 80, 100 and 140 ms: nobody stays.
 
 #### `concurrent: 3`
 
@@ -397,7 +403,7 @@ Yielded(
 
 ![concurrent 4 and 9 items: rule 6a, rule 6b, and today's code](concurrency/concurrent-4.svg)
 
-The first timeline is the trace. One runner stays until 80 ms while the others check items 5 to 7, which then wait for room. At 80 ms three runners save and one stays, so item 4 waits 20 ms. By 6b nothing is checked from 20 to 100 ms, and the 9 items go through in three rounds. Today's code checks items 5 to 8 ahead, and then runs `save` one at a time from 80 to 160 ms.
+The first timeline is the trace. One runner stays until 80 ms while the others check items 5 to 7, which then wait for room. At 80 ms three runners save and one stays, so item 4 waits 20 ms. By 6b nothing is checked from 20 to 100 ms, and the 9 items go through in three rounds. Today's code checks items 5 to 8 together at 20 ms and saves four at a time, at 80 and 140 ms, where the trace never has more than three `check` and `save` calls at once.
 
 ### Questions
 
