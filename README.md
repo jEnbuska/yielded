@@ -220,25 +220,25 @@ await Yielded(
 
 ### `concurrent: [count, order]` says which items may overtake which
 
-When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed, for a composed operator and for a whole pipeline alike. A count alone is the same as `[count, "steps"]`:
+When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed, for a composed operator and for a whole pipeline alike. A step is an operator, and a count alone is the same as `[count, "many-per-step"]`:
 
-| Order               | Inside                                                                             | Out                   |
-| ------------------- | ---------------------------------------------------------------------------------- | --------------------- |
-| `"steps"` (default) | several can be in one operator, but none goes on to the next before an earlier one | in the source's order |
-| `"none"`            | any item can overtake any other                                                    | as they're ready      |
-| `"one-per-step"`    | each operator has one item at a time, as on an assembly line                       | in the source's order |
+| Order                       | Inside                                                                             | Out                   |
+| --------------------------- | ---------------------------------------------------------------------------------- | --------------------- |
+| `"many-per-step"` (default) | several can be in one operator, but none goes on to the next before an earlier one | in the source's order |
+| `"one-per-step"`            | each operator has one item at a time, as on an assembly line                       | in the source's order |
+| `"unordered"`               | any item can overtake any other                                                    | as they're ready      |
 
 ```ts
 await Yielded([30, 10, 20], Yielded.resolve(Yielded.map(wait)), {
-  concurrent: [3, "none"],
+  concurrent: [3, "unordered"],
 }).toArray();
 // => [10, 20, 30]
 ```
 
-- **`"steps"`** gives every operator the items in the source's order. Only an awaited `batch` predicate can be asked about an item before the one before it is in the group.
-- **`"none"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
-- **`"one-per-step"`** gives every operator the items in order, as `"steps"` does, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
-- An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "none"]` as a count and an order: `const options = { concurrent: [3, "none"] } as const`.
+- **`"many-per-step"`** gives every operator the items in the source's order. Only an awaited `batch` predicate can be asked about an item before the one before it is in the group.
+- **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, with no exception. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
+- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `takeWhile`, which could stop too early, `dropLast`, `batch` and `mapPairwise`. A `batch` with an awaited predicate can also get more into a group than the predicate allows.
+- An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "unordered"]` as a count and an order: `const options = { concurrent: [3, "unordered"] } as const`.
 - A composed operator in another one keeps its own count and order.
 
 ### Stopping with a signal

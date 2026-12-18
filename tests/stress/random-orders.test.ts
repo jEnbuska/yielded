@@ -78,7 +78,7 @@ async function collect(items: AsyncIterable<unknown>) {
 }
 
 describe.each([
-  ["steps", { ...independent, ...remembering }],
+  ["many-per-step", { ...independent, ...remembering }],
   ["one-per-step", { ...independent, ...remembering }],
 ] as [IYieldedOrder, typeof independent][])("order: %j", (order, kinds) => {
   const names = Object.keys(kinds);

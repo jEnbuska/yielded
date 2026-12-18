@@ -152,7 +152,7 @@ describe("the runner reads only what the last operator needs", () => {
         trace,
         "1",
         Yielded.compose(Yielded.resolve(Yielded.map(later<number>)), {
-          concurrent: [2, "none"],
+          concurrent: [2, "unordered"],
         }),
       ),
       traced(
@@ -475,7 +475,7 @@ describe("an operator", () => {
     const pipeline = Yielded(
       [1],
       Yielded.compose(Yielded.resolve(prepend), tap(), {
-        concurrent: [2, "none"],
+        concurrent: [2, "unordered"],
       }),
     );
     expect(seen).toEqual([]);
@@ -493,7 +493,7 @@ describe("an operator", () => {
     await expect(
       Yielded(
         [1],
-        Yielded.compose(wrong, { concurrent: [2, "none"] }),
+        Yielded.compose(wrong, { concurrent: [2, "unordered"] }),
       ).toArray(),
     ).rejects.toThrow(message);
     // `resolve` runs it up to its first message at the start.
@@ -524,7 +524,7 @@ describe("an operator", () => {
     await expect(
       Yielded(
         [1],
-        Yielded.compose(bare("concurrent"), { concurrent: [2, "none"] }),
+        Yielded.compose(bare("concurrent"), { concurrent: [2, "unordered"] }),
       ).toArray(),
     ).rejects.toThrow(message);
     expect(closed).toEqual(["alone", "resolve", "concurrent"]);

@@ -2,15 +2,15 @@
 
 /**
  * Which items may overtake which, when several are in work at once. It goes
- * with the count, as `concurrent: [3, "none"]`:
+ * with the count, as `concurrent: [3, "unordered"]`. A step is an operator:
  *
- * - `"steps"`, the default: none can, though several can be in the same
- *   operator at once. It gives what one item at a time gives;
- * - `"none"`: any can, and they come out as they're ready;
+ * - `"many-per-step"`, the default: none can, though several can be in the
+ *   same operator at once. It gives what one item at a time gives;
  * - `"one-per-step"`: none can, because each operator has one item at a time,
- *   as on an assembly line.
+ *   as on an assembly line;
+ * - `"unordered"`: any can, and they come out as they're ready.
  */
-export type IYieldedOrder = "none" | "steps" | "one-per-step";
+export type IYieldedOrder = "many-per-step" | "one-per-step" | "unordered";
 
 /**
  * How many items are in work at once: an integer from 1 to 50. Or that count

@@ -7,13 +7,13 @@ import {
 import { later, tracked, trackedAsync } from "./utils.ts";
 
 // The `order` option: which items may overtake which. `compose.test.ts` has
-// the default, "none".
+// the default, "unordered".
 
 /** Those where the items come out in the source's order. */
-const inOrder: IYieldedOrder[] = ["steps", "one-per-step"];
+const inOrder: IYieldedOrder[] = ["many-per-step", "one-per-step"];
 
 /** Those where no item overtakes another anywhere. */
-const noOvertaking: IYieldedOrder[] = ["steps", "one-per-step"];
+const noOvertaking: IYieldedOrder[] = ["many-per-step", "one-per-step"];
 
 const wait = (n: number) => later(n, n);
 const waiting = () => Yielded.resolve(Yielded.map(wait));
@@ -215,8 +215,8 @@ describe.each(noOvertaking)("order: %j, where nothing overtakes", (order) => {
   });
 });
 
-describe('order: "steps"', () => {
-  const options = { concurrent: [3, "steps"] } as const;
+describe('order: "many-per-step"', () => {
+  const options = { concurrent: [3, "many-per-step"] } as const;
 
   test("has several items in one operator, and none goes on before an earlier one", async () => {
     const log: string[] = [];
@@ -267,7 +267,7 @@ describe('order: "steps"', () => {
             return n;
           }),
         ),
-        { concurrent: [concurrent, "steps"] },
+        { concurrent: [concurrent, "many-per-step"] },
       ).toArray();
       expect(await result).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
       expect(running.most).toBe(concurrent);
@@ -283,7 +283,7 @@ describe('order: "steps"', () => {
       };
     const source = [1, 2, 3, 4, 5, 6, 7, 8];
     await Yielded(source, counted, waiting(), {
-      concurrent: [8, "steps"],
+      concurrent: [8, "many-per-step"],
     }).consume();
     expect(copies).toBe(1);
   });
@@ -369,7 +369,7 @@ describe('order: "one-per-step"', () => {
 });
 
 describe.each(inOrder)("a block with order: %j in another", (order) => {
-  test.each(["steps", "one-per-step"] as const)(
+  test.each(["many-per-step", "one-per-step"] as const)(
     "keeps its items and their order in one with order: %j",
     async (inner) => {
       const source = Array.from({ length: 15 }, (_, n) => n);
@@ -391,8 +391,8 @@ describe.each(inOrder)("a block with order: %j in another", (order) => {
   );
 });
 
-describe('order: "none"', () => {
-  test.each(["none", "steps", "one-per-step"] as const)(
+describe('order: "unordered"', () => {
+  test.each(["unordered", "many-per-step", "one-per-step"] as const)(
     "loses no item with a block in it that has order: %j",
     async (order) => {
       const items = Array.from({ length: 20 }, (_, n) => n);
@@ -415,7 +415,7 @@ describe('order: "none"', () => {
         );
       for (const concurrent of [1, 2, 4]) {
         const result = await Yielded(slowly(), inner(), uneven(7), inner(), {
-          concurrent: [concurrent, "none"],
+          concurrent: [concurrent, "unordered"],
         }).toArray();
         expect(result.toSorted((a, b) => a - b)).toEqual(items);
       }
@@ -423,7 +423,7 @@ describe('order: "none"', () => {
   );
 });
 
-describe.each(["none", "steps", "one-per-step"] as const)(
+describe.each(["unordered", "many-per-step", "one-per-step"] as const)(
   "a resolve around a block with order: %j",
   (order) => {
     test("awaits what it gives while the items in it go on", async () => {
@@ -452,23 +452,23 @@ describe("the option", () => {
     const create = () => Yielded.compose(first, { concurrent: [2, order] });
     expect(create).toThrow(RangeError);
     expect(create).toThrow(
-      'order must be one of "none", "steps", "one-per-step"',
+      'order must be one of "many-per-step", "one-per-step", "unordered"',
     );
     expect(() => Yielded([], { concurrent: [2, order] })).toThrow(
       'but got "sideways"',
     );
-    expect(() => Yielded.compose(first, { concurrent: [0, "steps"] })).toThrow(
-      "the count must be an integer from 1 to 50, but got 0",
-    );
+    expect(() =>
+      Yielded.compose(first, { concurrent: [0, "many-per-step"] }),
+    ).toThrow("the count must be an integer from 1 to 50, but got 0");
     const noCount = [] as unknown as [number, IYieldedOrder];
     expect(() => Yielded.compose(first, { concurrent: noCount })).toThrow(
       RangeError,
     );
   });
 
-  test('a count alone has the order "steps"', async () => {
+  test('a count alone has the order "many-per-step"', async () => {
     const log: string[] = [];
-    const run = (concurrent: 2 | readonly [2, "steps"]) =>
+    const run = (concurrent: 2 | readonly [2, "many-per-step"]) =>
       Yielded(
         [20, 1, 10],
         noted("a", log, (n) => n),
@@ -477,7 +477,7 @@ describe("the option", () => {
       ).toArray();
     expect(await run(2)).toEqual([[20, 1], [10]]);
     const alone = log.splice(0);
-    expect(await run([2, "steps"])).toEqual([[20, 1], [10]]);
+    expect(await run([2, "many-per-step"])).toEqual([[20, 1], [10]]);
     expect(log).toEqual(alone);
     // Two at once, and 10 only once 20 has gone on.
     expect(alone.slice(0, 3)).toEqual([

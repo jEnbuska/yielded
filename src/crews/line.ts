@@ -38,7 +38,7 @@ const isDone = (station: IStation) => copiesOf(station).length === 0;
  * The items go from operator to operator in a line, and none overtakes
  * another. An operator goes on by itself as soon as its item is taken.
  *
- * - the order `"steps"`: an operator can have several items, a copy for each, but
+ * - the order `"many-per-step"`: an operator can have several items, a copy for each, but
  *   only the first one in it goes on to the next. Up to `concurrent` are in work;
  * - the order `"one-per-step"`: there is one copy of each operator, with one item.
  *

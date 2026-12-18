@@ -43,9 +43,9 @@ export type ICrew = {
 };
 
 const crews = {
-  none: createPool,
-  steps: createLine,
+  "many-per-step": createLine,
   "one-per-step": createLine,
+  unordered: createPool,
 };
 
 export function startCrew(options: ICrewOptions): ICrew {
@@ -56,7 +56,7 @@ export function startCrew(options: ICrewOptions): ICrew {
 
 /**
  * Reads the `concurrent` option: one item at a time without it, and a count
- * alone has the order "steps", which gives what one item at a time gives.
+ * alone has the order "many-per-step", which gives what one item at a time gives.
  */
 export function toCountAndOrder(
   concurrent: IYieldedConcurrent = 1,
@@ -64,7 +64,7 @@ export function toCountAndOrder(
   const pair: readonly unknown[] = Array.isArray(concurrent)
     ? concurrent
     : [concurrent];
-  const [count, order = "steps"] = pair as [number, IYieldedOrder?];
+  const [count, order = "many-per-step"] = pair as [number, IYieldedOrder?];
   if (Object.hasOwn(crews, order)) return [toConcurrentCount(count), order];
   const orders = Object.keys(crews).map((name) => `"${name}"`);
   throw new RangeError(

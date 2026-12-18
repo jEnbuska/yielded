@@ -15,7 +15,7 @@ async function* slowly(items: number[], ms: number, log: string[]) {
 const take = (ms: number) =>
   Yielded.resolve(Yielded.map((n: number) => later(n, ms)));
 
-describe.each(["none", "steps"] as const)(
+describe.each(["unordered", "many-per-step"] as const)(
   "the work furthest down goes on first, with order: %j",
   (order) => {
     test("an item that is ready in a block doesn't wait for the source", async () => {

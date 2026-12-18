@@ -7,7 +7,7 @@ type IWorker = { runner: IRunner; failure?: { error: unknown } };
 /**
  * Several runners, up to `concurrent`, each with its own copy of the operators and
  * one item at a time. None waits for another, so they overtake each other, and
- * what is ready goes out: the order `"none"`.
+ * what is ready goes out: the order `"unordered"`.
  */
 export function createPool({
   operators,
