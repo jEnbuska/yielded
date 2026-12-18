@@ -10,6 +10,7 @@ import {
 } from "./functions";
 import {
   accepts,
+  takes,
   findStep,
   insertStep,
   newId,
@@ -528,9 +529,7 @@ function StepLine(props: IStepsProps & { step: Step }) {
   const fn = fns.find(({ name }) => name === step.fn);
   /** The operators that take this line's function, or need none. */
   const alternatives = (Object.keys(accepts) as OperatorName[]).filter((name) =>
-    fn
-      ? accepts[name].includes(fn.kind)
-      : accepts[name].length === 0 && name !== "compose",
+    fn ? takes(name, fn) : accepts[name].length === 0 && name !== "compose",
   );
   return (
     <div className="line step" {...drag}>
@@ -562,7 +561,7 @@ function StepLine(props: IStepsProps & { step: Step }) {
           {kinds.map((kind) => (
             <optgroup key={kind} label={kind}>
               {fns
-                .filter((one) => one.kind === kind)
+                .filter((one) => one.kind === kind && takes(operator, one))
                 .map(({ name }) => (
                   <option key={name} value={name}>
                     {name}

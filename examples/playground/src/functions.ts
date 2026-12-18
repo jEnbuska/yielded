@@ -63,14 +63,12 @@ export function compile(
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) {
     throw new TypeError("The name must be one word, such as triple");
   }
-  return {
-    name,
-    kind,
-    code,
-    isCustom,
-    isAsync: call instanceof AsyncFunction || /\bPromise\b/.test(code),
-    call: call as Fn["call"],
-  };
+  const isAsync = call instanceof AsyncFunction || /\bPromise\b/.test(code);
+  if (isAsync && kind === "batcher") {
+    // `batch` doesn't await its predicate: a Promise would always be truthy.
+    throw new TypeError("A batch predicate answers at once: it can't be async");
+  }
+  return { name, kind, code, isCustom, isAsync, call: call as Fn["call"] };
 }
 
 const presets: Record<FnKind, Record<string, string>> = {

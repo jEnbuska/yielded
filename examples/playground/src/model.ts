@@ -73,6 +73,13 @@ export const accepts: Record<OperatorName, FnKind[]> = {
   flat: [],
   compose: [],
 };
+/**
+ * Whether an operator takes a function. `takeWhile` doesn't await its
+ * predicate, so it takes no async one: a Promise would always be truthy.
+ */
+export const takes = (operator: OperatorName, fn: Fn) =>
+  accepts[operator].includes(fn.kind) &&
+  !(fn.isAsync && operator === "takeWhile");
 /** The operator a function gets when it's dropped into the pipeline. */
 const operatorOf: Record<FnKind, OperatorName> = {
   mapper: "map",
