@@ -303,12 +303,14 @@ describe("a Promise is awaited before the next operator reads it", () => {
     expect(result).toEqual([4, 8]);
   });
 
-  test("a resolver's callback isn't awaited", async () => {
+  test("a resolver's callback isn't awaited, and its type refuses a Promise", async () => {
     const result = await Yielded([1, 2]).reduce(
+      // @ts-expect-error a reducer that returns a Promise
       async (acc, n) => (await acc) + n,
       Promise.resolve(0),
     );
     expect(result).toBe(3);
+    // @ts-expect-error a predicate that returns a Promise
     expect(await Yielded([1, 2]).find(async () => false)).toBe(1);
   });
 });

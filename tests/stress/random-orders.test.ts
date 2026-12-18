@@ -59,11 +59,7 @@ const remembering: IKinds = {
 /** Those that run only with one item per step. */
 const onePerStep: IKinds = {
   takeWhile: (n) => Yielded.takeWhile((item) => sum(item) < 12 + n),
-  slowTakeWhile: (n) =>
-    Yielded.takeWhile((item) => slowly(item, sum(item) < 10 + n)),
   batch: (n) => Yielded.batch((group) => group.length < n + 1),
-  slowBatch: (n) =>
-    Yielded.batch((group, next) => slowly(next, group.length < n + 1)),
 };
 const kinds = { ...independent, ...failing, ...remembering, ...onePerStep };
 

@@ -3,9 +3,9 @@ import { assertIsOnePerStep } from "../utils/order.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
- * Gives items until `predicate` returns a falsy value for one, then finishes,
- * and the source is closed. A `Promise` it returns is awaited, and what it
- * resolves to is the answer.
+ * Gives items until `predicate` returns `false` for one, then finishes, and
+ * the source is closed. It answers at once: a `Promise` is not awaited, and
+ * its type refuses one.
  *
  * It needs its items one at a time, in order: `Yielded(…)` throws a
  * `TypeError` when it runs in another order than "one-per-step".
@@ -14,10 +14,10 @@ export function takeWhile<T, R extends T>(
   predicate: (next: T, index: number) => next is R,
 ): ICreateOperator<T, R>;
 export function takeWhile<T>(
-  predicate: (next: T, index: number) => unknown,
+  predicate: (next: T, index: number) => boolean,
 ): ICreateOperator<T>;
 export function takeWhile(
-  predicate: (next: any, index: number) => unknown,
+  predicate: (next: any, index: number) => boolean,
 ): ICreateOperator<any> {
   assertIsCallback("takeWhile", "predicate", predicate);
   return function createTakeWhile({ order }) {
@@ -29,12 +29,10 @@ export function takeWhile(
     return function* runTakeWhile() {
       while (!isStopped) {
         const data = yield { type: "READ" };
-        // Another copy may have stopped it during the read, or the answer.
+        // Another copy may have stopped it during the read.
         if (isStopped) return;
-        if (!(yield { type: "RESOLVE", data: predicate(data, index++) })) {
-          isStopped = true;
-        }
-        if (!isStopped) yield { type: "WRITE", data };
+        if (!predicate(data, index++)) isStopped = true;
+        else yield { type: "WRITE", data };
       }
     };
   };

@@ -415,6 +415,55 @@ describe("resolvers", () => {
     ).toEqualTypeOf<Promise<number>>();
   });
 
+  test("a resolver's callback can't return a Promise", async () => {
+    // What a sync callback returns is taken as it is.
+    await numbers().find((n) => n > 1);
+    await numbers().some((n) => n);
+    await numbers().every((n) => n > 0 || undefined);
+    await numbers().forEach((n) => void n);
+    await numbers().forEach((n) => n);
+    // @ts-expect-error an async predicate
+    await numbers().find(async (n) => n > 1);
+    // @ts-expect-error an async predicate
+    await numbers().some(async (n) => n > 1);
+    // @ts-expect-error a predicate that returns a Promise
+    await numbers().every((n) => Promise.resolve(n > 1));
+    // @ts-expect-error an async callback
+    await numbers().forEach(async (n) => void n);
+    // @ts-expect-error an async reducer
+    await numbers().reduce(async (acc, n) => (await acc) + n, 0);
+    // @ts-expect-error an async reducer, with a Promise to start from
+    await numbers().reduce(
+      async (acc, n) => (await acc) + n,
+      Promise.resolve(0),
+    );
+    // @ts-expect-error an async selector
+    await numbers().sumBy(async (n) => n);
+    // @ts-expect-error an async selector
+    await numbers().minBy(async (n) => n);
+    // @ts-expect-error an async key selector
+    await numbers().groupBy(async (n) => n);
+  });
+
+  test("takeWhile and batch take a predicate that returns a boolean", () => {
+    Yielded(
+      [1, 2],
+      Yielded.takeWhile((n) => n < 2),
+    );
+    Yielded(
+      [1, 2],
+      Yielded.batch((group, next) => group.length < 2 && next > 0),
+    );
+    // @ts-expect-error an async predicate
+    Yielded.takeWhile(async (n: number) => n < 2);
+    // @ts-expect-error a predicate that doesn't return a boolean
+    Yielded.takeWhile((n: number) => n);
+    // @ts-expect-error an async predicate
+    Yielded.batch(async (group: number[]) => group.length < 2);
+    // @ts-expect-error a predicate that doesn't return a boolean
+    Yielded.batch((group: number[]) => group.length);
+  });
+
   test("groupBy names the groups it was given", async () => {
     const parity = (n: number) => (n % 2 === 0 ? "even" : "odd");
     expectTypeOf(numbers().groupBy(parity)).toEqualTypeOf<

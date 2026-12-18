@@ -482,13 +482,10 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
   // Later items are often quicker than earlier ones.
   const uneven = () => Yielded.map((n: number) => later(n, (n * 7) % 10));
   const inPairs = () => Yielded.batch((group: number[]) => group.length < 2);
-  const awaited = () =>
-    Yielded.batch((group: number[]) => later(group.length < 2, 3));
   const upToFive = () => Yielded.takeWhile((n: number) => n !== 5);
 
   describe.each([
     ["batch", inPairs],
-    ["an awaited batch", awaited],
     ["takeWhile", upToFive],
   ] as [string, () => ICreateOperator<any>][])("%s", (_name, create) => {
     test.each([
@@ -551,13 +548,6 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
     expect(await result.toArray()).toEqual(pairs);
   });
 
-  test("batch has them with an awaited predicate", async () => {
-    const result = Yielded(source, uneven(), awaited(), {
-      concurrent: [4, "one-per-step"],
-    });
-    expect(await result.toArray()).toEqual(pairs);
-  });
-
   test("batch has them when the operator after it takes its groups", async () => {
     const result = Yielded(
       source,
@@ -568,12 +558,12 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
     expect(await result.toArray()).toEqual(pairs);
   });
 
-  test("an awaited takeWhile stops at the first item to fail, and closes the source", async () => {
+  test("takeWhile stops at the first item to fail, and closes the source", async () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
       Yielded.map((n) => later(n, 5)),
-      Yielded.takeWhile((n) => later(n < 3, 5)),
+      Yielded.takeWhile((n) => n < 3),
       { concurrent: [4, "one-per-step"] },
     );
     expect(await result.toArray()).toEqual([1, 2]);

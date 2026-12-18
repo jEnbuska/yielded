@@ -4,15 +4,15 @@ import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
  * Groups items into arrays. `predicate` gets the group so far and the next
- * item, and a falsy value from it gives the group on and starts a new one
- * with that item. A `Promise` from it is awaited. The last group is given
- * when the source ends.
+ * item, and `false` from it gives the group on and starts a new one with
+ * that item. It answers at once: a `Promise` is not awaited, and its type
+ * refuses one. The last group is given when the source ends.
  *
  * It needs its items one at a time, in order: `Yielded(…)` throws a
  * `TypeError` when it runs in another order than "one-per-step".
  */
 export function batch<T>(
-  predicate: (acc: T[], next: T, index: number) => unknown,
+  predicate: (acc: T[], next: T, index: number) => boolean,
 ): ICreateOperator<T, T[]> {
   assertIsCallback("batch", "predicate", predicate);
   return function createBatch({ order }) {
@@ -28,14 +28,7 @@ export function batch<T>(
         while (true) {
           const next = yield { type: "READ" };
           const index = nextIndex++;
-          let fits: unknown = true;
-          if (group.length > 0) {
-            fits = yield {
-              type: "RESOLVE",
-              data: predicate(group, next, index),
-            };
-          }
-          if (fits) {
+          if (group.length === 0 || predicate(group, next, index)) {
             group.push(next);
             continue;
           }

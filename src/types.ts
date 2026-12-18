@@ -56,8 +56,15 @@ export type ISourceItem<TSource extends IYieldedSource> =
       : never;
 
 /**
+ * What a resolver's callback may return: anything but a `Promise`, which
+ * would not be awaited. Do the async work in an operator first.
+ */
+export type INotPromise<T> = T extends PromiseLike<unknown> ? never : T;
+
+/**
  * A pipeline: what `Yielded(…)` returns. Its resolvers each read it and give a `Promise` of their result.
- * Their callbacks are sync: a `Promise` a callback returns is not awaited.
+ * Their callbacks are sync: a `Promise` a callback returns is not awaited, and
+ * their types refuse one.
  * It is its own async iterator, so `for await…of` reads it too.
  */
 export interface IYieldedPipeline<T> {
@@ -86,11 +93,17 @@ export interface IYieldedPipeline<T> {
   find<TOut extends T>(
     predicate: (next: T, index: number) => next is TOut,
   ): Promise<TOut | undefined>;
-  find(predicate: (next: T, index: number) => unknown): Promise<T | undefined>;
+  find<R>(
+    predicate: (next: T, index: number) => INotPromise<R>,
+  ): Promise<T | undefined>;
   /** Whether `predicate` is truthy for any item; the source is closed there. */
-  some(predicate: (next: T, index: number) => unknown): Promise<boolean>;
+  some<R>(
+    predicate: (next: T, index: number) => INotPromise<R>,
+  ): Promise<boolean>;
   /** Whether `predicate` is truthy for every item; it stops at the first not. */
-  every(predicate: (next: T, index: number) => unknown): Promise<boolean>;
+  every<R>(
+    predicate: (next: T, index: number) => INotPromise<R>,
+  ): Promise<boolean>;
 
   /** How many items there are. */
   count(): Promise<number>;
@@ -132,13 +145,15 @@ export interface IYieldedPipeline<T> {
    * starts it, and an empty pipeline rejects with a `TypeError`.
    */
   reduce<TOut>(
-    reducer: (acc: TOut, next: T, index: number) => TOut,
-    initialValue: TOut,
+    reducer: (acc: TOut, next: T, index: number) => INotPromise<TOut>,
+    initialValue: INotPromise<TOut>,
   ): Promise<TOut>;
   reduce(reducer: (acc: T, next: T, index: number) => T): Promise<T>;
 
   /** Calls `callback` with each item. */
-  forEach(callback: (next: T, index: number) => unknown): Promise<void>;
+  forEach<R>(
+    callback: (next: T, index: number) => INotPromise<R>,
+  ): Promise<void>;
   /** Reads the pipeline to its end. */
   consume(): Promise<void>;
 

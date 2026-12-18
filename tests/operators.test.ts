@@ -252,27 +252,28 @@ describe("a Promise an operator's callback gives is awaited", () => {
     expect(await flat.toArray()).toEqual([1, 2, 3]);
   });
 
-  test("filter and takeWhile: their predicate's answer", async () => {
+  test("filter: its predicate's answer", async () => {
     const even = Yielded(
       [1, 2, 3, 4],
       Yielded.filter((n) => later(n % 2 === 0)),
     );
     expect(await even.toArray()).toEqual([2, 4]);
-    const { source, log } = tracked();
-    const low = Yielded(
-      source,
-      Yielded.takeWhile((n) => later(n < 3)),
-    );
-    expect(await low.toArray()).toEqual([1, 2]);
-    expect(log).toEqual({ reads: 3, closed: true });
   });
 
-  test("batch: its predicate's answer, and the last group is still given", async () => {
+  test("takeWhile and batch answer at once: a Promise from their predicate is not awaited", async () => {
+    const all = Yielded(
+      [1, 2, 3],
+      // @ts-expect-error a predicate that returns a Promise
+      Yielded.takeWhile((n) => later(n < 2)),
+    );
+    // The Promise itself is truthy.
+    expect(await all.toArray()).toEqual([1, 2, 3]);
     const groups = Yielded(
       [1, 2, 3],
+      // @ts-expect-error a predicate that returns a Promise
       Yielded.batch((group) => later(group.length < 2)),
     );
-    expect(await groups.toArray()).toEqual([[1, 2], [3]]);
+    expect(await groups.toArray()).toEqual([[1, 2, 3]]);
   });
 
   test("tap: its callback, before the item is given on", async () => {
