@@ -265,7 +265,7 @@ A script applies these rules, and checks that every call of the three traces sta
 2. The composed operator has runners of its own, `a` to `d`, which the pipeline's runners share.
 3. The runners that are free stand in a queue: the one that has been free longest takes the next work. It takes an item that is ready before it starts a new `check`.
 4. The composed operator holds up to 4 items, and an item counts until a runner takes it out ("A exit makes room for C"). An item that was checked while it is full waits for room.
-5. While the composed operator holds an item, it is one of the pipeline's works: one runner stays with it, so at most `concurrent - 1` own calls go on. The first runner to give an empty composed operator an item is the one that stays, and it takes the first item that comes out. After that the runner the rule leaves behind stays, and it is last in the queue.
+5. While the composed operator holds an item, it is one of the pipeline's works: one runner stays with it, so at most `concurrent - 1` own calls go on. The first runner to give an empty composed operator an item is the one that stays, and after it the runner the rule leaves behind. The one that stays saves the item it gave last itself, and is last in the queue for any other work.
 6. No `check` starts while an item waits for room. Whether one starts while the composed operator is full, the traces disagree (below): by **6a** it does, by **6b** it doesn't.
 
 Rule 5 is in place of two earlier rules, "the first to give it an item waits" and "the one whose item fills it waits". Those can't give the trace for `concurrent: 4`: at 80 ms the items of `B`, `C` and `D` each fill the composed operator again, and `B` and `C` go on to `save` while `D` stays. With `concurrent: 3` the same happens to `C` at 80 ms, and `C` stays. What the two have in common is that one runner stays, and item 3 or item 4 waits for 20 ms although that runner is free. The maintainer said it of decision 6: "composed is then considered 1 work".
@@ -279,8 +279,8 @@ Rule 5 is in place of two earlier rules, "the first to give it an item waits" an
 - **The times of the trace for `concurrent: 4`.** "20ms" and "40ms" stand under the calls that start at 0 and 20 ms, and the later times under the calls that start then: `save` 1 can't start before 80 ms, when its `fetch` ends. Assumed: the blocks start at 0, 20, 80, 100, 120, 140, 180 and 200 ms, and the last `save` ends at 220.
 - **Who makes a call**, which comes second. The letters of a timeline follow rules 3 and 5, and differ from the traces here:
   - `concurrent: 2`: `A` saves item 3 and `B` item 4, at the same time. The trace has them the other way.
-  - `concurrent: 3`: `A` saves item 6, where the trace has `C`. At 140 ms the trace has both "Save 5 | B" and "B idle".
-  - `concurrent: 4`: `C` saves item 7 and `A` item 8, where the trace has `D` for both, and `B` saves item 9.
+  - `concurrent: 3`: `C` saves item 5 and `B` item 6, as the maintainer said afterwards ("I would have expect C t do the Save 5 and B to do Save 6"). The trace has `B` and `C`, and at 140 ms both "Save 5 | B" and "B idle".
+  - `concurrent: 4`: `C` saves item 8, where the trace has `D`, and `A` saves item 9.
   - "Fetch 5 | C" and "Fetch 6 | A" name the runner that gave the item, where the other lines name the composed operator's runner.
 
 #### What the rules contradict
