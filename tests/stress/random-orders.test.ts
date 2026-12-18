@@ -125,10 +125,12 @@ function createPipelines(
     order,
   }: Pick<IBlock, "concurrent" | "order">) =>
     order === "unordered" ? 1 : concurrent;
+  /** `isForOne`: in a block that one runner runs, or in one inside it. */
   const nodes = (
     enclosing: IYieldedOrder,
     runners: number,
     depth: number,
+    isForOne = false,
   ): INode[] =>
     Array.from({ length: 1 + pick(depth === 0 ? 5 : 3) }, (): INode => {
       if (depth < 2 && pick(10) < 3) {
@@ -140,9 +142,16 @@ function createPipelines(
             ? enclosing
             : (options.order ?? "one-per-step");
         const inside = enclosing === "unordered" ? 1 : runnersOf(options);
-        return { compose: nodes(inner, inside, depth + 1), ...options };
+        const isInOne = isForOne || runners === 1;
+        return {
+          compose: nodes(inner, inside, depth + 1, isInOne),
+          ...options,
+        };
       }
-      const names = Object.keys(kindsIn(enclosing));
+      // `flat` and `flatMap` throw there: they give more items than they get.
+      const names = Object.keys(kindsIn(enclosing)).filter(
+        (name) => !(isForOne && (name === "flat" || name === "flatMap")),
+      );
       return { kind: names[pick(names.length)]!, n: pick(4) };
     });
   return Array.from({ length: count }, () => {

@@ -373,6 +373,7 @@ describe("an operator", () => {
       signal,
       order: "one-per-step",
       concurrent: 1,
+      isComposedForOne: false,
     })({ onReady() {} });
     expect(() => pipeline([1], called)).toThrow(TypeError);
     expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);

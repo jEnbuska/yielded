@@ -35,6 +35,8 @@ export type ICopy = {
   isIdle: boolean;
   /** It goes on with an item it just got, not with an answer. */
   hasNewItem: boolean;
+  /** It has given something for the item it has, so what it holds is more. */
+  hasGiven: boolean;
   /**
    * The answer it awaited has come, and it hasn't given what it has since.
    * It goes on with that before anything else does: nobody looks for other
@@ -167,6 +169,7 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
     wantsItem: false,
     isIdle: false,
     hasNewItem: true,
+    hasGiven: false,
     hasAnswer: false,
     hasBegun: false,
     isBlock: false,
@@ -198,11 +201,13 @@ export function startCopy(run: IRunOperator<any>, onReady: () => void): ICopy {
       if (copy.state === "holding") return self.accept!(input);
       goOnWith(() => accept(input));
       copy.hasNewItem = true;
+      copy.hasGiven = false;
     },
     takesMore: () => !!self.canTake?.(),
     take() {
       copy.state = "paused";
       copy.hasNewItem = false;
+      copy.hasGiven = true;
       copy.hasAnswer = false;
       resume = () => generator.next(undefined);
       return copy.data;

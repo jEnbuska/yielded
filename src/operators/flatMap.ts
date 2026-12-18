@@ -2,6 +2,7 @@ import { assertIsCallback } from "../utils/callback.ts";
 import { describe } from "../utils/describe.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 import { isIterable, isIterator } from "../runner/source.ts";
+import { assertIsNotComposedForOne } from "../utils/order.ts";
 
 /** What a `flatMap` mapper returns: an iterable or an iterator, not a string. */
 export type IFlatMapResult<T> = (Iterable<T> | Iterator<T>) & {
@@ -30,7 +31,8 @@ export function flatMap<TIn, TOut>(
   ) => IFlatMapResult<TOut> | PromiseLike<IFlatMapResult<TOut>>,
 ): ICreateOperator<TIn, Awaited<TOut>> {
   assertIsCallback("flatMap", "mapper", mapper);
-  return function createFlatMap() {
+  return function createFlatMap({ isComposedForOne }) {
+    assertIsNotComposedForOne("flatMap", isComposedForOne);
     let index = 0;
     return function* runFlatMap() {
       while (true) {

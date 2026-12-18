@@ -33,7 +33,10 @@ describe("without options", () => {
     const written = await Yielded(source, ...operators()).toArray();
     const composed = Yielded.compose(...operators());
     expect(written).toEqual([2, 4, 4, 5, 5]);
-    expect(await Yielded(source, composed).toArray()).toEqual(written);
+    // `flatMap` gives two items for one, so its `compose` needs 2 runners.
+    expect(
+      await Yielded(source, composed, { concurrent: 2 }).toArray(),
+    ).toEqual(written);
   });
 
   test("has one item at a time, and reads only what is asked for", async () => {
@@ -628,25 +631,117 @@ describe("a composed operator among a pipeline's own operators", () => {
     ]);
   });
 
-  test("with one runner, a block that gives two items for one doesn't stop the pipeline", async () => {
-    // The second is still in the block while the first needs two more calls,
-    // and the only runner makes them.
+  describe("flat and flatMap, which give more items than they get, in a block that one runner runs", () => {
+    // The runner stays with a block while it has an item. With two items for
+    // one, the second would keep it from carrying on the first.
+    const twice = () => Yielded.flatMap((n: number) => [n, n * 10]);
+    const flat = () => Yielded.flat<number[]>();
     const slowly = () => Yielded.map((n: number) => later(n, 2));
-    const result = Yielded(
-      [1, 2],
-      Yielded.compose(Yielded.flatMap((n: number) => [n, n * 10])),
-      slowly(),
-      slowly(),
-    );
-    expect(await result.toArray()).toEqual([1, 10, 2, 20]);
+
+    test("throw in a pipeline without `concurrent`, when `Yielded(…)` is called", () => {
+      const { source, log } = tracked();
+      const inBlock = Yielded.compose(twice());
+      expect(() => Yielded(source, inBlock)).toThrow(TypeError);
+      expect(() => Yielded(source, inBlock, slowly())).toThrow(
+        "flatMap: it can give more items than it gets",
+      );
+      expect(() => Yielded([[1]], Yielded.compose(flat()))).toThrow(
+        "flat: it can give more items than it gets",
+      );
+      expect(log.reads).toBe(0);
+    });
+
+    test("throw in a block in a block, when either is run by one runner", () => {
+      const inner = () => Yielded.compose(twice());
+      expect(() => Yielded([1], Yielded.compose(inner()))).toThrow(
+        "flatMap: it can give more items than it gets",
+      );
+      expect(() =>
+        Yielded([1], Yielded.compose(inner()), { concurrent: 2 }),
+      ).toThrow("flatMap: it can give more items than it gets");
+    });
+
+    test('throw in a block in an "unordered" one, where each runner has its own copy of it', () => {
+      expect(() =>
+        Yielded([1], Yielded.compose(twice()), {
+          concurrent: [3, "unordered"],
+        }),
+      ).toThrow("flatMap: it can give more items than it gets");
+    });
+
+    test("run in a block that 2 runners run, with operators after it", async () => {
+      const result = Yielded(
+        [1, 2],
+        Yielded.compose(twice()),
+        slowly(),
+        slowly(),
+        { concurrent: 2 },
+      );
+      expect(await result.toArray()).toEqual([1, 10, 2, 20]);
+      const nested = Yielded(
+        [[1], [2, 3]],
+        Yielded.compose(Yielded.compose(flat(), { concurrent: 2 }), {
+          concurrent: 2,
+        }),
+        slowly(),
+        slowly(),
+        { concurrent: 2 },
+      );
+      expect(await nested.toArray()).toEqual([1, 2, 3]);
+    });
+
+    test("run outside a block with one runner, whatever comes after them", async () => {
+      const result = Yielded([1, 2], twice(), slowly(), slowly());
+      expect(await result.toArray()).toEqual([1, 10, 2, 20]);
+      const unordered = Yielded([[1], [2, 3]], flat(), slowly(), {
+        concurrent: [2, "unordered"],
+      });
+      expect((await unordered.toArray()).toSorted()).toEqual([1, 2, 3]);
+    });
   });
 
-  test("with one runner, an item in a second block doesn't stop the pipeline", async () => {
-    const twice = () =>
-      Yielded.compose(Yielded.flatMap((n: number) => [n, n + 1]));
-    const slowly = () => Yielded.map((n: number) => later(n, 2));
-    const result = Yielded([1, 5], twice(), slowly(), twice(), slowly());
-    expect(await result.toArray()).toEqual([1, 2, 2, 3, 5, 6, 6, 7]);
+  test("with one runner, the items `flatMap` gives before a block go through it one at a time", async () => {
+    // The runner has the first. The second waits where it is until the
+    // runner is back, or it would be in the block while the first needs it.
+    const order: string[] = [];
+    const noted = (name: string) =>
+      Yielded.map(async (n: number) => {
+        order.push(`${name} ${n}`);
+        return later(n, 2);
+      });
+    const result = Yielded(
+      [1],
+      Yielded.flatMap((n: number) => [n, n + 1, n + 2]),
+      Yielded.compose(noted("in the block")),
+      noted("after"),
+      noted("last"),
+    );
+    expect(await result.toArray()).toEqual([1, 2, 3]);
+    expect(order).toEqual(
+      [1, 2, 3].flatMap((n) => [
+        `in the block ${n}`,
+        `after ${n}`,
+        `last ${n}`,
+      ]),
+    );
+  });
+
+  test("with one runner, a block with `batch` gives its last group at the end of the source", async () => {
+    // The group before it is out by the time the end is looked for, so the
+    // block has only the last one, and the runner takes it.
+    const slowly = () => Yielded.map((group: number[]) => later(group, 2));
+    const inPairs = () =>
+      Yielded.compose(Yielded.batch((group: number[]) => group.length < 2));
+    expect(
+      await Yielded([1, 2, 3], inPairs(), slowly(), slowly()).toArray(),
+    ).toEqual([[1, 2], [3]]);
+    // And in a block that one runner runs, inside a pipeline with two.
+    const inner = Yielded.compose(inPairs(), slowly(), slowly());
+    expect(
+      await Yielded([1, 2, 3], inner, slowly(), {
+        concurrent: [2, "one-per-step"],
+      }).toArray(),
+    ).toEqual([[1, 2], [3]]);
   });
 
   describe("with a count above 1, where one runner runs it", () => {
