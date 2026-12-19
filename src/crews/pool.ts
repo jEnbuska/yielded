@@ -26,7 +26,7 @@ export function createPool({
   let isEnded = false;
   let hasFailed = false;
 
-  const start = () => {
+  const create = () => {
     const worker = createLine({
       operators,
       concurrent: 1,
@@ -36,7 +36,13 @@ export function createPool({
     workers.push(worker);
     starting.push(worker);
     started++;
-    worker.begin();
+    return worker;
+  };
+  /** One that is added later starts by itself, and runs unless it is done. */
+  const add = async () => {
+    const worker = create();
+    await worker.start();
+    if (!worker.isDone() && !worker.hasFailed()) worker.run();
   };
 
   /** One that takes an item now. */
@@ -80,13 +86,17 @@ export function createPool({
       (worker) => workers.includes(worker) && !worker.wantsItem(),
     );
     const canStart = !isEnded && !hasFailed && started < concurrent;
-    if (canStart && starting.length === 0 && !taker() && !ready[0]) start();
+    if (canStart && starting.length === 0 && !taker() && !ready[0]) void add();
   };
 
   return {
-    begin() {
+    // The first runner's generators. The others start as they are needed.
+    async start() {
       isBegun = true;
-      start();
+      await create().start();
+    },
+    run() {
+      for (const worker of workers) worker.run();
     },
     wantsItem() {
       settle();

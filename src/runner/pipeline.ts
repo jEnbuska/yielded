@@ -10,11 +10,13 @@ import { isIterator, openSource } from "./source.ts";
  * The pipeline: a source, a signal, and a crew that takes the items through
  * the operators, up to `concurrent` at a time.
  *
- * `next()` asks for an item, and nothing runs before the first one. From
- * there on the crew goes on by itself, and `takeTurns` does the pipeline's
- * part each time the crew says something has changed: it gives the reader the
- * crew's item, and the crew an item of the source when it takes one. With one
- * item at a time, the next one is begun only when it's asked for.
+ * `next()` asks for an item, and nothing runs before the first one, which
+ * begins the pipeline (`begin`): every generator is started, and then the
+ * runners, unless the pipeline is done by then. From there on the crew goes
+ * on by itself, and `takeTurns` does the pipeline's part each time the crew
+ * says something has changed: it gives the reader the crew's item, and the
+ * crew an item of the source when it takes one. With one item at a time, the
+ * next one is begun only when it's asked for.
  */
 export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   const { operators, concurrent, order, signal } = splitOptions(rest);
@@ -27,6 +29,8 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   let arrived: IOperatorInput | undefined;
   let isSourceBusy = false;
   let isBegun = false;
+  /** The first read is beginning the pipeline, and isn't waiting yet. */
+  let isBeginning = false;
   let isFinished = false;
   let isScheduled = false;
   /** An error from between two calls of `next()`. The later one gives it. */
@@ -36,7 +40,7 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     isScheduled = false;
     try {
       while (true) {
-        if (isFinished) return;
+        if (isFinished || isBeginning) return;
         signal.throwIfAborted();
         const output = isGiven ? undefined : crew.output();
         if (output && "error" in output) throw output.error;
@@ -120,17 +124,44 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     report();
   };
 
-  const next = async (): Promise<IOperatorInput> => {
+  /**
+   * The first read begins the pipeline, in two steps.
+   *
+   * 1. Every generator is started, the last operator's first, each up to
+   *    its first READ. No runner is needed for that, and nothing is read.
+   * 2. The runners start, and take the items through the generators.
+   *
+   * One that returns at once, as `take(0)` does, needs no item. If the
+   * pipeline is done after the first step, there is no second: no runner
+   * starts and the source is never read. It is closed all the same, as
+   * `takeTurns` does for any pipeline that is done.
+   */
+  const begin = async () => {
+    await crew.start();
+    if (crew.isDone() || crew.hasFailed()) return;
+    crew.run();
+  };
+  /** Throws what the pipeline has failed with since the last read. */
+  const throwIfFailed = () => {
     if (failure) {
       const { error } = failure;
       failure = undefined;
       throw error;
     }
     signal.throwIfAborted();
+  };
+
+  const next = async (): Promise<IOperatorInput> => {
+    throwIfFailed();
     if (isFinished) return { done: true, value: undefined };
     // Only now, so that nothing is begun before it's asked for.
-    if (!isBegun) crew.begin();
-    isBegun = true;
+    if (!isBegun) {
+      isBegun = true;
+      // `takeTurns` waits: what it finds is for the read that comes next.
+      isBeginning = true;
+      await begin();
+      isBeginning = false;
+    }
     if (isGiven) crew.take();
     isGiven = false;
     reading = Promise.withResolvers();

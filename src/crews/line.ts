@@ -158,6 +158,11 @@ export function createLine({
   const entrance = stations[0]!;
   const exit = stations.at(-1)!;
 
+  /** Every call of a generator that hasn't answered, a runner's or not. */
+  let calls = 0;
+  let tellQuiet: (() => void) | undefined;
+  /** Resolves when none of them is left. */
+  const quiet = () => new Promise<void>((tell) => (tellQuiet = tell));
   /** The calls that haven't answered, with what tells the runner of each. */
   const awaited = new Map<IAnyOperator, () => void>();
   /** The runners with nothing to do, the one that has rested longest first. */
@@ -185,6 +190,7 @@ export function createLine({
     const station = stations[index]!;
     const isDropped = () => isOver || !station.work.includes(op);
     let wants: "an item" | "nothing more" | undefined;
+    calls++;
     try {
       const answer = await next();
       if (isDropped()) return;
@@ -204,6 +210,8 @@ export function createLine({
       if (isDropped()) return;
       results.set(op, { error });
       void fail(op, error);
+    } finally {
+      if (--calls === 0) tellQuiet?.();
     }
     release(op);
     place(index, op, wants);
@@ -466,7 +474,7 @@ export function createLine({
    * it, and waits for its answer. With none to make, it rests until there
    * is one.
    */
-  const run = async () => {
+  const runner = async () => {
     for (;;) {
       if (isOver) return;
       const turn = tidy();
@@ -484,14 +492,22 @@ export function createLine({
    * Starts every generator before any runner, the last operator's first:
    * each runs up to its first message, which is a READ unless it has
    * nothing to do. One that returns then needs no item, so nothing before
-   * it is started. The runners find them all waiting for an item.
+   * it is started, and those after it get the end, which needs no runner
+   * either. The line may be done by then. If not, its runners find the
+   * generators all waiting for an item.
    */
   const start = async () => {
     const copies = order === "one-per-step" ? 1 : concurrent;
     for (const [index, station] of [...stations.entries()].reverse()) {
       if (station.isClosed) break;
-      if (station.crew) {
-        station.crew.begin();
+      const { crew } = station;
+      if (crew) {
+        await crew.start();
+        if (isOver) return;
+        if (crew.isDone()) {
+          station.hasReturned = true;
+          finish(index);
+        } else if (!crew.hasFailed()) crew.run();
         continue;
       }
       for (let copy = 0; copy < copies && isStarting(station); copy++) {
@@ -502,7 +518,11 @@ export function createLine({
       }
     }
     isBegun = true;
-    for (let runner = 0; runner < concurrent; runner++) void run();
+    // The end for those after one that has returned. Each answers by itself.
+    for (;;) {
+      if (isOver || tidy() || calls === 0) break;
+      await quiet();
+    }
     schedule();
   };
   /** Nothing in it goes on: the runners leave. */
@@ -514,7 +534,10 @@ export function createLine({
   };
 
   return {
-    begin: () => void start(),
+    start,
+    run() {
+      for (let count = 0; count < concurrent; count++) void runner();
+    },
     wantsItem: () =>
       isBegun && !isOver && !arrived && !entrance.isEnded && takesItem(0),
     give(input) {

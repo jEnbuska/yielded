@@ -29,8 +29,15 @@ export type ICrewOptions = {
  * by itself: each call an operator answers lets its runners look for work.
  */
 export type ICrew = {
-  /** Starts the operators. Nothing in it runs before. */
-  begin(): void;
+  /**
+   * Starts every generator in it, the last operator's first, and nothing
+   * else: no runner, and no item is read. It resolves once each has given
+   * its first message. One that returns at once, as `take(0)` does, needs
+   * no item, and the crew may be done by then.
+   */
+  start(): Promise<void>;
+  /** Starts its runners. For one that isn't done after `start()`. */
+  run(): void;
   /** Whether it takes an item, or the end, now. */
   wantsItem(): boolean;
   give(input: IOperatorInput): void;

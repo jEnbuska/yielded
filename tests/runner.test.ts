@@ -81,6 +81,44 @@ describe("the runner reads only what the last operator needs", () => {
     expect(log.reads).toBe(0);
   });
 
+  test("take(0) returns the source all the same, once", async () => {
+    const log = { reads: 0, returns: 0 };
+    const source: IterableIterator<number> = {
+      next: () => ({ done: false, value: ++log.reads }),
+      return() {
+        log.returns++;
+        return { done: true, value: undefined };
+      },
+      [Symbol.iterator]() {
+        return this;
+      },
+    };
+    expect(await Yielded(source, Yielded.take(0)).toArray()).toEqual([]);
+    expect(log).toEqual({ reads: 0, returns: 1 });
+  });
+
+  test("an operator before a take(0) is never started", async () => {
+    const trace: string[] = [];
+    const pipeline = Yielded(
+      [1, 2],
+      traced(
+        trace,
+        "map",
+        Yielded.map((n: number) => n * 10),
+      ),
+      traced(trace, "take", Yielded.take<number>(0)),
+      traced(
+        trace,
+        "after",
+        Yielded.map((n: number) => n + 1),
+      ),
+    );
+    expect(await pipeline.toArray()).toEqual([]);
+    // The last one is started first. The take returns at once, so `map` is
+    // never started, and the one after it gets the end at its READ.
+    expect(trace).toEqual(["after READ", "take DONE"]);
+  });
+
   test("take(2) reads two items and closes the source", async () => {
     const { source, log } = tracked();
     expect(await Yielded(source, Yielded.take(2)).toArray()).toEqual([1, 2]);
