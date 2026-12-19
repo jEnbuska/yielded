@@ -52,6 +52,8 @@ export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
 
 /**
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
+ * `TIn` is what the operator before it writes, which its generator reads
+ * awaited, and `TOut` what it writes itself, which may be a `Promise`.
  * Each `Yielded(…)` calls it once, so what an operator remembers starts from
  * the beginning every time. What it returns starts a copy of the operator:
  * one for each item an operator has at once, which share what is declared
@@ -59,7 +61,7 @@ export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
  */
 export type ICreateOperator<TIn, TOut = TIn> = (
   options: IYieldedOperatorOptions,
-) => IRunOperator<TIn, TOut>;
+) => IRunOperator<Awaited<TIn>, TOut>;
 
 export type IAnyOperator = IYieldedOperator<any, any>;
 /** What an operator's generator gives: a message, or that it has finished. */

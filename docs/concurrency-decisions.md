@@ -229,6 +229,8 @@ Decided 2026-12-19:
 >
 > The next TIn should be Awaited<TOut>
 
+> Maybe it's easier to do the changes here: `IRunOperator<Awaited<TIn>, TOut>`
+
 ```ts
 function filter<T>(predicate: (item: T) => unknown): ICreateOperator<T> {
   return () =>
