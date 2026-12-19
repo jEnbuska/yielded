@@ -55,7 +55,7 @@ const yieldedOperators = {
  * pipeline's own `next()`, asks for it.
  *
  * A `Promise` an operator's callback returns is awaited, one at a time and
- * in order, unless it's in a `Yielded.compose(…, { concurrent })`.
+ * in order, unless the pipeline has a `concurrent`.
  *
  * @example
  * ```ts

@@ -40,11 +40,11 @@ const fnStep = (operator: OperatorName, fn: string): Step => ({
   operator,
   fn,
 });
-const composeStep = (
-  concurrent: number,
-  order: Order | "",
-  steps: Step[],
-): Step => ({ id: newId(), operator: "compose", concurrent, order, steps });
+const composeStep = (steps: Step[]): Step => ({
+  id: newId(),
+  operator: "compose",
+  steps,
+});
 
 const base = {
   source: "ids",
@@ -53,37 +53,34 @@ const base = {
   order: "",
   resolver: "toArray",
 } as const;
-/** An example of docs/concurrency-decisions.md: check, fetch, save. */
-const traced = (
-  size: number,
-  concurrent: number,
-  fetches: number,
-  save = "save",
-): Pipeline => ({
+/** Check, fetch and save, with the fetch in a `compose`. */
+const traced = (size: number, concurrent: number, save = "save"): Pipeline => ({
   ...base,
   size,
   concurrent,
   steps: [
     fnStep("filter", "check"),
-    composeStep(fetches, "", [fnStep("map", "fetch")]),
+    composeStep([fnStep("map", "fetch")]),
     fnStep("map", save),
   ],
 });
 const examples: Record<string, () => Pipeline> = {
-  "Filter, fetch 2 at once, enrich": () => ({
+  "Filter, fetch, enrich: 2 at once": () => ({
     ...base,
     concurrent: 2,
     steps: [
       fnStep("filter", "checkIsExistingUserId"),
-      composeStep(2, "", [fnStep("map", "fetchUser")]),
+      composeStep([fnStep("map", "fetchUser")]),
       fnStep("map", "enrichUserDetails"),
     ],
   }),
-  "Decisions: concurrent 2": () => traced(6, 2, 4),
-  "Decisions: concurrent 3": () => traced(6, 3, 4),
-  "Decisions: concurrent 4, and 9 items": () => traced(9, 4, 4),
-  "Decisions: concurrent 2, and a slow save": () => traced(6, 2, 4, "slowSave"),
-  "Decisions: concurrent 3, and a slow save": () => traced(6, 3, 4, "slowSave"),
+  "Check, fetch, save: concurrent 2": () => traced(6, 2),
+  "Check, fetch, save: concurrent 3": () => traced(6, 3),
+  "Check, fetch, save: concurrent 4, and 9 items": () => traced(9, 4),
+  "Check, fetch, save: concurrent 2, and a slow save": () =>
+    traced(6, 2, "slowSave"),
+  "Check, fetch, save: concurrent 3, and a slow save": () =>
+    traced(6, 3, "slowSave"),
   "Only sync operators": () => ({
     ...base,
     size: 8,
@@ -104,15 +101,11 @@ const examples: Record<string, () => Pipeline> = {
     concurrent: 3,
     steps: [fnStep("map", "slowerForSmall"), fnStep("filter", "isOnline")],
   }),
-  // A count above 1 needs more than one runner around it, in an order
-  // other than "unordered": `Yielded(…)` throws otherwise.
-  "A composed operator in another: 2 inside 3": () => ({
+  "A composed operator in another": () => ({
     ...base,
     size: 12,
     concurrent: 2,
-    steps: [
-      composeStep(3, "", [composeStep(2, "", [fnStep("map", "slowDouble")])]),
-    ],
+    steps: [composeStep([composeStep([fnStep("map", "slowDouble")])])],
   }),
   "take(2) stops the source early": () => ({
     ...base,
@@ -512,15 +505,6 @@ function StepLine(props: IStepsProps & { step: Step }) {
           <span className="fn-name">Yielded.compose</span>({removeButton}
         </div>
         <Steps {...props} steps={step.steps ?? []} parent={step.id} />
-        <div className="line indent">
-          <Concurrent
-            count={step.concurrent ?? 1}
-            order={step.order ?? ""}
-            onChange={(concurrent, order) =>
-              patch(step.id, { concurrent, order })
-            }
-          />
-        </div>
         <div className="line">),</div>
       </div>
     );

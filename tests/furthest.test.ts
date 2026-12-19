@@ -19,11 +19,9 @@ describe.each(["unordered", "many-per-step"] as const)(
   (order) => {
     test("an item that is ready in a block doesn't wait for the source", async () => {
       const log: string[] = [];
-      await Yielded(
-        slowly([1, 2, 3], 40, log),
-        Yielded.compose(take(5), { concurrent: [3, order] }),
-        { concurrent: 2 },
-      ).forEach((item) => log.push(`out ${item}`));
+      await Yielded(slowly([1, 2, 3], 40, log), Yielded.compose(take(5)), {
+        concurrent: [3, order],
+      }).forEach((item) => log.push(`out ${item}`));
       expect(log).toEqual([
         "read 1",
         "out 1",
@@ -40,7 +38,7 @@ describe.each(["unordered", "many-per-step"] as const)(
         [1, 2, 3],
         take(40),
         Yielded.tap((item) => log.push(`into the block ${item}`)),
-        Yielded.compose(take(5), { concurrent: [3, order] }),
+        Yielded.compose(take(5)),
         { concurrent: 2 },
       ).forEach((item) => log.push(`out ${item}`));
       // The pipeline's 2 runners bring 1 and 2. They are out before 3 is,
@@ -59,9 +57,9 @@ describe.each(["unordered", "many-per-step"] as const)(
       const log: string[] = [];
       await Yielded(
         slowly([1, 2, 3], 40, log),
-        Yielded.compose(take(5), { concurrent: [2, order] }),
+        Yielded.compose(take(5)),
         Yielded.tap((item) => log.push(`between ${item}`)),
-        Yielded.compose(take(5), { concurrent: [2, order] }),
+        Yielded.compose(take(5)),
         { concurrent: 2 },
       ).forEach((item) => log.push(`out ${item}`));
       expect(log).toEqual(
@@ -78,10 +76,8 @@ describe.each(["unordered", "many-per-step"] as const)(
         });
       const pipeline = Yielded(
         [1, 2],
-        Yielded.compose(step("first"), step("second"), step("third"), {
-          concurrent: [2, order],
-        }),
-        { concurrent: 2 },
+        Yielded.compose(step("first"), step("second"), step("third")),
+        { concurrent: [2, order] },
       );
       await pipeline.next();
       log.length = 0;
@@ -102,11 +98,9 @@ describe.each(["unordered", "many-per-step"] as const)(
         yield 2;
       })();
       expect(
-        await Yielded(
-          never,
-          Yielded.compose(take(5), { concurrent: [2, order] }),
-          { concurrent: 2 },
-        ).first(),
+        await Yielded(never, Yielded.compose(take(5)), {
+          concurrent: [2, order],
+        }).first(),
       ).toBe(1);
       expect(performance.now() - started).toBeLessThan(200);
     });
@@ -119,7 +113,7 @@ describe.each(["unordered", "many-per-step"] as const)(
       })();
       const result = await Yielded(
         failing,
-        Yielded.compose(take(1), { concurrent: [2, order] }),
+        Yielded.compose(take(1)),
         Yielded.take(1),
         // Still busy when the read fails.
         Yielded.batch(() => true),
@@ -151,11 +145,9 @@ describe.each(["unordered", "many-per-step"] as const)(
         throw error;
       })();
       await expect(
-        Yielded(
-          failing,
-          Yielded.compose(take(200), { concurrent: [2, order] }),
-          { concurrent: 2 },
-        ).toArray(),
+        Yielded(failing, Yielded.compose(take(200)), {
+          concurrent: [2, order],
+        }).toArray(),
       ).rejects.toBe(error);
     });
   },

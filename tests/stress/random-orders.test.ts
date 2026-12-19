@@ -76,19 +76,18 @@ function createPick(seed: number) {
 }
 
 type ILeaf = { kind: string; n: number };
-type IBlock = { compose: INode[]; concurrent: number; order?: IYieldedOrder };
+type IBlock = { compose: INode[] };
 type INode = ILeaf | IBlock;
-type IPipeline = { nodes: INode[]; size: number; options: IBlock };
+type IOptions = { concurrent: number; order?: IYieldedOrder };
+type IPipeline = { nodes: INode[]; size: number; options: IOptions };
 
 const isBlock = (node: INode): node is IBlock => "compose" in node;
-const optionOf = ({ concurrent, order }: IBlock) =>
+const optionOf = ({ concurrent, order }: IOptions) =>
   order ? [concurrent, order] : concurrent;
 /** The operators of a pipeline, new ones each time. */
 const build = (nodes: INode[]): ICreateOperator<any>[] =>
   nodes.map((node) =>
-    isBlock(node)
-      ? compose(...build(node.compose), { concurrent: optionOf(node) })
-      : kinds[node.kind]!(node.n),
+    isBlock(node) ? compose(...build(node.compose)) : kinds[node.kind]!(node.n),
   );
 /** The same operators with nothing composed. */
 const flatten = (nodes: INode[]): ILeaf[] =>
@@ -97,7 +96,7 @@ const show = (nodes: INode[]): string =>
   nodes
     .map((node) =>
       isBlock(node)
-        ? `compose(${show(node.compose)}, ${JSON.stringify(optionOf(node))})`
+        ? `compose(${show(node.compose)})`
         : `${node.kind}(${node.n})`,
     )
     .join(", ");
@@ -113,44 +112,23 @@ function createPipelines(
   kindsIn: (order: IYieldedOrder) => IKinds,
 ): IPipeline[] {
   const pick = createPick(seed);
-  const counted = (limit: number): Pick<IBlock, "concurrent" | "order"> => {
-    const concurrent = 1 + pick(limit);
-    // A count of 1 takes no order but "one-per-step".
-    const order = concurrent === 1 ? undefined : orders[pick(orders.length)];
-    return { concurrent, order };
-  };
-  /** How many runners run what is in something with these options. */
-  const runnersOf = ({
-    concurrent,
-    order,
-  }: Pick<IBlock, "concurrent" | "order">) =>
-    order === "unordered" ? 1 : concurrent;
-  const nodes = (
-    enclosing: IYieldedOrder,
-    runners: number,
-    depth: number,
-  ): INode[] =>
+  const nodes = (order: IYieldedOrder, depth: number): INode[] =>
     Array.from({ length: 1 + pick(depth === 0 ? 5 : 3) }, (): INode => {
+      // A composed operator is its operators written out, so those in it
+      // are of the pipeline's order too.
       if (depth < 2 && pick(10) < 3) {
-        // One with a count above 1 throws where one runner runs it.
-        const options = counted(runners === 1 ? 1 : 4);
-        // #421's prototype: each generator of a composed operator takes one
-        // item at a time through what is in it. With a count above 1 the
-        // operators in it get their items in any order, whatever its own.
-        const inner =
-          enclosing === "unordered" || options.concurrent > 1
-            ? "unordered"
-            : "one-per-step";
-        return { compose: nodes(inner, 1, depth + 1), ...options };
+        return { compose: nodes(order, depth + 1) };
       }
-      const names = Object.keys(kindsIn(enclosing));
+      const names = Object.keys(kindsIn(order));
       return { kind: names[pick(names.length)]!, n: pick(4) };
     });
   return Array.from({ length: count }, () => {
-    const options = counted(5);
+    const concurrent = 1 + pick(5);
+    // A count of 1 takes no order but "one-per-step".
+    const order = concurrent === 1 ? undefined : orders[pick(orders.length)];
     return {
-      options: { compose: [], ...options },
-      nodes: nodes(options.order ?? "one-per-step", runnersOf(options), 0),
+      options: { concurrent, order },
+      nodes: nodes(order ?? "one-per-step", 0),
       size: pick(12),
     };
   });
@@ -199,24 +177,22 @@ async function runAll(pipelines: IPipeline[]) {
   return results;
 }
 
-/** The calls that run at once among the operators of one pipeline or composed operator. */
+/** The calls that run at once among the operators of a pipeline. */
 type IScope = { name: string; limit: number; running: number; most: number };
 
 /**
- * The same pipeline with its slow callbacks counted: those of the pipeline's
- * own operators together, and those of each composed operator's own.
+ * The same pipeline with its slow callbacks counted, those in its composed
+ * operators too.
  */
 function countCalls({ nodes, options }: IPipeline) {
-  const scopes: IScope[] = [];
-  // #421's prototype: a composed operator in another one runs once in each
-  // generator of that one, so `copies` times its own count.
-  const scopeOf = (name: string, { concurrent }: IBlock, copies = 1) => {
-    const scope = { name, limit: concurrent * copies, running: 0, most: 0 };
-    scopes.push(scope);
-    return scope;
+  const scope: IScope = {
+    name: "the pipeline",
+    limit: options.concurrent,
+    running: 0,
+    most: 0,
   };
   const counted =
-    <TArgs extends unknown[], T>(scope: IScope, call: (...args: TArgs) => T) =>
+    <TArgs extends unknown[], T>(call: (...args: TArgs) => T) =>
     async (...args: TArgs) => {
       scope.most = Math.max(scope.most, ++scope.running);
       try {
@@ -225,41 +201,23 @@ function countCalls({ nodes, options }: IPipeline) {
         scope.running--;
       }
     };
-  const slow = (scope: IScope): IKinds => ({
-    slowMap: () => Yielded.map(counted(scope, (item) => slowly(item, item))),
+  const slow: IKinds = {
+    slowMap: () => Yielded.map(counted((item) => slowly(item, item))),
     slowFilter: (n) =>
-      Yielded.filter(
-        counted(scope, (item) => slowly(item, sum(item) % 5 !== n)),
-      ),
-    slowTap: () => Yielded.tap(counted(scope, (item) => slowly(item, item))),
+      Yielded.filter(counted((item) => slowly(item, sum(item) % 5 !== n))),
+    slowTap: () => Yielded.tap(counted((item) => slowly(item, item))),
     slowPairwise: () =>
       Yielded.mapPairwise(
-        counted(scope, (before, next) => slowly(next, [before, next])),
+        counted((before, next) => slowly(next, [before, next])),
       ),
-  });
-  const buildIn = (
-    scope: IScope,
-    inside: INode[],
-    isNested = false,
-  ): ICreateOperator<any>[] =>
+  };
+  const buildIn = (inside: INode[]): ICreateOperator<any>[] =>
     inside.map((node) =>
       isBlock(node)
-        ? compose(
-            ...buildIn(
-              scopeOf(
-                `compose(${show(node.compose)})`,
-                node,
-                isNested ? scope.limit : 1,
-              ),
-              node.compose,
-              true,
-            ),
-            { concurrent: optionOf(node) },
-          )
-        : (slow(scope)[node.kind] ?? kinds[node.kind]!)(node.n),
+        ? compose(...buildIn(node.compose))
+        : (slow[node.kind] ?? kinds[node.kind]!)(node.n),
     );
-  const operators = buildIn(scopeOf("the pipeline", options), nodes);
-  return { operators, scopes };
+  return { operators: buildIn(nodes), scopes: [scope] };
 }
 
 describe("random pipelines", () => {
@@ -268,22 +226,17 @@ describe("random pipelines", () => {
       3000,
       2026,
       ["many-per-step", "one-per-step"],
-      // #421's prototype: "unordered" is what the operators in a composed
-      // operator with a count above 1 have, whatever its own order, so
-      // those that remember something don't give the same there.
       (order) =>
         order === "one-per-step"
           ? kinds
-          : order === "unordered"
-            ? { ...independent, ...failing }
-            : { ...independent, ...failing, ...remembering },
+          : { ...independent, ...failing, ...remembering },
     );
     for (const { name, expected, got } of await runAll(pipelines)) {
       expect({ name, got }).toEqual({ name, got: expected });
     }
   }, 60_000);
 
-  test("never make more calls at once than their concurrent, nor a composed operator more than its own, for 2000 of them", async () => {
+  test("never make more calls at once than their concurrent, for 2000 of them", async () => {
     const pipelines = createPipelines(
       2000,
       2028,
@@ -291,9 +244,7 @@ describe("random pipelines", () => {
       (order) =>
         order === "one-per-step"
           ? { ...independent, ...remembering, ...onePerStep }
-          : order === "unordered"
-            ? independent
-            : { ...independent, ...remembering },
+          : { ...independent, ...remembering },
     );
     const over: string[] = [];
     for (let from = 0; from < pipelines.length; from += 300) {

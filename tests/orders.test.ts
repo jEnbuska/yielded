@@ -34,10 +34,8 @@ describe.each(inOrder)("order: %j", (order) => {
 
   test("gives the items in the source's order, however long each takes", async () => {
     const source = [30, 5, 20, 1, 10];
-    const block = Yielded.compose(waiting(), options);
-    expect(await Yielded(source, block, { concurrent: 2 }).toArray()).toEqual(
-      source,
-    );
+    const block = Yielded.compose(waiting());
+    expect(await Yielded(source, block, options).toArray()).toEqual(source);
     expect(await Yielded(source, waiting(), options).toArray()).toEqual(source);
   });
 
@@ -106,12 +104,9 @@ describe.each(inOrder)("order: %j", (order) => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.compose(
-        Yielded.map((n) => later(n, 5)),
-        options,
-      ),
+      Yielded.compose(Yielded.map((n) => later(n, 5))),
       Yielded.take(2),
-      { concurrent: 2 },
+      options,
     );
     expect(await result.toArray()).toEqual([1, 2]);
     expect(log.closed).toBe(true);
@@ -138,30 +133,21 @@ describe.each(inOrder)("order: %j", (order) => {
       Yielded.compose(
         Yielded.map((n: number) => n),
         gathered<number>(),
-        options,
       );
-    expect(
-      await Yielded([1, 2, 3], all(), { concurrent: 2 }).toArray(),
-    ).toEqual([[1, 2, 3]]);
-    expect(await Yielded([], all(), { concurrent: 2 }).toArray()).toEqual([]);
+    expect(await Yielded([1, 2, 3], all(), options).toArray()).toEqual([
+      [1, 2, 3],
+    ]);
+    expect(await Yielded([], all(), options).toArray()).toEqual([]);
   });
 
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails("works in itself, with a Promise, and from the beginning each time", async () => {
+  test("works in itself, with a Promise, and from the beginning each time", async () => {
     const source = [12, 3, 8, 1];
-    const inner = Yielded.compose(waiting(), { concurrent: [2, order] });
-    const outer = Yielded.compose(inner, waiting(), options);
-    expect(await Yielded(source, outer, { concurrent: 2 }).toArray()).toEqual(
-      source,
-    );
-    expect(await Yielded(source, outer, { concurrent: 2 }).toArray()).toEqual(
-      source,
-    );
-    const resolved = Yielded.compose(Yielded.map(wait), options);
-    expect(
-      await Yielded(source, resolved, { concurrent: 2 }).toArray(),
-    ).toEqual(source);
+    const inner = Yielded.compose(waiting());
+    const outer = Yielded.compose(inner, waiting());
+    expect(await Yielded(source, outer, options).toArray()).toEqual(source);
+    expect(await Yielded(source, outer, options).toArray()).toEqual(source);
+    const resolved = Yielded.compose(Yielded.map(wait));
+    expect(await Yielded(source, resolved, options).toArray()).toEqual(source);
   });
 
   test("a slow source doesn't hold an item back that is ready", async () => {
@@ -430,8 +416,7 @@ describe.each(inOrder)("a block with order: %j in another", (order) => {
       const source = Array.from({ length: 15 }, (_, n) => n);
       const uneven = (by: number) =>
         Yielded.map((n: number) => later(n, (n * by) % 9));
-      const block = () =>
-        Yielded.compose(uneven(5), uneven(2), { concurrent: [3, inner] });
+      const block = () => Yielded.compose(uneven(5), uneven(2));
       for (const concurrent of [2, 5]) {
         const result = Yielded(source, uneven(7), block(), block(), {
           concurrent: [concurrent, order],
@@ -478,10 +463,8 @@ describe.each(["unordered", "many-per-step", "one-per-step"] as const)(
     test("awaits what it gives while the items in it go on", async () => {
       const source = Array.from({ length: 12 }, (_, n) => n);
       const block = Yielded.compose(
-        Yielded.map((n: number) => later(n, (n * 5) % 7)),
-        // What the block gives is awaited in it, before it gives it on.
+        Yielded.map((n: number) => later(n, (n * 5) % 7)), // What the block gives is awaited in it, before it gives it on.
         Yielded.map((n) => later(n, (n * 3) % 8)),
-        { concurrent: [4, order] },
       );
       const alone = await Yielded(source, block, { concurrent: 2 }).toArray();
       expect(alone.toSorted((a, b) => a - b)).toEqual(source);
@@ -520,9 +503,9 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
       expect(start).toThrow(TypeError);
       expect(start).toThrow("needs its items one at a time, in order");
       expect(closed).toBe(2);
-      expect(() => Yielded.compose(create(), { concurrent })).not.toThrow();
+      expect(() => Yielded.compose(create())).not.toThrow();
       expect(() =>
-        Yielded([], Yielded.compose(create(), { concurrent })),
+        Yielded([], Yielded.compose(create()), { concurrent: concurrent }),
       ).toThrow(TypeError);
     });
 
@@ -538,14 +521,12 @@ describe("batch and takeWhile need their items one at a time, in order", () => {
       expect(await result.toArray()).toEqual(expected);
     });
 
-    test("runs in a `compose` of its own, where the items around it are many per step", async () => {
-      const operators = () =>
-        [uneven(), Yielded.compose(create()), uneven()] as const;
-      const expected = await Yielded(source, ...operators()).toArray();
-      const result = Yielded(source, ...operators(), {
-        concurrent: [3, "many-per-step"],
-      });
-      expect(await result.toArray()).toEqual(expected);
+    test("throws in a `compose` as outside one, where the items are many per step", () => {
+      expect(() =>
+        Yielded([], Yielded.compose(create()), {
+          concurrent: [3, "many-per-step"],
+        }),
+      ).toThrow('it runs in the order "many-per-step"');
     });
 
     test("throws in a `compose` of its own in an unordered one", () => {
@@ -591,21 +572,17 @@ describe("the option", () => {
 
   test("is checked at once", () => {
     const order = "sideways" as IYieldedOrder;
-    const create = () => Yielded.compose(first, { concurrent: [2, order] });
+    const create = () => Yielded([], first, { concurrent: [2, order] });
     expect(create).toThrow(RangeError);
     expect(create).toThrow(
       'order must be one of "many-per-step", "one-per-step", "unordered"',
     );
-    expect(() => Yielded([], { concurrent: [2, order] })).toThrow(
-      'but got "sideways"',
+    expect(create).toThrow('but got "sideways"');
+    expect(() => Yielded([], first, { concurrent: 0 })).toThrow(
+      "the count must be an integer from 1 to 50, but got 0",
     );
-    expect(() =>
-      Yielded.compose(first, { concurrent: [0, "many-per-step"] }),
-    ).toThrow("the count must be an integer from 1 to 50, but got 0");
     const noCount = [] as unknown as [number, IYieldedOrder];
-    expect(() => Yielded.compose(first, { concurrent: noCount })).toThrow(
-      RangeError,
-    );
+    expect(() => Yielded([], { concurrent: noCount })).toThrow(RangeError);
   });
 
   test.each(["many-per-step", "unordered"] as const)(
@@ -615,9 +592,6 @@ describe("the option", () => {
       expect(start).toThrow(RangeError);
       expect(start).toThrow(
         `{ concurrent: [1, "${order}"] }: with a count of 1 the order can only be "one-per-step"`,
-      );
-      expect(() => Yielded.compose(first, { concurrent: [1, order] })).toThrow(
-        RangeError,
       );
       expect(() => Yielded([], { concurrent: 1 })).not.toThrow();
       expect(() =>

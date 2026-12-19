@@ -254,7 +254,7 @@ export function Timeline(props: { run: Run; pipeline: Pipeline; axis: Axis }) {
         </span>
         <span>
           <i className="swatch inside" />
-          Inside compose: up to its own count
+          Inside a compose: counted with them
         </span>
         <span>
           <i className="swatch waiting" />

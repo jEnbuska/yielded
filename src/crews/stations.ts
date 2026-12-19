@@ -1,26 +1,8 @@
 // What the runners of a line share.
 import type { IAnyOperator, IRunOperator } from "../runner/protocol.ts";
 
-/**
- * What an operator can say of its generators to the line it is in. Without
- * it, the line's order says how many there are, and they give their items
- * on in the order they got them.
- */
-type IMany = {
-  /** How many generators it has: the items it has at once. */
-  copies: number;
-  /** Whichever of them writes first, gives its item on first. */
-  anyOrder: boolean;
-};
-const many = new WeakMap<IRunOperator<any>, IMany>();
-/** For `Yielded.compose(…)`, whose own `concurrent` is that count. */
-export function asMany<T extends IRunOperator<any>>(run: T, options: IMany): T {
-  many.set(run, options);
-  return run;
-}
-
 /** What the line has at one operator. `stations[index]` is operator `index`'s. */
-export type IStation = Partial<IMany> & {
+export type IStation = {
   run: IRunOperator<any>;
   /** Its generators that have an item, in the order the items go on in. */
   work: IAnyOperator[];
@@ -49,7 +31,6 @@ export type IStation = Partial<IMany> & {
  */
 export const createStations = (operators: IRunOperator<any>[]): IStation[] =>
   operators.map((run) => ({
-    ...many.get(run),
     run,
     work: [],
     idle: [],

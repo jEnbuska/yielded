@@ -1,6 +1,7 @@
 import {
   close,
   fail,
+  ignoreWritten,
   unexpectedMessage,
   type IAnyOperator,
   type IOperatorResult,
@@ -70,10 +71,6 @@ const isDone = (station: IStation) => {
  * - giving an operator an item is a call a runner makes and awaits. It makes
  *   one at a time, so the line's calls never exceed `concurrent`;
  * - the line holds up to `concurrent` items.
- *
- * An operator can say how many generators it has, and that they give their
- * items on in any order (`asMany`), as a `Yielded.compose(…)` does. The line
- * knows nothing else of it.
  */
 export function createLine({
   stations,
@@ -132,21 +129,6 @@ export function createLine({
     awaited.get(op)?.();
     awaited.delete(op);
   };
-  const drop = (op: IAnyOperator) => {
-    void close(op);
-    release(op);
-  };
-
-  /**
-   * For an operator whose items go on in any order: the one that has just
-   * answered is behind those that answered before it, and ahead of the rest.
-   */
-  const sort = (station: IStation, op: IAnyOperator) => {
-    if (!station.anyOrder) return;
-    const others = station.work.filter((other) => other !== op);
-    const at = others.findLastIndex((other) => results.has(other)) + 1;
-    station.work = others.toSpliced(at, 0, op);
-  };
 
   /**
    * Calls a generator, and puts it where it belongs by what it answers. One
@@ -163,7 +145,7 @@ export function createLine({
     calls++;
     try {
       const answer = await next();
-      if (isDropped()) return;
+      if (isDropped()) return ignoreWritten(answer);
       // Optional, for a bare `yield`.
       const message = answer.value;
       if (answer.done) wants = "nothing more";
@@ -175,19 +157,20 @@ export function createLine({
           : message.data;
         if (isDropped()) return;
         results.set(op, { data });
-        sort(station, op);
       } else throw unexpectedMessage(message);
     } catch (error) {
       if (isDropped()) return;
       results.set(op, { error });
-      sort(station, op);
       void fail(op, error);
     } finally {
+      // Also for a generator that was dropped meanwhile: its callback ran
+      // until now, so its runner was busy with it, and the line's
+      // callbacks never exceed `concurrent`.
+      release(op);
       if (--calls === 0) tellQuiet?.();
+      schedule();
     }
-    release(op);
     place(index, op, wants);
-    schedule();
   };
 
   /** Whether a runner is without a call, so one can be begun. */
@@ -224,8 +207,6 @@ export function createLine({
     const op = station.work[0]!;
     const { data } = results.get(op) as { data: unknown };
     results.delete(op);
-    // In any order: it is behind those that have something to give.
-    if (station.anyOrder) station.work.push(station.work.shift()!);
     void call(index, op, () => op.next());
     return data;
   };
@@ -237,7 +218,7 @@ export function createLine({
       const { work, idle } = station;
       station.work = [];
       station.idle = [];
-      for (const op of work) drop(op);
+      for (const op of work) void close(op);
       for (const op of idle) void close(op);
       station.isClosed = true;
     }
@@ -272,7 +253,7 @@ export function createLine({
     if (hasFailed(op)) {
       // The items after it are dropped. Those before it go on.
       const later = station.work.splice(station.work.indexOf(op) + 1);
-      for (const other of later) drop(other);
+      for (const other of later) void close(other);
       for (const other of station.idle) void close(other);
       station.idle = [];
       return closeBefore(index);
@@ -389,8 +370,7 @@ export function createLine({
     const copies = order === "one-per-step" ? 1 : concurrent;
     for (const [index, station] of [...stations.entries()].reverse()) {
       if (station.isClosed) break;
-      const count = station.copies ?? copies;
-      for (let copy = 0; copy < count && isStarting(station); copy++) {
+      for (let copy = 0; copy < copies && isStarting(station); copy++) {
         const op = station.run();
         station.work.push(op);
         await call(index, op, () => op.next());

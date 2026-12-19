@@ -3,7 +3,6 @@ export type { IYielded } from "./Yielded.ts";
 
 export type {
   IYieldedPipeline,
-  IYieldedComposeOptions,
   IYieldedConcurrent,
   IYieldedOptions,
   IYieldedOrder,

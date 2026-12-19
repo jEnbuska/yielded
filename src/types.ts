@@ -23,12 +23,9 @@ export type IYieldedConcurrent =
   | number
   | readonly [count: number, order: IYieldedOrder];
 
-export type IYieldedComposeOptions = {
-  /** How many items it works on at once, 1 by default, and in which order. */
+export type IYieldedOptions = {
+  /** How many items are in work at once, 1 by default, and in which order. */
   concurrent?: IYieldedConcurrent;
-};
-
-export type IYieldedOptions = IYieldedComposeOptions & {
   /** Aborting it stops the pipeline, which rejects with its reason. */
   signal?: AbortSignal;
 };

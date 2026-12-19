@@ -27,7 +27,7 @@ await Yielded(
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
 - **Awaits for you:** a `Promise` an operator's callback returns is awaited before the next operator gets it.
-- **Concurrent where you say so:** `Yielded(source, …operators, { concurrent })` runs the operators on several items at once and gives the same as one at a time. `{ concurrent: [count, order] }` lets items overtake each other, and `Yielded.compose(…operators, { concurrent })` gives some of the operators a count of their own.
+- **Concurrent where you say so:** `Yielded(source, …operators, { concurrent })` runs the operators on several items at once and gives the same as one at a time. `{ concurrent: [count, order] }` lets items overtake each other.
 - **Reusable:** a composed operator has a name, and works in any pipeline.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
@@ -140,7 +140,7 @@ await Yielded(
 - The predicates of `takeWhile` and `batch` answer at once: they return a boolean, and an async one is a type error.
 - The resolvers' callbacks are not awaited either, and one that returns a `Promise` is a type error.
 
-### `Yielded.compose(…operators, options?)`
+### `Yielded.compose(…operators)`
 
 Makes one operator of several, so that you can name a part of a pipeline and use it again:
 
@@ -155,6 +155,8 @@ await Yielded([" tea ", " coffee "], shortWords).toArray();
 await Yielded(["milk ", "sugar"], shortWords).toArray();
 // => ["milk"]
 ```
+
+It is a name for its operators and nothing more: a pipeline runs them as if they were written out in it. So it takes no options, and how many items are in work at once is the pipeline's `concurrent` (below).
 
 It starts from the beginning in every pipeline, so a `take(3)` in it counts anew each time. For one that takes arguments, write a function that returns it:
 
@@ -186,21 +188,6 @@ await Yielded([30, 10, 20], Yielded.map(wait), {
 // => [30, 10, 20]
 ```
 
-`Yielded.compose(…operators, { concurrent: count })` gives its operators a count of their own, apart from the pipeline's:
-
-```ts
-// Up to three waits at once, whatever the pipeline's own operators do.
-await Yielded(
-  [30, 10, 20],
-  Yielded.compose(Yielded.map(wait), { concurrent: 3 }),
-  Yielded.map((ms) => `waited ${ms}`),
-  { concurrent: 2 },
-).toArray();
-// => ["waited 30", "waited 10", "waited 20"]
-```
-
-A composed operator with a count above 1 needs a `concurrent` of 2 or more around it, in the pipeline or in the composed operator it is in, and an order other than `"unordered"` there (below). One of those runners stays with it while it has an item, so a single one could never give it a second item. `Yielded(…)` throws a `TypeError` at once otherwise.
-
 Several items can be in the same operator at once, but none goes on to the next operator before an earlier one. So an operator that remembers something, such as `take`, `drop` or a callback's `index`, works as it does with one item at a time, an async predicate included:
 
 ```ts
@@ -215,27 +202,26 @@ await Yielded(
 // => ["0: 30", "1: 10", "2: 5"]
 ```
 
-`batch` and `takeWhile` need more than that: their items one at a time. `batch` asks its predicate about the group so far, and `takeWhile` stops at the first item to fail, so an item can't get to them before the one ahead of it is done. They run with one item at a time and with the order `"one-per-step"` (below). Anywhere else `Yielded(…)` throws a `TypeError` at once. Among several items at once, give one a `Yielded.compose(…)` of its own, which has one item at a time:
+`batch` and `takeWhile` need more than that: their items one at a time. `batch` asks its predicate about the group so far, and `takeWhile` stops at the first item to fail, so an item can't get to them before the one ahead of it is done. They run with one item at a time and with the order `"one-per-step"` (below). Anywhere else `Yielded(…)` throws a `TypeError` at once, in a composed operator too:
 
 ```ts
 await Yielded(
   [30, 10, 20, 5],
   Yielded.map(wait),
-  Yielded.compose(Yielded.batch((group) => group.length < 2)),
-  { concurrent: 4 },
+  Yielded.batch((group) => group.length < 2),
+  { concurrent: [4, "one-per-step"] },
 ).toArray();
 // => [[30, 10], [20, 5]]
 ```
 
-- `count` is for the whole composed operator, however many of its operators await something: it never has more than `count` of their callbacks running at once, and the source is read up to `count` items ahead.
-- A composed operator inside it with a `concurrent` of its own counts its callbacks for itself. While that one has an item, it is one of the `count` works of the one around it, which then runs one callback fewer of its own.
+- `count` is for the whole pipeline, however many of its operators await something: it never has more than `count` of their callbacks running at once, and the source is read up to `count` items ahead.
 - The work furthest down the pipeline always goes on first. So an item that can go out does so at once, even while the source, or an operator before it, is still working on the next one.
 - When an item rejects, the items before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
 - A slow item holds back the ones after it. When their order doesn't matter, an order after the count lets them through.
 
 ### `concurrent: [count, order]` says which items may overtake which
 
-When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed, for a composed operator and for a whole pipeline alike. A step is an operator, and a count alone is the same as `[count, "many-per-step"]`. A count of 1 is one item at a time, which is `"one-per-step"`: `[1, order]` with another order throws a `RangeError`.
+When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed. A step is an operator, and a count alone is the same as `[count, "many-per-step"]`. A count of 1 is one item at a time, which is `"one-per-step"`: `[1, order]` with another order throws a `RangeError`.
 
 | Order                       | Inside                                                                             | Out                   |
 | --------------------------- | ---------------------------------------------------------------------------------- | --------------------- |
@@ -250,11 +236,10 @@ await Yielded([30, 10, 20], Yielded.map(wait), {
 // => [10, 20, 30]
 ```
 
-- **`"many-per-step"`** gives every operator the items in the source's order. `batch` and `takeWhile` don't run in it, except in a `Yielded.compose(…)` of their own.
+- **`"many-per-step"`** gives every operator the items in the source's order. `batch` and `takeWhile` don't run in it.
 - **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, and each of them one at a time, so `batch` and `takeWhile` run in it. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
-- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. But put one that depends on the order before the composed operator: `dropLast` and `mapPairwise`. `batch` and `takeWhile` don't run in it, nor in anything inside it.
+- **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. So one that depends on the order, such as `dropLast` or `mapPairwise`, works on the items as they get to it. `batch` and `takeWhile` don't run in it.
 - An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "unordered"]` as a count and an order: `const options = { concurrent: [3, "unordered"] } as const`.
-- A composed operator in another one keeps its own count and order.
 
 ### Stopping with a signal
 
@@ -301,20 +286,20 @@ It also has `next()`, `return()`, and `[Symbol.asyncDispose]` for `await using`.
 
 ## Operators
 
-| Operator                        | Gives                                                                           | Example                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `map(mapper)`                   | what `mapper(item, index)` returns                                              | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
-| `filter(predicate)`             | the items `predicate(item, index)` is truthy for; a type guard narrows the type | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
-| `tap(callback)`                 | every item unchanged, after calling `callback(item, index)`                     | `tap(console.log)`                                                   |
-| `take(count)`                   | the first `count` items, then closes the source                                 | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
-| `takeWhile(predicate)`          | items until `predicate(item, index)` is falsy, then closes the source           | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
-| `drop(count)`                   | every item after the first `count`                                              | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
-| `dropLast(count)`               | every item but the last `count`; it holds `count` items back                    | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
-| `flat(depth?)`                  | the items of each item that is an array, `depth` levels deep (1 by default)     | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
-| `flatMap(mapper)`               | each item of the iterable or iterator `mapper(item, index)` returns             | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
-| `mapPairwise(mapper)`           | what `mapper(previous, next)` returns for each item and the one before it       | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
-| `batch(predicate)`              | arrays of items; a falsy `predicate(group, next, index)` starts a new group     | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
-| `compose(…operators, options?)` | what its operators give, one after another                                      | see above                                                            |
+| Operator               | Gives                                                                           | Example                                                              |
+| ---------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `map(mapper)`          | what `mapper(item, index)` returns                                              | `map((n) => n * 2)` over `[1, 2]` gives `2, 4`                       |
+| `filter(predicate)`    | the items `predicate(item, index)` is truthy for; a type guard narrows the type | `filter((n) => n > 1)` over `[1, 2]` gives `2`                       |
+| `tap(callback)`        | every item unchanged, after calling `callback(item, index)`                     | `tap(console.log)`                                                   |
+| `take(count)`          | the first `count` items, then closes the source                                 | `take(2)` over `[1, 2, 3]` gives `1, 2`                              |
+| `takeWhile(predicate)` | items until `predicate(item, index)` is falsy, then closes the source           | `takeWhile((n) => n < 3)` over `[1, 2, 3, 1]` gives `1, 2`           |
+| `drop(count)`          | every item after the first `count`                                              | `drop(1)` over `[1, 2, 3]` gives `2, 3`                              |
+| `dropLast(count)`      | every item but the last `count`; it holds `count` items back                    | `dropLast(1)` over `[1, 2, 3]` gives `1, 2`                          |
+| `flat(depth?)`         | the items of each item that is an array, `depth` levels deep (1 by default)     | `flat()` over `[[1, 2], [3, [4]]]` gives `1, 2, 3, [4]`              |
+| `flatMap(mapper)`      | each item of the iterable or iterator `mapper(item, index)` returns             | `flatMap((n) => [n, n * 10])` over `[1, 2]` gives `1, 10, 2, 20`     |
+| `mapPairwise(mapper)`  | what `mapper(previous, next)` returns for each item and the one before it       | `mapPairwise((a, b) => b - a)` over `[1, 2, 4]` gives `1, 2`         |
+| `batch(predicate)`     | arrays of items; a falsy `predicate(group, next, index)` starts a new group     | `batch((group) => group.length < 2)` over `[1, 2, 3]`: `[1, 2], [3]` |
+| `compose(…operators)`  | what its operators give, one after another                                      | see above                                                            |
 
 Every one is a function on `Yielded`: `Yielded.map(mapper)`, `Yielded.take(count)`.
 
@@ -407,7 +392,7 @@ await Yielded(["f", "g", "h"], everyOther).toArray();
 ```
 
 - **The second level** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets `({ signal, order }) => …`: the pipeline's `signal`, which is always there, and the `order` it runs in, which is `"one-per-step"` with one item at a time. One that can't work in an order throws there, as `batch` does.
-- **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`, in a pipeline or in a `Yielded.compose(…)`: `count` of them are started before the first item is read, the last operator's first, and in `"unordered"` one more for each runner as it is needed. Those copies share the second level, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
+- **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`: `count` of them are started before the first item is read, the last operator's first, and in `"unordered"` one more for each runner as it is needed. Those copies share the second level, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
 - **When a copy returns, the operator is finished**, as it is with one item at a time: none of its copies gets another item, and those that still have one go on. So count an item when it comes, not when you ask for it, as `take` does: a copy that returns then never leaves another one waiting for an item it needs.
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:

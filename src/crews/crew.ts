@@ -1,5 +1,5 @@
 // A crew takes items through operators, up to a count at a time, in an order.
-// A pipeline has one, and so has each `Yielded.compose(…)`.
+// A pipeline has one.
 import type { IOperatorInput } from "../runner/protocol.ts";
 import type { IYieldedConcurrent, IYieldedOrder } from "../types.ts";
 import { toConcurrentCount } from "../utils/count.ts";

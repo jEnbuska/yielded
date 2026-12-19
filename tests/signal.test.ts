@@ -117,13 +117,10 @@ describe("async work", () => {
     [
       "a block",
       () =>
-        Yielded(
-          [1, 2, 3],
-          Yielded.compose(Yielded.map(hang), {
-            concurrent: [2, "unordered"],
-          }),
-          { ...aborting(), concurrent: 2 },
-        ),
+        Yielded([1, 2, 3], Yielded.compose(Yielded.map(hang)), {
+          ...aborting(),
+          concurrent: [2, "unordered"],
+        }),
     ],
     ["a source's next()", () => Yielded(asyncSource(hang), aborting())],
     ["a Promise of a source", () => Yielded(hang(), aborting())],
@@ -195,14 +192,37 @@ describe("async work", () => {
         "enough",
       );
       await expect(
-        Yielded(
-          [1, 2],
-          Yielded.compose(failing, { concurrent: [2, "unordered"] }),
-          { ...aborting(), concurrent: 2 },
-        ).toArray(),
+        Yielded([1, 2], Yielded.compose(failing), {
+          ...aborting(),
+          concurrent: [2, "unordered"],
+        }).toArray(),
       ).rejects.toBe("enough");
       await expect(
         Yielded(asyncSource(fail), aborting()).toArray(),
+      ).rejects.toBe("enough");
+      await later(undefined, 30);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
+  test("nor is what a callback returns as it aborts, among several items at once", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const controller = new AbortController();
+      // Its generator is dropped by the abort before the line has its answer.
+      const failing = Yielded.map((n: number) => {
+        if (n === 3) controller.abort("enough");
+        return later(undefined, 5).then(() => Promise.reject(`late ${n}`));
+      });
+      await expect(
+        Yielded([1, 2, 3], failing, {
+          signal: controller.signal,
+          concurrent: 3,
+        }).toArray(),
       ).rejects.toBe("enough");
       await later(undefined, 30);
       expect(unhandled).toEqual([]);
@@ -252,13 +272,8 @@ describe("async work", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.compose(
-        Yielded.map((n) => later(n, 10)),
-        {
-          concurrent: [2, "unordered"],
-        },
-      ),
-      { signal: controller.signal, concurrent: 2 },
+      Yielded.compose(Yielded.map((n) => later(n, 10))),
+      { signal: controller.signal, concurrent: [2, "unordered"] },
     ).consume();
     setTimeout(() => controller.abort(), 35);
     const error = await result.catch((reason: unknown) => reason);
@@ -273,14 +288,12 @@ describe("async work", () => {
     [
       "a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        compose(...operators, { concurrent: [count, "unordered"] }),
+        compose(...operators),
     ],
     [
       "a block in a block",
       (count: number, ...operators: ICreateOperator<any>[]) =>
-        compose(compose(...operators, { concurrent: [count, "unordered"] }), {
-          concurrent: 2,
-        }),
+        compose(compose(...operators)),
     ],
   ] as [
     string,
@@ -320,10 +333,7 @@ describe("async work", () => {
     expect(calls).toEqual(["first 1", "first 2"]);
   };
   const title = "%s rejects at the abort, and calls no further callback";
-  test.each(blocks.slice(0, 1))(title, aborts);
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails.each(blocks.slice(1))(title, aborts);
+  test.each(blocks)(title, aborts);
 
   test("rejects without reading when the signal is aborted already", async () => {
     const { source, log } = trackedAsync();

@@ -454,7 +454,6 @@ describe("an operator", () => {
     const called = Yielded.map((n: number) => n)({
       signal,
       order: "one-per-step",
-      concurrent: 1,
     })();
     expect(() => pipeline([1], called)).toThrow(TypeError);
     expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);
@@ -538,9 +537,7 @@ describe("an operator", () => {
     expect(seen).toEqual([2, 4]);
   });
 
-  // Fails with a compose as a generator (#421's prototype):
-  // each of a compose's generators has its own of the operators in it, whatever its order.
-  test.fails("that writes first runs nothing before the pipeline is read", async () => {
+  test("that writes first runs nothing before the pipeline is read", async () => {
     const prepend = () =>
       async function* (): IYieldedOperator<number> {
         yield { type: "WRITE", data: 0 };
@@ -549,12 +546,9 @@ describe("an operator", () => {
     const seen: number[] = [];
     const tap = () => Yielded.tap((n: number) => seen.push(n));
     const pipeline = Yielded(
-      [1],
-      // One copy: each runner of an "unordered" one would write its own 0.
-      Yielded.compose(prepend, tap(), {
-        concurrent: [2, "one-per-step"],
-      }),
-      { concurrent: 2 },
+      [1], // One copy: each runner of an "unordered" one would write its own 0.
+      Yielded.compose(prepend, tap()),
+      { concurrent: [2, "one-per-step"] },
     );
     expect(seen).toEqual([]);
     expect(await pipeline.toArray()).toEqual([0, 1]);
@@ -569,8 +563,8 @@ describe("an operator", () => {
     const message = 'READ or WRITE message, but got "NEXT"';
     await expect(Yielded([1], wrong).toArray()).rejects.toThrow(message);
     await expect(
-      Yielded([1], Yielded.compose(wrong, { concurrent: [2, "unordered"] }), {
-        concurrent: 2,
+      Yielded([1], Yielded.compose(wrong), {
+        concurrent: [2, "unordered"],
       }).toArray(),
     ).rejects.toThrow(message);
   });
@@ -594,11 +588,9 @@ describe("an operator", () => {
     await expect(alone.next()).rejects.toThrow(message);
     expect(log).toEqual({ reads: 1, closed: true });
     await expect(
-      Yielded(
-        [1],
-        Yielded.compose(bare("concurrent"), { concurrent: [2, "unordered"] }),
-        { concurrent: 2 },
-      ).toArray(),
+      Yielded([1], Yielded.compose(bare("concurrent")), {
+        concurrent: [2, "unordered"],
+      }).toArray(),
     ).rejects.toThrow(message);
     // Each runner of the "unordered" one that had started has its own copy.
     expect(new Set(closed)).toEqual(new Set(["alone", "concurrent"]));

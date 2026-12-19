@@ -344,10 +344,7 @@ describe("an operator's arguments", () => {
   // throws before its first `yield` comes with the first read.
   test.each([
     ["on its own", () => refusing],
-    [
-      "in a block",
-      () => Yielded.compose(refusing, { concurrent: [2, "unordered"] }),
-    ],
+    ["in a block", () => Yielded.compose(refusing)],
   ])(
     "an operator that throws at the start %s rejects the first read, and the source is closed",
     async (_where, create) => {
@@ -365,10 +362,7 @@ describe("an operator's arguments", () => {
     process.on("uncaughtException", onError);
     process.on("unhandledRejection", onError);
     try {
-      const block = Yielded.compose(
-        Yielded.map((n: number) => n),
-        { concurrent: [2, "unordered"] },
-      );
+      const block = Yielded.compose(Yielded.map((n: number) => n));
       await expect(
         Yielded([1], block, refusing, { concurrent: 2 }).toArray(),
       ).rejects.toThrow(RangeError);

@@ -1,6 +1,7 @@
 // What an operator says to the runner, and what it gets back for it.
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
+import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import type { IYieldedOrder } from "../types.ts";
 
 /** Read the next item for me. I get it back. */
@@ -35,16 +36,11 @@ export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
 /**
  * What an operator gets of the options of the pipeline it is in: its signal,
  * and the order it runs in, so that one that can't work in an order can
- * refuse it (`assertIsOnePerStep`). `order` is that of the pipeline or the
- * `compose` around it: one item at a time is "one-per-step", and all that is
- * in an "unordered" one is "unordered". `concurrent` is how many runners run
- * the operator: the count of the pipeline or the `compose` around it, and 1
- * in an "unordered" one, where each runner has its own copy of it.
+ * refuse it (`assertIsOnePerStep`). One item at a time is "one-per-step".
  */
 type IYieldedOperatorOptions = {
   signal: AbortSignal;
   order: IYieldedOrder;
-  concurrent: number;
 };
 
 /** Starts one copy of an operator. */
@@ -70,25 +66,29 @@ export type IOperatorResult = IteratorResult<IYieldedHandleNext<unknown>, void>;
 /** What an operator is given: an item, or that there are no more. */
 export type IOperatorInput = IteratorResult<unknown, undefined>;
 
-/** The generators that were stopped: closed or failed, not ended. */
-const stopping = new WeakSet<IAnyOperator>();
 /**
- * Whether a generator was stopped. A `return()` alone doesn't say: it is
- * also how one is told that no more items come, and then it gives what it
- * holds. One made of others, as `compose` is, has work to do for that, and
- * must not begin it when nobody gets to what it has.
+ * For what a generator that was dropped has answered. A `Promise` it wrote
+ * is nobody's, and so is its rejection: without this it would be unhandled.
  */
-export const isStopping = (operator: IAnyOperator) => stopping.has(operator);
+export function ignoreWritten(answer: IOperatorResult) {
+  // Optional, for a bare `yield`.
+  const message = answer.done ? undefined : answer.value;
+  const data = message?.type === "WRITE" ? message.data : undefined;
+  if (isPromiseLike(data)) Promise.resolve(data).catch(ignoreError);
+}
 
 /**
  * Stops an operator, and drops what it still has to give. One that is in the
  * middle of a callback stops once that has answered.
  */
 export async function close(operator: IAnyOperator) {
-  stopping.add(operator);
   try {
     // One that yields in a `finally` block takes more than one return.
-    while (!(await operator.return()).done);
+    for (;;) {
+      const answer = await operator.return();
+      if (answer.done) return;
+      ignoreWritten(answer);
+    }
   } catch (error) {
     // It is closed because nobody needs what it has, its error included.
     ignoreError(error);
@@ -97,7 +97,6 @@ export async function close(operator: IAnyOperator) {
 
 /** Stops an operator because the pipeline failed. */
 export async function fail(operator: IAnyOperator, error: unknown) {
-  stopping.add(operator);
   try {
     await operator.throw(error);
   } catch (closeError) {

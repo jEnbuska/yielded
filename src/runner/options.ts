@@ -1,6 +1,6 @@
-// The options of `Yielded(source, …operators, options?)` and of
-// `Yielded.compose(…operators, options?)`.
+// The options of `Yielded(source, …operators, options?)`.
 import { toCountAndOrder } from "../crews/crew.ts";
+import { unpack } from "../operators/compose.ts";
 import { map } from "../operators/map.ts";
 import type { IYieldedOptions, IYieldedOrder } from "../types.ts";
 import { describe } from "../utils/describe.ts";
@@ -8,7 +8,7 @@ import type { ICreateOperator, IRunOperator } from "./protocol.ts";
 import { assertIsAbortSignal, isIterator } from "./source.ts";
 
 /**
- * Splits what comes after the source, or all that `compose` gets, into the
+ * Splits what comes after the source into the
  * operators and the options, with what an option is when it isn't given:
  *
  * - `concurrent`: 1, and with it the `order` "one-per-step";
@@ -27,9 +27,10 @@ export function splitOptions(rest: unknown[]): {
   const last = rest.at(-1);
   const hasOptions =
     rest.length > 0 && typeof last !== "function" && !isIterator(last);
-  const operators = (
-    hasOptions ? rest.slice(0, -1) : rest
-  ) as ICreateOperator<any>[];
+  // A composed operator is those it is made of, written out.
+  const operators = unpack(
+    (hasOptions ? rest.slice(0, -1) : rest) as ICreateOperator<any>[],
+  );
   // A crew needs an operator to start at.
   if (operators.length === 0) operators.push(map((item) => item));
   const options = ((hasOptions ? last : undefined) ?? {}) as IYieldedOptions;

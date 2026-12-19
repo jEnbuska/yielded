@@ -186,7 +186,7 @@ describe("operators", () => {
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
     // The last one's too, for the pipeline's items and for a composed one.
     expectTypeOf(Yielded([1], load)).toEqualTypeOf<IYieldedPipeline<string>>();
-    const block = Yielded.compose(load, { concurrent: 2 });
+    const block = Yielded.compose(load);
     expectTypeOf(block).toEqualTypeOf<
       ICreateOperator<number, Promise<string>>
     >();
@@ -258,7 +258,6 @@ describe("compose", () => {
         Yielded.map((url) => load(url)),
         Yielded.filter((response) => response.ok),
         Yielded.map((response) => response.size),
-        { concurrent: 3 },
       ),
       Yielded.map((size) => size / 1024),
       { concurrent: 2 },
@@ -269,10 +268,7 @@ describe("compose", () => {
   test("a block of operators that give no Promise keeps its types", () => {
     const result = Yielded(
       [1],
-      Yielded.compose(
-        Yielded.map((n) => String(n)),
-        { concurrent: 2 },
-      ),
+      Yielded.compose(Yielded.map((n) => String(n))),
       { concurrent: 2 },
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
@@ -282,7 +278,7 @@ describe("compose", () => {
     // @ts-expect-error nothing to compose
     const empty: ICreateOperator<number> = Yielded.compose();
     // @ts-expect-error nothing to compose
-    const idle: ICreateOperator<number> = Yielded.compose({ concurrent: 2 });
+    const idle: ICreateOperator<number> = Yielded.compose();
     // They still give the items on, as a pipeline with no operators does.
     expect(
       await Yielded([1, 2], empty, idle, { concurrent: 2 }).toArray(),
@@ -293,7 +289,6 @@ describe("compose", () => {
     const block = Yielded.compose(
       Yielded.map(load),
       Yielded.map((response) => response.size),
-      { concurrent: 2 },
     );
     expectTypeOf(block).toEqualTypeOf<ICreateOperator<string, number>>();
     expectTypeOf(Yielded(["a"], block, { concurrent: 2 })).toEqualTypeOf<
@@ -303,57 +298,36 @@ describe("compose", () => {
     Yielded([1], block, { concurrent: 2 });
   });
 
-  test("its options are optional, and have no signal", () => {
+  test("takes no options: they are the pipeline's", () => {
     const block = Yielded.compose(
       Yielded.map((n: number) => String(n)),
       Yielded.map((text) => text.length > 1),
     );
     expectTypeOf(block).toEqualTypeOf<ICreateOperator<number, boolean>>();
     const toText = Yielded.map((n: number) => String(n));
-    // @ts-expect-error the signal is the pipeline's
-    Yielded.compose(toText, { signal });
-    // @ts-expect-error not an option
-    Yielded.compose(toText, { concurent: 2 });
-    Yielded.compose(toText, { concurrent: [2, "many-per-step"] });
-    Yielded([1], toText, { concurrent: [2, "unordered"], signal });
-    const kept = { concurrent: [2, "one-per-step"] } as const;
-    Yielded.compose(toText, kept);
-    // @ts-expect-error an order goes with a count
-    Yielded.compose(toText, { order: "many-per-step" });
-    const noCount = () =>
-      // @ts-expect-error an order goes with a count
-      Yielded.compose(toText, { concurrent: ["many-per-step"] });
-    expect(noCount).toThrow("the count must be");
-    // @ts-expect-error not an order
-    expect(() => Yielded.compose(toText, { concurrent: [2, "up"] })).toThrow(
-      "order must be one of",
-    );
+    expect(() =>
+      // @ts-expect-error `concurrent` is the pipeline's
+      Yielded.compose(toText, { concurrent: 2 }),
+    ).toThrow("it takes only operators");
+    Yielded([1], Yielded.compose(toText), {
+      concurrent: [2, "unordered"],
+      signal,
+    });
   });
 
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails("a block in a block, and an operator after a block", () => {
+  test("a block in a block, and an operator after a block", () => {
     const nested = Yielded(
       ["a"],
       Yielded.compose(
-        Yielded.compose(
-          Yielded.map((url) => load(url)),
-          {
-            concurrent: 2,
-          },
-        ),
+        Yielded.compose(Yielded.map((url) => load(url))),
         Yielded.map((response) => response.size),
-        { concurrent: 3 },
       ),
-      { concurrent: 2 },
+      { concurrent: 3 },
     );
     expectTypeOf(nested).toEqualTypeOf<IYieldedPipeline<number>>();
     const resolved = Yielded(
       ["a"],
-      Yielded.compose(
-        Yielded.map((url) => load(url)),
-        { concurrent: 3 },
-      ),
+      Yielded.compose(Yielded.map((url) => load(url))),
       Yielded.map((response) => response.size),
       { concurrent: 2 },
     );
@@ -367,9 +341,8 @@ describe("compose", () => {
       Yielded.compose(
         Yielded.filter(isText),
         Yielded.filter(async (text) => text.length > 0),
-        { concurrent: 3 },
       ),
-      { concurrent: 2 },
+      { concurrent: 3 },
     );
     expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
   });
@@ -377,7 +350,7 @@ describe("compose", () => {
   test("operators that don't fit each other are rejected", () => {
     const toText = Yielded.map((n: number) => String(n));
     // @ts-expect-error the operator before gives strings
-    Yielded.compose(toText, toText, { concurrent: 2 });
+    Yielded.compose(toText, toText);
   });
 });
 

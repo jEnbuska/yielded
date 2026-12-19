@@ -45,14 +45,7 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
    * later one has its own.
    */
   const stations = orCloseSource(source, () =>
-    createStations(
-      createOperators(operators, {
-        signal,
-        order,
-        // Each runner of an unordered pipeline has its own copy of them.
-        concurrent: order === "unordered" ? 1 : concurrent,
-      }),
-    ),
+    createStations(createOperators(operators, { signal, order })),
   );
   /** Takes the items through the operators, with up to `concurrent` runners. */
   const crew = getCrew(order)({

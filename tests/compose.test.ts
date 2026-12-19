@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { Yielded, type ICreateOperator } from "../src/index.ts";
 import { gathered, later, tracked } from "./utils.ts";
 
-// Yielded.compose(…operators, { concurrent }): one operator made of several.
+// Yielded.compose(…operators): one operator made of several.
 // Most of these are about the order "unordered": `orders.test.ts` has the others.
 //
 // which has up to `concurrent` copies of them, each with one item at a time.
@@ -66,6 +66,28 @@ describe("the concurrent option of a pipeline", () => {
     // The first three to get to `take`: 10 is read when 20 is ready.
     expect(await result).toEqual([20, 10, 40]);
     expect(log.most).toBe(3);
+  });
+
+  test("counts a callback that still runs after an operator has enough", async () => {
+    const running = { now: 0, most: 0 };
+    const counted = (ms: (n: number) => number) => async (n: number) => {
+      running.most = Math.max(running.most, ++running.now);
+      await later(undefined, ms(n));
+      running.now--;
+      return n;
+    };
+    const result = Yielded(
+      [1, 2, 3, 4, 5, 6],
+      // 2 and 3 are still in it when `take` has 1, and nobody waits for them.
+      Yielded.map(counted((n) => (n === 1 ? 5 : 60))),
+      Yielded.take(1),
+      Yielded.flatMap((n) => [n, n, n]),
+      Yielded.map(counted(() => 20)),
+      { concurrent: 3 },
+    ).toArray();
+    expect(await result).toEqual([1, 1, 1]);
+    // Their runners are busy until they answer: one is left for the rest.
+    expect(running.most).toBe(3);
   });
 
   test("goes with a signal", async () => {
@@ -141,9 +163,7 @@ describe("the concurrent option of a pipeline", () => {
 
 describe("a composed operator", () => {
   test("starts from the beginning in each pipeline, and each time it's in one", async () => {
-    const firstTwo = Yielded.compose(Yielded.take<number>(2), {
-      concurrent: [2, "unordered"],
-    });
+    const firstTwo = Yielded.compose(Yielded.take<number>(2));
     expect(
       await Yielded([1, 2, 3], firstTwo, { concurrent: 2 }).toArray(),
     ).toEqual([1, 2]);
@@ -153,6 +173,36 @@ describe("a composed operator", () => {
     expect(
       await Yielded([7, 8, 9], firstTwo, firstTwo, { concurrent: 2 }).toArray(),
     ).toEqual([7, 8]);
+  });
+
+  test("takes no options: `concurrent` is the pipeline's", () => {
+    const create = Yielded.compose as (...rest: unknown[]) => unknown;
+    const double = Yielded.map((n: number) => n * 2);
+    expect(() => create(double, { concurrent: 2 })).toThrow(TypeError);
+    expect(() => create(double, { concurrent: 2 })).toThrow(
+      "it takes only operators",
+    );
+    expect(() => create(double, undefined)).toThrow(TypeError);
+  });
+
+  test("is run by a pipeline, and can't be created by itself", () => {
+    const composed = Yielded.compose(Yielded.map((n: number) => n * 2));
+    const { signal } = new AbortController();
+    expect(() => composed({ signal, order: "one-per-step" })).toThrow(
+      "is run by the pipeline it is in",
+    );
+  });
+
+  test("gives its operators the pipeline's order, however deep it is", () => {
+    const deep = Yielded.compose(
+      Yielded.compose(Yielded.batch((group: number[]) => group.length < 2)),
+    );
+    expect(() => Yielded([], deep, { concurrent: 2 })).toThrow(
+      'it runs in the order "many-per-step"',
+    );
+    expect(() =>
+      Yielded([], deep, { concurrent: [2, "one-per-step"] }),
+    ).not.toThrow();
   });
 
   test("takes arguments from a function around it", async () => {
@@ -169,13 +219,9 @@ describe("a composed operator", () => {
 describe("a callback's Promise in a concurrent one", () => {
   test("gives each item as it settles, not in the source's order", async () => {
     const { mapper } = slow((n) => n);
-    const result = Yielded(
-      [30, 10, 20],
-      Yielded.compose(Yielded.map(mapper), {
-        concurrent: [3, "unordered"],
-      }),
-      { concurrent: 3 },
-    ).toArray();
+    const result = Yielded([30, 10, 20], Yielded.compose(Yielded.map(mapper)), {
+      concurrent: [3, "unordered"],
+    }).toArray();
     expect(await result).toEqual([10, 20, 30]);
   });
 
@@ -183,10 +229,8 @@ describe("a callback's Promise in a concurrent one", () => {
     const { mapper, log } = slow();
     const result = Yielded(
       [1, 2, 3, 4, 5, 6, 7],
-      Yielded.compose(Yielded.map(mapper), {
-        concurrent: [3, "unordered"],
-      }),
-      { concurrent: 3 },
+      Yielded.compose(Yielded.map(mapper)),
+      { concurrent: [3, "unordered"] },
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(log.most).toBe(3);
@@ -194,13 +238,9 @@ describe("a callback's Promise in a concurrent one", () => {
 
   test("starts the next item as soon as one settles", async () => {
     const { mapper, log } = slow((n) => (n === 1 ? 40 : 5));
-    const result = Yielded(
-      [1, 2, 3, 4],
-      Yielded.compose(Yielded.map(mapper), {
-        concurrent: [2, "unordered"],
-      }),
-      { concurrent: 2 },
-    ).toArray();
+    const result = Yielded([1, 2, 3, 4], Yielded.compose(Yielded.map(mapper)), {
+      concurrent: [2, "unordered"],
+    }).toArray();
     expect(await result).toEqual([2, 3, 4, 1]);
     expect(log.most).toBe(2);
   });
@@ -212,23 +252,18 @@ describe("a callback's Promise in a concurrent one", () => {
     expect(log.most).toBe(1);
   });
 
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose has no runners of its own, so no more of its items are in work than the pipeline has runners.
-  test.fails("reads the source no more than `count` items ahead", async () => {
+  test("reads the source no more than `count` items ahead", async () => {
     const { source, log } = tracked();
     const { mapper } = slow();
     const result = Yielded(
       source,
-      Yielded.compose(Yielded.map(mapper), {
-        concurrent: [3, "unordered"],
-      }),
+      Yielded.compose(Yielded.map(mapper)),
       Yielded.take(1),
       { concurrent: 2 },
     ).toArray();
     expect(await result).toEqual([1]);
-    // 3 for the block, and one more once the pipeline has the first: it has
-    // 2 runners, and holds up to 2 items of its own.
-    expect(log).toEqual({ reads: 4, closed: true });
+    // The pipeline holds 2 items, and `take` has enough with the first.
+    expect(log).toEqual({ reads: 2, closed: true });
   });
 
   test("`count` is for the block, however many of its operators give a Promise", async () => {
@@ -239,9 +274,8 @@ describe("a callback's Promise in a concurrent one", () => {
         Yielded.map(mapper),
         Yielded.filter((n) => n !== 3),
         Yielded.map(mapper),
-        { concurrent: [2, "unordered"] },
       ),
-      { concurrent: 2 },
+      { concurrent: [2, "unordered"] },
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2, 4, 5, 6]);
     expect(log.most).toBe(2);
@@ -256,49 +290,10 @@ describe("a callback's Promise in a concurrent one", () => {
     };
     await Yielded(
       [40, 5],
-      Yielded.compose(Yielded.map(step("first")), Yielded.map(step("second")), {
-        concurrent: [2, "unordered"],
-      }),
-      { concurrent: 2 },
+      Yielded.compose(Yielded.map(step("first")), Yielded.map(step("second"))),
+      { concurrent: [2, "unordered"] },
     ).consume();
     expect(order).toEqual(["first 5", "second 5", "first 40", "second 40"]);
-  });
-
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose has no runners of its own, so no more of its items are in work than the pipeline has runners.
-  test.fails("an operator after the block is called by the pipeline's runners, not the block's", async () => {
-    const inside = slow();
-    const after = slow();
-    const result = Yielded(
-      [1, 2, 3, 4],
-      Yielded.compose(Yielded.map(inside.mapper), {
-        concurrent: [4, "unordered"],
-      }),
-      Yielded.map(after.mapper),
-      { concurrent: 2 },
-    ).toArray();
-    expect((await result).toSorted()).toEqual([1, 2, 3, 4]);
-    expect(inside.log.most).toBe(4);
-    expect(after.log.most).toBeLessThanOrEqual(2);
-  });
-
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails("a block inside an ordered block has its own count, whatever the count around it", async () => {
-    const { mapper, log } = slow();
-    const numbers = Array.from({ length: 12 }, (_, index) => index);
-    const result = Yielded(
-      numbers,
-      Yielded.compose(
-        Yielded.compose(Yielded.map(mapper), {
-          concurrent: [2, "unordered"],
-        }),
-        { concurrent: 3 },
-      ),
-      { concurrent: 2 },
-    ).toArray();
-    expect((await result).toSorted((a, b) => a - b)).toEqual(numbers);
-    expect(log.most).toBe(2);
   });
 
   test("works over an async source", async () => {
@@ -308,13 +303,9 @@ describe("a callback's Promise in a concurrent one", () => {
       yield 20;
     })();
     const { mapper, log } = slow((n) => n);
-    const result = Yielded(
-      source,
-      Yielded.compose(Yielded.map(mapper), {
-        concurrent: [3, "unordered"],
-      }),
-      { concurrent: 3 },
-    ).toArray();
+    const result = Yielded(source, Yielded.compose(Yielded.map(mapper)), {
+      concurrent: [3, "unordered"],
+    }).toArray();
     expect(await result).toEqual([10, 20, 30]);
     expect(log.most).toBe(3);
   });
@@ -322,22 +313,14 @@ describe("a callback's Promise in a concurrent one", () => {
 
 describe("a concurrent block", () => {
   test("gives what its operators give, with and without a Promise", async () => {
-    const result = Yielded(
-      [1, 2],
-      Yielded.compose(
-        Yielded.map((n) => n * 2),
-        { concurrent: [3, "unordered"] },
-      ),
-      { concurrent: 2 },
-    ).toArray();
+    const result = Yielded([1, 2], Yielded.compose(Yielded.map((n) => n * 2)), {
+      concurrent: [3, "unordered"],
+    }).toArray();
     expect(await result).toEqual([2, 4]);
     const awaited = await Yielded(
       [1, 2],
-      Yielded.compose(
-        Yielded.map((n) => later(n * 2)),
-        { concurrent: [3, "unordered"] },
-      ),
-      { concurrent: 2 },
+      Yielded.compose(Yielded.map((n) => later(n * 2))),
+      { concurrent: [3, "unordered"] },
     ).toArray();
     expect(awaited.toSorted((a, b) => a - b)).toEqual([2, 4]);
   });
@@ -346,10 +329,8 @@ describe("a concurrent block", () => {
     const { mapper } = slow((n) => n);
     const result = Yielded(
       [30, 10, 20],
-      Yielded.compose(Yielded.map(mapper), gathered<number>(), {
-        concurrent: [3, "unordered"],
-      }),
-      { concurrent: 3 },
+      Yielded.compose(Yielded.map(mapper), gathered<number>()),
+      { concurrent: [3, "unordered"] },
     ).toArray();
     expect(await result).toEqual([[10, 20, 30]]);
   });
@@ -363,10 +344,8 @@ describe("a concurrent block", () => {
       const { mapper, log } = slow();
       const result = Yielded(
         [1, 2, 3, 4, 5, 6],
-        Yielded.compose(create(mapper), {
-          concurrent: [3, "unordered"],
-        }),
-        { concurrent: 3 },
+        Yielded.compose(create(mapper)),
+        { concurrent: [3, "unordered"] },
       ).toArray();
       expect((await result).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
       expect(log.most).toBe(3);
@@ -376,11 +355,8 @@ describe("a concurrent block", () => {
   test("gives the items an async filter keeps, as it answers", async () => {
     const result = Yielded(
       [40, 15, 20, 5],
-      Yielded.compose(
-        Yielded.filter((n) => later(n !== 20, n)),
-        { concurrent: [4, "unordered"] },
-      ),
-      { concurrent: 4 },
+      Yielded.compose(Yielded.filter((n) => later(n !== 20, n))),
+      { concurrent: [4, "unordered"] },
     ).toArray();
     expect(await result).toEqual([5, 15, 40]);
   });
@@ -390,10 +366,8 @@ describe("a concurrent block", () => {
     const { mapper } = slow();
     const result = Yielded(
       source,
-      Yielded.compose(Yielded.map(mapper), Yielded.take(2), {
-        concurrent: [3, "unordered"],
-      }),
-      { concurrent: 2 },
+      Yielded.compose(Yielded.map(mapper), Yielded.take(2)),
+      { concurrent: [3, "unordered"] },
     ).toArray();
     expect((await result).toSorted()).toEqual([1, 2]);
     // One for each of the three, and at most one that was asked for before
@@ -407,11 +381,8 @@ describe("a concurrent block", () => {
   test("with nothing to await runs every item through one copy", async () => {
     const result = Yielded(
       ["a", "b", "c"],
-      Yielded.compose(
-        Yielded.map((text, index) => `${index}:${text}`),
-        { concurrent: [3, "unordered"] },
-      ),
-      { concurrent: 2 },
+      Yielded.compose(Yielded.map((text, index) => `${index}:${text}`)),
+      { concurrent: [3, "unordered"] },
     ).toArray();
     expect(await result).toEqual(["0:a", "1:b", "2:c"]);
   });
@@ -421,9 +392,7 @@ describe("a concurrent block", () => {
     const result = Yielded(
       source,
       Yielded.map((n) => n * 10),
-      Yielded.compose(Yielded.map(later), {
-        concurrent: [2, "unordered"],
-      }),
+      Yielded.compose(Yielded.map(later)),
       Yielded.take(3),
       { concurrent: 2 },
     ).toArray();
@@ -435,9 +404,7 @@ describe("a concurrent block", () => {
     const { source, log } = tracked();
     const result = Yielded(
       source,
-      Yielded.compose(Yielded.map(later), {
-        concurrent: [3, "unordered"],
-      }),
+      Yielded.compose(Yielded.map(later)),
       Yielded.take(0),
       { concurrent: 2 },
     ).toArray();
@@ -446,24 +413,20 @@ describe("a concurrent block", () => {
   });
 
   test.each([0, -1, 1.5, 51, NaN])(
-    "throws a RangeError at once for a count of %s",
+    "the pipeline around it throws a RangeError at once for a count of %s",
     (count) => {
       const create = () =>
-        Yielded.compose(Yielded.take(1), { concurrent: count });
+        Yielded([], Yielded.compose(Yielded.take(1)), { concurrent: count });
       expect(create).toThrow(RangeError);
       expect(create).toThrow("{ concurrent }");
-      expect(() => Yielded([], { concurrent: count })).toThrow(RangeError);
     },
   );
 
   test("with a count of 1 keeps the source's order", async () => {
     const { mapper, log } = slow((n) => 10 - n);
-    const result = Yielded(
-      [1, 2, 3],
-      Yielded.compose(Yielded.map(mapper), {
-        concurrent: 1,
-      }),
-    ).toArray();
+    const result = Yielded([1, 2, 3], Yielded.compose(Yielded.map(mapper)), {
+      concurrent: 1,
+    }).toArray();
     expect(await result).toEqual([1, 2, 3]);
     expect(log.most).toBe(1);
   });
@@ -478,16 +441,12 @@ describe("the copies of a block share what an operator remembers", () => {
   const blocks = [
     [
       "a block",
-      (operator: ICreateOperator<any>) =>
-        Yielded.compose(wait(), operator, { concurrent: [3, "unordered"] }),
+      (operator: ICreateOperator<any>) => Yielded.compose(wait(), operator),
     ],
     [
       "a block in a block",
       (operator: ICreateOperator<any>) =>
-        Yielded.compose(
-          Yielded.compose(wait(), operator, { concurrent: [2, "unordered"] }),
-          { concurrent: 2 },
-        ),
+        Yielded.compose(Yielded.compose(wait(), operator)),
     ],
   ] as [string, (operator: ICreateOperator<any>) => ICreateOperator<any>][];
   const shares = async (
@@ -506,10 +465,7 @@ describe("the copies of a block share what an operator remembers", () => {
       await run(Yielded.mapPairwise((a: number, b: number) => [a, b])),
     ).toHaveLength(8);
   };
-  test.each(blocks.slice(0, 1))("in %s", shares);
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails.each(blocks.slice(1))("in %s", shares);
+  test.each(blocks)("in %s", shares);
 });
 
 describe("a composed operator among a pipeline's own operators", () => {
@@ -530,7 +486,7 @@ describe("a composed operator among a pipeline's own operators", () => {
       };
       const result = Yielded(
         [1, 2, 3, 4, 5, 6, 7, 8, 9],
-        Yielded.compose(Yielded.map(failAtNine), { concurrent: inner }),
+        Yielded.compose(Yielded.map(failAtNine)),
         Yielded.map((n: number, index) => later([n, index])),
         { concurrent: outer },
       );
@@ -552,10 +508,7 @@ describe("a composed operator among a pipeline's own operators", () => {
     const result = Yielded(
       [1, 2, 3, 4, 5, 6, 7, 8, 9],
       Yielded.map(failAtNine),
-      Yielded.compose(
-        Yielded.map((n: number) => later(n, 5)),
-        { concurrent: 2 },
-      ),
+      Yielded.compose(Yielded.map((n: number) => later(n, 5))),
       { concurrent: 2 },
     );
     const given: number[] = [];
@@ -592,7 +545,6 @@ describe("a composed operator among a pipeline's own operators", () => {
           started.push(n);
           return later(n, 5);
         }),
-        { concurrent: [3, "unordered"] },
       ),
       Yielded.take(2),
       { concurrent: 2 },
@@ -712,9 +664,7 @@ describe("a composed operator among a pipeline's own operators", () => {
       ]);
     });
 
-    // Fails with a compose as a generator (#421's prototype):
-    // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-    test.fails("run in a block that 2 runners run, with operators after it", async () => {
+    test("run in a block that 2 runners run, with operators after it", async () => {
       const result = Yielded(
         [1, 2],
         Yielded.compose(twice()),
@@ -725,9 +675,7 @@ describe("a composed operator among a pipeline's own operators", () => {
       expect(await result.toArray()).toEqual([1, 10, 2, 20]);
       const nested = Yielded(
         [[1], [2, 3]],
-        Yielded.compose(Yielded.compose(flat(), { concurrent: 2 }), {
-          concurrent: 2,
-        }),
+        Yielded.compose(Yielded.compose(flat())),
         slowly(),
         slowly(),
         { concurrent: 2 },
@@ -850,49 +798,6 @@ describe("a composed operator among a pipeline's own operators", () => {
     });
   });
 
-  describe("with a count above 1, where one runner runs it", () => {
-    const double = Yielded.map((n: number) => n * 2);
-    const inner = Yielded.compose(double, { concurrent: 2 });
-    const message = "compose: { concurrent: 2 } needs more than one runner";
-
-    test("throws in a pipeline without `concurrent`, when `Yielded(…)` is called", () => {
-      const { source, log } = tracked();
-      expect(() => Yielded(source, inner)).toThrow(TypeError);
-      expect(() => Yielded(source, double, inner, double)).toThrow(message);
-      expect(log.reads).toBe(0);
-    });
-
-    test("throws in a composed operator without `concurrent`", () => {
-      expect(() =>
-        Yielded([1], Yielded.compose(inner), { concurrent: 3 }),
-      ).toThrow(message);
-    });
-
-    test('throws in an "unordered" one, where each runner has its own copy of it', () => {
-      expect(() =>
-        Yielded([1], inner, { concurrent: [3, "unordered"] }),
-      ).toThrow(message);
-      expect(() =>
-        Yielded([1], Yielded.compose(inner, { concurrent: [3, "unordered"] }), {
-          concurrent: 2,
-        }),
-      ).toThrow(message);
-    });
-
-    test("runs with 2 runners around it, and with a count of 1 anywhere", async () => {
-      const alone = Yielded.compose(double);
-      expect(await Yielded([1, 2], inner, { concurrent: 2 }).toArray()).toEqual(
-        [2, 4],
-      );
-      expect(await Yielded([1, 2], alone).toArray()).toEqual([2, 4]);
-      expect(
-        await Yielded([1, 2], alone, {
-          concurrent: [2, "unordered"],
-        }).toArray(),
-      ).toHaveLength(2);
-    });
-  });
-
   test("the pipeline's own operators before and after it share the pipeline's count", async () => {
     const own = { running: 0, most: 0 };
     const counted = () =>
@@ -917,80 +822,6 @@ describe("a composed operator among a pipeline's own operators", () => {
   });
 });
 
-describe("a block reads and gives", () => {
-  /** Notes each read, and what comes out. */
-  const noted = (items: number[]) => {
-    const log: string[] = [];
-    const source = (function* () {
-      for (const item of items) {
-        log.push(`read ${item}`);
-        yield item;
-      }
-    })();
-    return { log, source, out: Yielded.tap((n) => log.push(`out ${n}`)) };
-  };
-
-  // Fails with a compose as a generator (#421's prototype):
-  // the items in a compose are among those the pipeline holds, so it reads no further ahead for them.
-  test.fails("the next item as soon as there is room for it, and not before", async () => {
-    const { log, source, out } = noted([30, 10, 50, 70, 90]);
-    const result = Yielded(
-      source,
-      Yielded.compose(
-        Yielded.map((n) => later(n, n)),
-        Yielded.filter((n) => n !== 10),
-        Yielded.map((n) => later(n)),
-        { concurrent: [2, "unordered"] },
-      ),
-      out,
-      Yielded.take(2),
-      { concurrent: 2 },
-    ).toArray();
-    expect(await result).toEqual([30, 50]);
-    expect(log).toEqual([
-      "read 30",
-      "read 10",
-      "read 50", // once 10 is left out
-      "out 30",
-      "read 70",
-      "out 50",
-      // The pipeline has 2 runners, and holds up to 2 items of its own: it
-      // reads this one while 50 waits to be read.
-      "read 90",
-    ]);
-  });
-
-  // Fails with a compose as a generator (#421's prototype):
-  // the items in a compose are among those the pipeline holds, so it reads no further ahead for them.
-  test.fails("gives what is ready before it reads more", async () => {
-    const { log, source, out } = noted([1, 2, 3, 4, 5]);
-    const gate = later(undefined, 5);
-    const result = Yielded(
-      source,
-      Yielded.compose(
-        // 1 and 2 are ready at once, and the others later.
-        Yielded.map((n: number) => (n > 2 ? later(n, n) : gate.then(() => n))),
-        { concurrent: [2, "unordered"] },
-      ),
-      out,
-      Yielded.take(3),
-      { concurrent: 2 },
-    ).toArray();
-    expect(await result).toEqual([1, 2, 3]);
-    expect(log).toEqual([
-      "read 1",
-      "read 2",
-      "out 1",
-      "out 2",
-      "read 3",
-      "read 4",
-      "out 3",
-      // While 3 waits to be read: the pipeline holds up to 2 of its own.
-      "read 5",
-    ]);
-  });
-});
-
 describe("an error in a concurrent one", () => {
   const error = new Error("rejected");
 
@@ -1004,9 +835,8 @@ describe("an error in a concurrent one", () => {
           if (n === 2) throw error;
           return n;
         }),
-        { concurrent: [2, "unordered"] },
       ),
-      { concurrent: 2 },
+      { concurrent: [2, "unordered"] },
     );
     expect(await pipeline.next()).toEqual({ done: false, value: 1 });
     await expect(pipeline.next()).rejects.toBe(error);
@@ -1022,9 +852,8 @@ describe("an error in a concurrent one", () => {
           started.push(n);
           return n === 2 ? Promise.reject(error) : later(n, 20);
         }),
-        { concurrent: [2, "unordered"] },
       ),
-      { concurrent: 2 },
+      { concurrent: [2, "unordered"] },
     ).toArray();
     await expect(result).rejects.toBe(error);
     expect(log.closed).toBe(true);
@@ -1032,9 +861,7 @@ describe("an error in a concurrent one", () => {
     expect(started).toEqual([1, 2]);
   });
 
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails("a source that fails isn't taken for one that ended", async () => {
+  test("a source that fails isn't taken for one that ended", async () => {
     const groups: number[][] = [];
     const failing = (function* () {
       yield 1;
@@ -1046,9 +873,7 @@ describe("an error in a concurrent one", () => {
         Yielded.compose(
           gathered<number>(),
           Yielded.tap((group) => groups.push(group)),
-          { concurrent: [2, "unordered"] },
         ),
-        { concurrent: 2 },
       ),
       { concurrent: 2 },
     ).toArray();
@@ -1065,9 +890,8 @@ describe("an error in a concurrent one", () => {
         [1, 2, 3],
         Yielded.compose(
           Yielded.map((n) => later(n, n).then(() => Promise.reject(error))),
-          { concurrent: [3, "unordered"] },
         ),
-        { concurrent: 2 },
+        { concurrent: [3, "unordered"] },
       ).toArray();
       await expect(result).rejects.toBe(error);
       await later(undefined, 20);
@@ -1087,9 +911,8 @@ describe("an error in a concurrent one", () => {
           if (n === 2) throw error;
           return n;
         }),
-        { concurrent: [2, "unordered"] },
       ),
-      { concurrent: 2 },
+      { concurrent: [2, "unordered"] },
     ).toArray();
     await expect(result).rejects.toBe(error);
     expect(log.closed).toBe(true);
@@ -1097,9 +920,7 @@ describe("an error in a concurrent one", () => {
 });
 
 describe("an error before a composed operator that has enough", () => {
-  // Fails with a compose as a generator (#421's prototype):
-  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
-  test.fails("is nobody's while the end is still on its way out of that operator", async () => {
+  test("is nobody's while the end is still on its way out of that operator", async () => {
     // `take(2)` returns in a composed operator inside another. The end then
     // goes through what is after it, one moment at a time, and the error of
     // item 3, which was begun ahead, has to wait for that.
@@ -1110,19 +931,13 @@ describe("an error before a composed operator that has enough", () => {
           if (n === 3) throw new Error("failed at 3");
           return n;
         }),
-        { concurrent: 2 },
       ),
       Yielded.compose(
         Yielded.compose(
           Yielded.take<number>(2),
           Yielded.map((n: number) => later(n, 5)),
-          { concurrent: [2, "one-per-step"] },
         ),
-        Yielded.compose(
-          Yielded.map((n: number) => n),
-          { concurrent: [2, "one-per-step"] },
-        ),
-        { concurrent: [3, "one-per-step"] },
+        Yielded.compose(Yielded.map((n: number) => n)),
       ),
       { concurrent: [2, "one-per-step"] },
     );

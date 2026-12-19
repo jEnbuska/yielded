@@ -13,7 +13,7 @@ The first command builds the library, which the playground imports as an install
 
 - **The code** in the middle is the pipeline, and it runs as written, with the real `Yielded`. Every change runs it again.
 - **The functions** on the left are what an operator is given: mappers, predicates, `flatMap` mappers, pairwise mappers and `batch` predicates, sync and async. Drag one into the code, or click it to add it at the end. It gets the operator that fits it, which the line lets you change. What an async one returns is awaited before the next operator gets it.
-- **`compose(…)`** is a block that other lines are dragged into, with its own `concurrent`.
+- **`compose(…)`** is a block that other lines are dragged into. It is a name for them: the pipeline runs them as if they were written out.
 - **A function of your own** is added at the bottom of the list, and stays in the browser's storage.
 - **The timeline** at the bottom has a row for the source, for each operator with a function, and for what the pipeline gives. A bar is one call. A dashed box after it says that what it gave was ready, but the next operator took it only later.
 

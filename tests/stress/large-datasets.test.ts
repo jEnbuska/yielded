@@ -32,13 +32,8 @@ describe("large datasets", () => {
   test("fifty thousand items through a concurrent block", async () => {
     const result = await Yielded(
       naturals(50_000),
-      Yielded.compose(
-        Yielded.map((n) => Promise.resolve(n)),
-        {
-          concurrent: [10, "unordered"],
-        },
-      ),
-      { concurrent: 2 },
+      Yielded.compose(Yielded.map((n) => Promise.resolve(n))),
+      { concurrent: [10, "unordered"] },
     ).sumBy((n) => n);
     expect(result).toBe((50_000 * 50_001) / 2);
   });

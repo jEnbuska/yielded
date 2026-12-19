@@ -27,10 +27,8 @@ export type Step = {
   fn?: string;
   /** Of `take`, `drop` and `dropLast`. */
   count?: number;
-  /** Of `compose`. */
+  /** Of `compose`: the operators it is made of. */
   steps?: Step[];
-  concurrent?: number;
-  order?: Order | "";
 };
 
 export const sources = {
@@ -100,24 +98,20 @@ export const stepOfFn = (fn: Fn): Step => ({
 export const stepOfOperator = (operator: OperatorName): Step => ({
   id: newId(),
   operator,
-  ...(operator === "compose" ? { steps: [], concurrent: 2, order: "" } : {}),
+  ...(operator === "compose" ? { steps: [] } : {}),
   ...(accepts[operator].length === 0 && operator !== "flat"
     ? { count: 2 }
     : {}),
 });
 
-/** The `concurrent` option as it is written. */
-const concurrentCode = (count = 1, order: Order | "" = "") =>
-  order ? `[${count}, "${order}"]` : `${count}`;
+/** The `concurrent` option as `Yielded` takes it. */
 const concurrentOf = (count = 1, order: Order | "" = "") =>
   order ? ([count, order] as const) : count;
 
 /** A step as the code it stands for, on one line. */
 function stepCode(step: Step): string {
   const { operator, fn, count } = step;
-  if (operator === "compose") {
-    return `compose(…, { concurrent: ${concurrentCode(step.concurrent, step.order)} })`;
-  }
+  if (operator === "compose") return "compose(…)";
   return `${operator}(${fn ?? (operator === "flat" ? "" : count)})`;
 }
 
@@ -182,7 +176,7 @@ type Lane = {
   label: string;
   /** How many `compose` it is in. */
   depth: number;
-  /** The option of the `compose` it is in. */
+  /** Set for one that is in a `compose`. */
   inside?: string;
 };
 export type Run = {
@@ -296,10 +290,8 @@ export async function runPipeline(
     steps.map((step) => {
       const { operator } = step;
       if (operator === "compose") {
-        const option = concurrentCode(step.concurrent, step.order);
         return operators.compose!(
-          ...build(step.steps ?? [], depth + 1, `compose, ${option}`),
-          { concurrent: concurrentOf(step.concurrent, step.order) },
+          ...build(step.steps ?? [], depth + 1, "compose"),
         );
       }
       let created: unknown;
