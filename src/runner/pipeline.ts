@@ -3,7 +3,7 @@ import { getCrew, type ICrew } from "../crews/crew.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import { createOperators, splitOptions } from "./options.ts";
 import type { IOperatorInput } from "./protocol.ts";
-import { createResult } from "./result.ts";
+import { pipelineMethods } from "./result.ts";
 import { isIterator, openSource } from "./source.ts";
 
 /**
@@ -176,7 +176,8 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     running = result.catch(ignoreError);
     return result;
   };
-  return createResult({
+  // Its own `next` and `return`, with the resolvers behind them.
+  return Object.assign(Object.create(pipelineMethods), {
     next: () => inTurn(next),
     return: () =>
       inTurn(async () => {

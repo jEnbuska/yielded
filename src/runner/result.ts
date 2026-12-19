@@ -1,5 +1,5 @@
-// What `Yielded(…)` returns: the pipeline, which is an async iterator, with
-// the resolvers as its methods.
+// What every pipeline `Yielded(…)` returns has besides its own `next` and
+// `return`: it is an async iterator, with the resolvers as its methods.
 import {
   toArray,
   toLast,
@@ -42,7 +42,7 @@ const resolvers = {
   consume,
 };
 
-/** The pipeline itself, as `run` makes it. */
+/** The pipeline itself, as `createPipeline` makes it. */
 type IPipeline = {
   next(): Promise<IteratorResult<unknown, undefined>>;
   return(): Promise<IteratorResult<unknown, undefined>>;
@@ -67,7 +67,8 @@ const methodOf = (resolver: IResolver) =>
     }
   };
 
-const prototype: object = {
+/** The prototype of a pipeline. Its own `next` and `return` are on itself. */
+export const pipelineMethods: object = {
   [Symbol.asyncIterator]() {
     return this;
   },
@@ -81,7 +82,3 @@ const prototype: object = {
     ]),
   ),
 };
-
-// The pipeline's own `next` and `return` are the result's: nothing wraps it.
-export const createResult = (pipeline: IPipeline): unknown =>
-  Object.assign(Object.create(prototype), pipeline);
