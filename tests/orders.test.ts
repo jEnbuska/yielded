@@ -331,7 +331,7 @@ describe('order: "many-per-step"', () => {
     }
   });
 
-  test("an operator gets no more copies than it has items at once", async () => {
+  test("an operator has a copy for each of its concurrent, whatever it gets", async () => {
     let copies = 0;
     const counted: ICreateOperator<number> = () =>
       async function* () {
@@ -342,10 +342,15 @@ describe('order: "many-per-step"', () => {
     await Yielded(source, counted, waiting(), {
       concurrent: [8, "many-per-step"],
     }).consume();
-    // A copy that only passes its item on is in a call for a moment all the
-    // same, so the next item gets a copy of its own if it comes meanwhile.
-    expect(copies).toBeGreaterThan(0);
-    expect(copies).toBeLessThan(8);
+    // They are all started before the first item is read.
+    expect(copies).toBe(8);
+    copies = 0;
+    await Yielded([1], counted, { concurrent: [8, "many-per-step"] }).consume();
+    expect(copies).toBe(8);
+    // With one item at a time there is one.
+    copies = 0;
+    await Yielded(source, counted, waiting()).consume();
+    expect(copies).toBe(1);
   });
 });
 

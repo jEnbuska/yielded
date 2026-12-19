@@ -113,11 +113,12 @@ describe("the runner reads only what the last operator needs", () => {
     expect(trace).toEqual([]);
     expect(await pipeline.toArray()).toEqual([20]);
     expect(trace).toEqual([
-      // Each starts with the first read, and asks for an item.
-      "map READ",
-      "later READ",
-      "filter READ",
+      // Each starts with the first read, the last one first, and asks for
+      // an item.
       "take READ",
+      "filter READ",
+      "later READ",
+      "map READ",
       // 1, which the filter leaves out. An operator asks for its next item
       // as soon as the one it gave is taken, but the source is read only
       // when everything after it has nothing. `later` awaits its Promise

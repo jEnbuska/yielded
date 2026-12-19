@@ -20,14 +20,10 @@ type IStation = {
   work: IAnyOperator[];
   /** Its generators that want an item. */
   idle: IAnyOperator[];
-  /** Its generators that haven't asked for their first item yet. */
-  starting: IAnyOperator[];
   /** A block has a crew of its own, which takes items while it has others. */
   crew?: ICrew;
   /** A block: the items it was given and hasn't given on. */
   inside: number;
-  /** It needs no more generators: one has returned, or there can be only one. */
-  hasEnough: boolean;
   /** It has returned by itself, so it takes no more items. */
   hasReturned: boolean;
   /** No more items will come to it. */
@@ -49,8 +45,7 @@ type ITurn = { call: () => Promise<void> } | { tidy: () => void };
 
 const END: IOperatorInput = { done: true, value: undefined };
 
-const countOf = ({ work, idle, starting }: IStation) =>
-  work.length + idle.length + starting.length;
+const countOf = ({ work, idle }: IStation) => work.length + idle.length;
 /**
  * What a generator wrote, or failed with, until that is taken. One with an
  * item and no result is in a call that hasn't answered.
@@ -91,6 +86,9 @@ const failureOf = (station: IStation) => {
   const result = resultOf(station.work[0]);
   return result && "error" in result ? result : undefined;
 };
+/** Whether it still wants its generators started: none has returned or failed. */
+const isStarting = (station: IStation) =>
+  !station.hasReturned && !station.isClosed && !station.work.some(hasFailed);
 const isDone = (station: IStation) => {
   if (station.isClosed) return true;
   if (station.isClosing || station.failure) return false;
@@ -150,10 +148,8 @@ export function createLine({
     run,
     work: [],
     idle: [],
-    starting: [],
     crew: blockOf(run)?.(schedule),
     inside: 0,
-    hasEnough: order === "one-per-step",
     hasReturned: false,
     isEnded: false,
     isClosing: false,
@@ -187,8 +183,7 @@ export function createLine({
     next: () => Promise<IOperatorResult>,
   ) => {
     const station = stations[index]!;
-    const isDropped = () =>
-      isOver || !(station.work.includes(op) || station.starting.includes(op));
+    const isDropped = () => isOver || !station.work.includes(op);
     let wants: "an item" | "nothing more" | undefined;
     try {
       const answer = await next();
@@ -237,11 +232,7 @@ export function createLine({
     return concurrent - awaited.size > (stays ? 1 : 0);
   };
 
-  const inWork = () =>
-    stations.reduce(
-      (sum, { work, starting }) => sum + work.length + starting.length,
-      0,
-    );
+  const inWork = () => stations.reduce((sum, { work }) => sum + work.length, 0);
   /** Whether an item waits in front of a block. */
   const isHeldUp = () =>
     stations.some(
@@ -309,26 +300,16 @@ export function createLine({
     return data;
   };
 
-  /** Starts a generator of operator `index`, up to its first message. */
-  const startAt = (index: number) => {
-    const station = stations[index]!;
-    const op = station.run();
-    station.starting.push(op);
-    void call(index, op, () => op.next());
-  };
-
   /** Drops what those before operator `index` have: nobody gets to it. */
   const closeBefore = (index: number) => {
     if (index > 0) arrived = undefined;
     for (const station of stations.slice(0, index).reverse()) {
-      const { work, idle, starting } = station;
+      const { work, idle } = station;
       station.work = [];
       station.idle = [];
-      station.starting = [];
       for (const op of work) drop(op);
-      for (const op of [...starting, ...idle]) void close(op);
+      for (const op of idle) void close(op);
       station.crew?.close();
-      station.hasEnough = true;
       station.isClosed = true;
     }
   };
@@ -355,19 +336,12 @@ export function createLine({
     wants: "an item" | "nothing more" | undefined,
   ) => {
     const station = stations[index]!;
-    const at = station.starting.indexOf(op);
-    if (at !== -1) {
-      // It has its first message. One that wrote before it read has an item.
-      station.starting.splice(at, 1);
-      if (results.has(op)) station.work.push(op);
-    }
     if (hasFailed(op)) {
       // The items after it are dropped. Those before it go on.
       const later = station.work.splice(station.work.indexOf(op) + 1);
       for (const other of later) drop(other);
       for (const other of station.idle) void close(other);
       station.idle = [];
-      station.hasEnough = true;
       return closeBefore(index);
     }
     // It holds what it wrote until that is taken.
@@ -378,7 +352,6 @@ export function createLine({
     }
     // It wants an item that an operator which has returned doesn't get.
     if (wants === "an item") void close(op);
-    station.hasEnough = true;
     // After the end each one returns in its turn, and may give what it holds.
     if (!station.isEnded && !station.hasReturned) {
       // With one item at a time the operator would have returned by now, so
@@ -390,19 +363,6 @@ export function createLine({
       station.idle = [];
     } else if (countOf(station) > 0) return;
     finish(index);
-  };
-
-  /** Whether it needs another generator, for an item that is there for it. */
-  const needsOne = (index: number) => {
-    const { work, idle, starting, crew, hasEnough, isEnded } = stations[index]!;
-    if (crew || hasEnough || isEnded) return false;
-    const canTake = idle.length > 0 || starting.length > 0;
-    const before = stations[index - 1];
-    const isWaitedFor = !before || hasOutput(before);
-    // The first operator has one for each item the line can hold. The
-    // others can have as many items as there are runners to bring them.
-    const count = before ? work.length + starting.length : inWork();
-    return isWaitedFor && !canTake && count < concurrent;
   };
 
   /**
@@ -451,7 +411,6 @@ export function createLine({
         return { tidy: () => end(index) };
     }
     if (station.isEnded && idle.length > 0) return { tidy: () => end(index) };
-    if (needsOne(index)) return { tidy: () => startAt(index) };
     return undefined;
   };
 
@@ -496,7 +455,8 @@ export function createLine({
    */
   function goOn() {
     isScheduled = false;
-    if (isOver) return;
+    // Before every generator is started, one that isn't looks done.
+    if (isOver || !isBegun) return;
     if (tidy()) resting.shift()?.();
     onReady();
   }
@@ -520,6 +480,31 @@ export function createLine({
       await answered;
     }
   };
+  /**
+   * Starts every generator before any runner, the last operator's first:
+   * each runs up to its first message, which is a READ unless it has
+   * nothing to do. One that returns then needs no item, so nothing before
+   * it is started. The runners find them all waiting for an item.
+   */
+  const start = async () => {
+    const copies = order === "one-per-step" ? 1 : concurrent;
+    for (const [index, station] of [...stations.entries()].reverse()) {
+      if (station.isClosed) break;
+      if (station.crew) {
+        station.crew.begin();
+        continue;
+      }
+      for (let copy = 0; copy < copies && isStarting(station); copy++) {
+        const op = station.run();
+        station.work.push(op);
+        await call(index, op, () => op.next());
+        if (isOver) return;
+      }
+    }
+    isBegun = true;
+    for (let runner = 0; runner < concurrent; runner++) void run();
+    schedule();
+  };
   /** Nothing in it goes on: the runners leave. */
   const stop = () => {
     isOver = true;
@@ -529,13 +514,7 @@ export function createLine({
   };
 
   return {
-    begin() {
-      isBegun = true;
-      stations.forEach(({ crew }, index) =>
-        crew ? crew.begin() : startAt(index),
-      );
-      for (let runner = 0; runner < concurrent; runner++) void run();
-    },
+    begin: () => void start(),
     wantsItem: () =>
       isBegun && !isOver && !arrived && !entrance.isEnded && takesItem(0),
     give(input) {
@@ -574,8 +553,8 @@ export function createLine({
     },
     fail(error) {
       for (const station of stations.toReversed()) {
-        const { work, starting, idle } = station;
-        for (const op of [...work, ...starting, ...idle]) void fail(op, error);
+        const { work, idle } = station;
+        for (const op of [...work, ...idle]) void fail(op, error);
         station.crew?.fail(error);
       }
       stop();
