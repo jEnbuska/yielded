@@ -125,12 +125,10 @@ function createPipelines(
     order,
   }: Pick<IBlock, "concurrent" | "order">) =>
     order === "unordered" ? 1 : concurrent;
-  /** `isForOne`: in a block that one runner runs, or in one inside it. */
   const nodes = (
     enclosing: IYieldedOrder,
     runners: number,
     depth: number,
-    isForOne = false,
   ): INode[] =>
     Array.from({ length: 1 + pick(depth === 0 ? 5 : 3) }, (): INode => {
       if (depth < 2 && pick(10) < 3) {
@@ -142,16 +140,9 @@ function createPipelines(
             ? enclosing
             : (options.order ?? "one-per-step");
         const inside = enclosing === "unordered" ? 1 : runnersOf(options);
-        const isInOne = isForOne || runners === 1;
-        return {
-          compose: nodes(inner, inside, depth + 1, isInOne),
-          ...options,
-        };
+        return { compose: nodes(inner, inside, depth + 1), ...options };
       }
-      // `flat` and `flatMap` throw there: they give more items than they get.
-      const names = Object.keys(kindsIn(enclosing)).filter(
-        (name) => !(isForOne && (name === "flat" || name === "flatMap")),
-      );
+      const names = Object.keys(kindsIn(enclosing));
       return { kind: names[pick(names.length)]!, n: pick(4) };
     });
   return Array.from({ length: count }, () => {
@@ -345,15 +336,15 @@ describe("random pipelines", () => {
   }, 60_000);
 });
 
-describe("`map` and `batch` before, in and after a composed operator", () => {
+describe("`map`, `flatMap` and `batch` before, in and after a composed operator", () => {
   // A group that `batch` gives at the end of the source is an item no call
-  // brought. With one runner it once stopped 1510 of these pipelines, each
+  // brought, and so is each item `flatMap` gives after the first. With one runner it once stopped 1510 of these pipelines, each
   // with a `batch` in the composed operator and two operators after it.
   const around: IKinds = {
     map: () => Yielded.map((item) => later(item)),
     "batch of 1": () => Yielded.batch(() => false),
     "batch of 2": () => Yielded.batch((group) => group.length < 2),
-    "batch of 3": () => Yielded.batch((group) => group.length < 3),
+    "flatMap to 2": () => Yielded.flatMap((item) => [item, item]),
     "batch of all": () => Yielded.batch(() => true),
   };
   /** Every list of `min` to `max` of them. */

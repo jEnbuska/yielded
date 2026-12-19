@@ -80,7 +80,6 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
           signal,
           order,
           concurrent: order === "unordered" ? 1 : concurrent,
-          isComposedForOne: false,
         }),
       ),
       concurrent,

@@ -1,5 +1,4 @@
 import type { ICreateOperator } from "../runner/protocol.ts";
-import { assertIsNotComposedForOne } from "../utils/order.ts";
 
 /** `depth` as `Array.prototype.flat` reads it: 1 by default, `NaN` as 0. */
 function toFlatDepth(depth: number | undefined): number {
@@ -17,8 +16,7 @@ export function flat<T, const Depth extends number = 1>(
   depth?: Depth,
 ): ICreateOperator<T, Awaited<FlatArray<T[], Depth>>> {
   const flatDepth = toFlatDepth(depth);
-  return function createFlat({ isComposedForOne }) {
-    assertIsNotComposedForOne("flat", isComposedForOne);
+  return function createFlat() {
     return function* runFlat() {
       while (true) {
         const next = yield { type: "READ" };

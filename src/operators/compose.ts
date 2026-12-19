@@ -27,8 +27,7 @@ export function compose<TIn, TOut>(
   }
   // Of the options of what it is in, its signal is for the operators in it,
   // and its order only says what theirs is.
-  return function createCompose(options) {
-    const { signal, order: outer, concurrent: runners } = options;
+  return function createCompose({ signal, order: outer, concurrent: runners }) {
     // A runner stays with it while it has an item (`crews/line.ts`). The only
     // one would then never bring it a second item, or never take one out.
     if (concurrent > 1 && runners === 1) {
@@ -45,7 +44,6 @@ export function compose<TIn, TOut>(
         signal,
         order: inner,
         concurrent: inner === "unordered" ? 1 : concurrent,
-        isComposedForOne: options.isComposedForOne || runners === 1,
       }),
     );
     return function* runCompose(self) {

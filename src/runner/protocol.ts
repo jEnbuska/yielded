@@ -45,15 +45,11 @@ export type IYieldedOperator<TIn, TOut = TIn> = Generator<
  * in an "unordered" one is "unordered". `concurrent` is how many runners run
  * the operator: the count of the pipeline or the `compose` around it, and 1
  * in an "unordered" one, where each runner has its own copy of it.
- * `isComposedForOne` says that it is in a `compose` that one runner runs, or
- * in one inside such a `compose`: an operator that can give more items than
- * it gets refuses that (`assertIsNotComposedForOne`).
  */
 type IYieldedOperatorOptions = {
   signal: AbortSignal;
   order: IYieldedOrder;
   concurrent: number;
-  isComposedForOne: boolean;
 };
 
 /**

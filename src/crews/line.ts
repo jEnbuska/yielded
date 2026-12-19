@@ -129,8 +129,9 @@ export function createLine({
    *
    * A runner that is alone stays too: it reads no item and begins nothing
    * before the block. But a block can hold an item that no call brought it,
-   * as one with `batch` does at the end of the source, while the item ahead
-   * still needs a call. Nobody else can make that call, and the block's item
+   * as one with `batch` does at the end of the source, and one with
+   * `flatMap` for each item after the first, while the item ahead still
+   * needs a call. Nobody else can make that call, and the block's item
    * can't get out before it, so the lone runner makes the calls after the
    * block.
    */

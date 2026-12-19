@@ -199,7 +199,7 @@ await Yielded(
 // => ["waited 30", "waited 10", "waited 20"]
 ```
 
-A composed operator with a count above 1 needs a `concurrent` of 2 or more around it, in the pipeline or in the composed operator it is in, and an order other than `"unordered"` there (below). One of those runners stays with it while it has an item, so a single one could never give it a second item. `Yielded(…)` throws a `TypeError` at once otherwise. For the same reason `flat` and `flatMap`, which can give more items than they get, throw in a composed operator that a single runner runs.
+A composed operator with a count above 1 needs a `concurrent` of 2 or more around it, in the pipeline or in the composed operator it is in, and an order other than `"unordered"` there (below). One of those runners stays with it while it has an item, so a single one could never give it a second item. `Yielded(…)` throws a `TypeError` at once otherwise.
 
 Several items can be in the same operator at once, but none goes on to the next operator before an earlier one. So an operator that remembers something, such as `take`, `drop` or a callback's `index`, works as it does with one item at a time, an async predicate included:
 
