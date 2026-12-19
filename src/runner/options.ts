@@ -1,8 +1,12 @@
 // The options of `Yielded(source, …operators, options?)`.
-import { toCountAndOrder } from "../crews/crew.ts";
 import { unpack } from "../operators/compose.ts";
 import { map } from "../operators/map.ts";
-import type { IYieldedOptions, IYieldedOrder } from "../types.ts";
+import type {
+  IYieldedConcurrent,
+  IYieldedOptions,
+  IYieldedOrder,
+} from "../types.ts";
+import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
 import type { ICreateOperator, IRunOperator } from "./protocol.ts";
 import { assertIsAbortSignal, isIterator } from "./source.ts";
@@ -31,7 +35,7 @@ export function splitOptions(rest: unknown[]): {
   const operators = unpack(
     (hasOptions ? rest.slice(0, -1) : rest) as ICreateOperator<any>[],
   );
-  // A crew needs an operator to start at.
+  // A line needs an operator to start at.
   if (operators.length === 0) operators.push(map((item) => item));
   const options = ((hasOptions ? last : undefined) ?? {}) as IYieldedOptions;
   const [concurrent, order] = toCountAndOrder(options.concurrent);
@@ -57,4 +61,37 @@ export function createOperators(
       `An operator must return a function that starts its generator, but got ${describe(run)}`,
     );
   });
+}
+
+const orders: IYieldedOrder[] = ["many-per-step", "one-per-step", "unordered"];
+
+/**
+ * Reads the `concurrent` option into a count and an order:
+ *
+ * - without it, or with a count of 1, one item at a time, which is
+ *   "one-per-step": each operator has one item. Another order with a count of
+ *   1 is refused, because it would say something that isn't so;
+ * - a higher count alone has the order "many-per-step".
+ */
+function toCountAndOrder(
+  concurrent: IYieldedConcurrent = 1,
+): [count: number, order: IYieldedOrder] {
+  const pair: readonly unknown[] = Array.isArray(concurrent)
+    ? concurrent
+    : [concurrent];
+  const [given, order] = pair as [number, IYieldedOrder?];
+  if (order !== undefined && !orders.includes(order)) {
+    const names = orders.map((name) => `"${name}"`);
+    throw new RangeError(
+      `{ concurrent: [count, order] }: order must be one of ${names.join(", ")}, but got ${describe(order)}`,
+    );
+  }
+  const count = toConcurrentCount(given);
+  if (count > 1) return [count, order ?? "many-per-step"];
+  if (order === undefined || order === "one-per-step") {
+    return [count, "one-per-step"];
+  }
+  throw new RangeError(
+    `{ concurrent: [1, "${order}"] }: with a count of 1 the order can only be "one-per-step"`,
+  );
 }

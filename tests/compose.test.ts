@@ -596,7 +596,7 @@ describe("a composed operator among a pipeline's own operators", () => {
 
   describe("flat and flatMap, which give more items than they get, in a block that one runner runs", () => {
     // The block has the second item while the first still needs a call after
-    // it, which the lone runner makes (`crews/line.ts`).
+    // it, which the lone runner makes (`runner/line.ts`).
     const twice = () => Yielded.flatMap((n: number) => [n, n * 10]);
     const flat = () => Yielded.flat<number[]>();
     const slowly = () => Yielded.map((n: number) => later(n, 2));

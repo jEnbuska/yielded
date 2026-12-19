@@ -171,7 +171,7 @@ await Yielded([1, 2]).some(async (n) => n > 1); // a type error
 
 **Changed by decision 14:** the line is still built from runners, by rules 1, 2 and 6. Rules 3 to 5, and everything below about a composed operator's count, are undone.
 
-Decided 2026-12-18, of the traces below and question 4: "Yes you should rebuild it". `src/crews/line.ts` follows rules 1 to 6 of "The rules that give the traces", with **6a**: a `check` starts while the composed operator is full, and none while an item waits for room.
+Decided 2026-12-18, of the traces below and question 4: "Yes you should rebuild it". `src/runner/line.ts` (then `src/crews/line.ts`) follows rules 1 to 6 of "The rules that give the traces", with **6a**: a `check` starts while the composed operator is full, and none while an item waits for room.
 
 - Tests, on the real `Yielded` with a clock: `tests/traces.test.ts` has the traces for `concurrent: 3` and `concurrent: 4` call by call, and `concurrent: 2` by 6a. `tests/stress/random-orders.test.ts` counts the calls made at once in 2000 random pipelines: never more than `concurrent`, nor a composed operator more than its own. The line before the rebuild failed all of these.
 - **One runner kept decision 6**, not rule 5, until decision 12: with `concurrent: 1` the runner made its own calls while the composed operator held an item. Now it stays, as rule 5 says.
@@ -219,7 +219,7 @@ Measured, one runner `A` and the composed operator's runner `a`, with `check` an
 300 ms  done
 ```
 
-- One runner is a line of one, by rules 1 to 6 (`src/crews/line.ts`). The crew that was only for it is gone.
+- One runner is a line of one, by rules 1 to 6 (`src/runner/line.ts`). The crew that was only for it is gone.
 - `Yielded.compose(…, { concurrent })` with a count above 1 throws a `TypeError` where one runner runs it: in a pipeline without `concurrent`, in a composed operator without it, and in an `"unordered"` one, where each runner has its own copy. An operator gets `concurrent` in its options for this.
 - `flat` and `flatMap` run anywhere, one runner included. A throw for them there was built and removed the same day: "parallel 1 should be able to handle operators with flat and flatMap".
 - **One exception to rule 5, for a runner that is alone.** A composed operator can hold an item that no call brought it: the last group of a `batch` at the end of the source, and every item of a `flatMap` after the first. If the item ahead of it still needs a call after the composed operator, only the runner that stays could make it, and the pipeline never ended: 1,510 of 57,660 combinations of `map`, `flatMap` and `batch` hung. So a lone runner makes the calls after a composed operator that holds an item, and still reads nothing and calls nothing before it. For every count this broke four of the traces, so it is for one runner only. `tests/stress/random-orders.test.ts` runs the 57,660 combinations with one runner and with two.
@@ -263,7 +263,7 @@ Yielded(
 
 - There are two messages, `READ` and `WRITE`. An operator awaits an answer it needs (`filter`, `tap`, and `flatMap` for what its mapper returns), and writes anything else as it is: the runner awaits a `Promise` that is written before the next operator reads it, as in decision 8.
 - A line's runners are real: each is a loop that looks for the call furthest down that it can make, makes it and awaits its answer (the maintainer, 2026-12-19: "I think the runners them selfs could probably manage their works them selfs", over shared arrays that "aways assign and check based on indexes"). What they share is the line's `stations`, by the operators' indexes: each operator's generators that want an item, and the items in it with the results that wait. There is no object for a copy of an operator any more. Which runner makes a call can't be seen from outside, so the tests are unchanged.
-- Each crew goes on by itself. Nothing hands turns down from the pipeline, and a composed operator is no generator: the line it is in keeps its crew.
+- Each crew goes on by itself. Nothing hands turns down from the pipeline, and a composed operator is no generator: the line it is in keeps its crew. **Since 2026-12-19** there is no crew: one loop runs the pipeline's lines (`src/runner/pipeline.ts`), and a composed operator is its operators written out (decision 14).
 - **The traces of decision 11 and the one of decision 12 hold call by call**: `tests/traces.test.ts` passes unchanged, with calls ending together and in turns. So do the random pipelines and the 57,660 combinations.
 
 The maintainer was told the costs first, and decided to go on. What is different now:
@@ -338,7 +338,7 @@ With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 8
 ## Open
 
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
-- "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). A crew is still an object with methods and two callbacks, and a line keeps its state in closures. To be rebuilt as plain data with functions over it, with the ordered and the unordered code split early if sharing makes either complex. Not built yet.
+- "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.
 - What decision 14 took away (above) is to be looked at again: "let's try get back to them and see deeper what we want to do since we might have other changes".
 
 ## Before decision 14: a composed operator with a count of its own

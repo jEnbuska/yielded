@@ -97,6 +97,38 @@ describe("the runner reads only what the last operator needs", () => {
     expect(log).toEqual({ reads: 0, returns: 1 });
   });
 
+  test.each([
+    {},
+    { concurrent: 3 },
+    { concurrent: [3, "one-per-step"] },
+    { concurrent: [3, "unordered"] },
+  ] as const)(
+    "take(0) opens the source, reads nothing and returns it, with %j",
+    async (options) => {
+      const log = { opens: 0, reads: 0, returns: 0 };
+      const source: Iterable<number> = {
+        [Symbol.iterator]() {
+          log.opens++;
+          return {
+            next: () => ({ done: false, value: ++log.reads }),
+            return() {
+              log.returns++;
+              return { done: true, value: undefined };
+            },
+          };
+        },
+      };
+      const result = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(0),
+        options,
+      );
+      expect(await result.toArray()).toEqual([]);
+      expect(log).toEqual({ opens: 1, reads: 0, returns: 1 });
+    },
+  );
+
   test("take(0) waits for a source that takes its time to close", async () => {
     const log = { reads: 0, closed: false };
     const source: AsyncIterableIterator<number> = {
