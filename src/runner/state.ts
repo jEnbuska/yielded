@@ -99,26 +99,13 @@ export function failGenerators(stations: IStation[], error: unknown) {
 
 /**
  * That something has changed which the pipeline's loop may act on. Whoever
- * changes something says so with `notify`, and the loop waits for it with
- * `nextChange`: what changes in one go is then acted on once.
+ * changes something resolves `next` with `notify`. The loop awaits it, and
+ * puts a new one in its place before it acts: what changes in one go is
+ * acted on once, and what changes while the loop acts, the next time.
  */
-export type IChanges = { hasChanged: boolean; tell?: () => void };
+export type IChanges = { next: PromiseWithResolvers<void> };
 
-export function notify(changes: IChanges) {
-  changes.hasChanged = true;
-  changes.tell?.();
-}
-
-export const nextChange = (changes: IChanges) =>
-  new Promise<void>((resolve) => {
-    const tell = () => {
-      changes.hasChanged = false;
-      changes.tell = undefined;
-      resolve();
-    };
-    if (changes.hasChanged) tell();
-    else changes.tell = tell;
-  });
+export const notify = (changes: IChanges) => changes.next.resolve();
 
 /**
  * The operators with their generators, and the runners that take items
@@ -134,10 +121,10 @@ export type ILine = {
   /** Closes the source once an operator has enough, in an ordered pipeline. */
   closeSource?: () => Promise<unknown> | undefined;
   changes: IChanges;
-  /** The calls that haven't answered, with what tells the runner of each. */
-  awaited: Map<IAnyOperator, () => void>;
+  /** The calls that haven't answered, each resolved for its runner when it has. */
+  awaited: Map<IAnyOperator, PromiseWithResolvers<void>>;
   /** The runners with nothing to do, the one that has rested longest first. */
-  resting: (() => void)[];
+  resting: PromiseWithResolvers<void>[];
   /** How many runners there are. None starts before there is a call to make. */
   runners: number;
   /**
@@ -145,8 +132,8 @@ export type ILine = {
    * the one that closes the source.
    */
   calls: number;
-  /** Tells whoever waits for `calls` to be 0. */
-  tellQuiet?: () => void;
+  /** Resolved when `calls` is 0, while the start of the line waits for that. */
+  quiet?: PromiseWithResolvers<void>;
   /** An item of the source that no runner has given the first operator yet. */
   arrived?: { value: unknown };
   /** Every generator is started, and those that didn't ask for an item placed. */

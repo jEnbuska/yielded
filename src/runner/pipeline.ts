@@ -22,7 +22,6 @@ import {
   createLine,
   createStations,
   failGenerators,
-  nextChange,
   notify,
   startGenerators,
   type ILine,
@@ -57,7 +56,7 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     // The source's iterator is opened here, and read at the first read. One
     // that is refused throws here, before anything listens.
     ...openSource(source),
-    changes: { hasChanged: false },
+    changes: { next: Promise.withResolvers() },
     lines: [],
     ready: [],
     starting: [],
@@ -124,8 +123,10 @@ async function begin(pipeline: IPipeline) {
 
 /** The one loop: each time something has changed, all that can be done. */
 async function loop(pipeline: IPipeline) {
+  const { changes } = pipeline;
   while (!pipeline.isFinished) {
-    await nextChange(pipeline.changes);
+    await changes.next.promise;
+    changes.next = Promise.withResolvers();
     takeTurns(pipeline);
   }
 }

@@ -71,10 +71,15 @@ const changed = (line: ILine) => {
   if (!line.isOver) notify(line.changes);
 };
 /** Resolves when no call of it is left. */
-const quiet = (line: ILine) =>
-  new Promise<void>((tell) => (line.tellQuiet = tell));
-const rest = (line: ILine) =>
-  new Promise<void>((tell) => line.resting.push(tell));
+const quiet = (line: ILine) => {
+  line.quiet = Promise.withResolvers();
+  return line.quiet.promise;
+};
+const rest = (line: ILine) => {
+  const rested = Promise.withResolvers<void>();
+  line.resting.push(rested);
+  return rested.promise;
+};
 /**
  * There is a call to make: the runner that has rested longest makes it,
  * or a new one, up to `concurrent`. So a line that never has an item, as
@@ -82,14 +87,14 @@ const rest = (line: ILine) =>
  */
 const wake = (line: ILine) => {
   const rested = line.resting.shift();
-  if (rested) return rested();
+  if (rested) return rested.resolve();
   if (line.runners === line.concurrent) return;
   line.runners++;
   void runner(line);
 };
 /** The call is over: its runner looks for the next one. */
 const release = (line: ILine, op: IAnyOperator) => {
-  line.awaited.get(op)?.();
+  line.awaited.get(op)?.resolve();
   line.awaited.delete(op);
 };
 
@@ -131,7 +136,7 @@ async function call(
     // until now, so its runner was busy with it, and the line's
     // callbacks never exceed `concurrent`.
     release(line, op);
-    if (--line.calls === 0) line.tellQuiet?.();
+    if (--line.calls === 0) line.quiet?.resolve();
     changed(line);
   }
   place(line, index, op, wants);
@@ -152,9 +157,10 @@ const give = (line: ILine, index: number, value: unknown) => {
   const station = line.stations[index]!;
   const op = station.idle.shift()!;
   station.work.push(op);
-  const answered = new Promise<void>((tell) => line.awaited.set(op, tell));
+  const answered = Promise.withResolvers<void>();
+  line.awaited.set(op, answered);
   void call(line, index, op, () => op.next(value));
-  return answered;
+  return answered.promise;
 };
 /**
  * Tells operator `index` that no more items come, which is nobody's call.
@@ -203,7 +209,7 @@ const finish = (line: ILine, index: number) => {
       (error: unknown) => void (station.failure = { error }),
     )
     .then(() => {
-      if (--line.calls === 0) line.tellQuiet?.();
+      if (--line.calls === 0) line.quiet?.resolve();
       changed(line);
     });
 };
@@ -368,9 +374,9 @@ export async function startLine(line: ILine) {
 /** Nothing in it goes on: the runners leave. */
 const stop = (line: ILine) => {
   line.isOver = true;
-  for (const tell of line.awaited.values()) tell();
+  for (const answered of line.awaited.values()) answered.resolve();
   line.awaited.clear();
-  for (const tell of line.resting.splice(0)) tell();
+  for (const rested of line.resting.splice(0)) rested.resolve();
 };
 
 const entranceOf = (line: ILine) => line.stations[0]!;
