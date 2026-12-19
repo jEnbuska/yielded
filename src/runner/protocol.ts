@@ -6,32 +6,26 @@ import type { IYieldedOrder } from "../types.ts";
 /** Read the next item for me. I get it back. */
 type ReadOperator = { type: "READ" };
 /**
- * Give `data` to the next operator. A `Promise` is awaited first, so the next
- * operator gets what it resolves to. I'm resumed when it asks for more.
+ * Give `data` to the next operator. I'm resumed once it is taken. A `Promise`
+ * I give all the same is awaited first, so the next operator gets what it
+ * resolves to.
  */
 type WriteOperator<T> = { type: "WRITE"; data: T | PromiseLike<T> };
-/**
- * `data` is what a callback gave me, which may be a `Promise`. I get back
- * what it resolves to, or `data` itself, at once, if it isn't one.
- */
-type ResolveOperator<T> = { type: "RESOLVE"; data: T };
 
 /** What an operator yields to the runner. */
-export type IYieldedHandleNext<TOut> =
-  | ReadOperator
-  | WriteOperator<TOut>
-  | ResolveOperator<any>;
+export type IYieldedHandleNext<TOut> = ReadOperator | WriteOperator<TOut>;
 
 /**
- * One step of a pipeline, running: a sync generator that yields what it needs
- * next. Everything it gives, it yields. It is finished when it returns, which
- * gives nothing, and only then: a bare `yield` is an error.
+ * One step of a pipeline, running: an async generator that yields what it
+ * needs next, and awaits what its callbacks return itself. Everything it
+ * gives, it yields. It is finished when it returns, which gives nothing, and
+ * only then: a bare `yield` is an error.
  *
  * When the source ends, the generator is returned at its `READ`, so a
  * `finally` block is where it yields what it still holds. When the pipeline
  * fails, the error is thrown at its `yield` instead.
  */
-export type IYieldedOperator<TIn, TOut = TIn> = Generator<
+export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
   IYieldedHandleNext<TOut>,
   void,
   TIn
@@ -52,67 +46,50 @@ type IYieldedOperatorOptions = {
   concurrent: number;
 };
 
-/**
- * Wait, for an item if `wantsItem`, or until something inside goes on. I get
- * the item or the end, or `undefined` if it isn't there yet. `isIdle` says that
- * there is nothing in work inside. Only a block says this, so it isn't among
- * the messages for everyone.
- */
-type IWaitOperator = { type: "WAIT"; wantsItem: boolean; isIdle: boolean };
-
-/** How a block and the runner it is in reach each other, between messages. */
-export type IOperatorSelf = {
-  /** The block calls this at once when something in it can go on. */
-  onReady(): void;
-  /**
-   * The runner calls this when it's the block's turn: one of its own runners
-   * goes on. It gives `true` if the block has something to say after that.
-   */
-  goOn?(): boolean;
-  /** A block that holds an item to give: whether it takes one now. */
-  canTake?(): boolean;
-  /** Gives it that item, which goes to what is in it without resuming it. */
-  accept?(input: IOperatorInput): void;
-};
-
-/** Starts one copy of an operator. Only a block needs `self`. */
-export type IRunOperator<TIn, TOut = TIn> = (
-  self: IOperatorSelf,
-) => Generator<IYieldedHandleNext<TOut> | IWaitOperator, void, TIn>;
+/** Starts one copy of an operator. */
+export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
 
 /**
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
  * Each `Yielded(…)` calls it once, so what an operator remembers starts from
- * the beginning every time. What it returns starts a copy of the operator: one
- * in a pipeline, and up to `concurrent` in a `Yielded.compose(…, { concurrent })`, which
- * share what is declared outside the generator.
+ * the beginning every time. What it returns starts a copy of the operator:
+ * one for each item an operator has at once, which share what is declared
+ * outside the generator.
  */
 export type ICreateOperator<TIn, TOut = TIn> = (
   options: IYieldedOperatorOptions,
 ) => IRunOperator<TIn, TOut>;
 
-export type IAnyOperator = ReturnType<IRunOperator<any, any>>;
+export type IAnyOperator = IYieldedOperator<any, any>;
 /** What an operator's generator gives: a message, or that it has finished. */
-export type IOperatorResult = ReturnType<IAnyOperator["next"]>;
+export type IOperatorResult = IteratorResult<IYieldedHandleNext<unknown>, void>;
 
 /** What an operator is given: an item, or that there are no more. */
 export type IOperatorInput = IteratorResult<unknown, undefined>;
 
-/** Stops an operator, and drops what it still has to give. */
-export function close(operator: IAnyOperator) {
-  // One that yields in a `finally` block takes more than one return.
-  while (!operator.return().done);
+/**
+ * Stops an operator, and drops what it still has to give. One that is in the
+ * middle of a callback stops once that has answered.
+ */
+export async function close(operator: IAnyOperator) {
+  try {
+    // One that yields in a `finally` block takes more than one return.
+    while (!(await operator.return()).done);
+  } catch (error) {
+    // It is closed because nobody needs what it has, its error included.
+    ignoreError(error);
+  }
 }
 
 /** Stops an operator because the pipeline failed. */
-export function fail(operator: IAnyOperator, error: unknown) {
+export async function fail(operator: IAnyOperator, error: unknown) {
   try {
-    operator.throw(error);
-    close(operator);
+    await operator.throw(error);
   } catch (closeError) {
     // Most rethrow `error`, which is being reported already.
     ignoreError(closeError);
   }
+  await close(operator);
 }
 
 /** For a message that isn't one of the protocol's, or a bare `yield`. */
@@ -121,6 +98,6 @@ export function unexpectedMessage(message: unknown): TypeError {
     ? `${describe((message as { type?: unknown }).type)} as its type`
     : describe(message);
   return new TypeError(
-    `An operator must yield a READ, WRITE or RESOLVE message, but got ${got}`,
+    `An operator must yield a READ or WRITE message, but got ${got}`,
   );
 }

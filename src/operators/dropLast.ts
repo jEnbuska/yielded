@@ -9,7 +9,7 @@ export function dropLast<T>(count: number): ICreateOperator<T> {
   const size = toCount("dropLast", count);
   return function createDropLast() {
     const held: T[] = [];
-    return function* runDropLast() {
+    return async function* runDropLast() {
       while (true) {
         held.push(yield { type: "READ" });
         if (held.length > size) yield { type: "WRITE", data: held.shift()! };

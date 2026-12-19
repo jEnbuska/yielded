@@ -1,7 +1,6 @@
 // A crew takes items through operators, up to a count at a time, in an order.
 // A pipeline has one, and so has each `Yielded.compose(…)`.
 import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
-import type { ITurn } from "../runner/runner.ts";
 import type { IYieldedConcurrent, IYieldedOrder } from "../types.ts";
 import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
@@ -10,10 +9,13 @@ import { createPool } from "./pool.ts";
 
 export type ICrewOptions = {
   operators: IRunOperator<any>[];
-  /** How many items can be in work at once. */
+  /** How many runners it has: the calls it makes at once. */
   concurrent: number;
   order: IYieldedOrder;
-  /** To be called at once when something can go on that had to wait. */
+  /**
+   * To be called when something has changed that whoever has the crew may
+   * act on: it has an item to give, takes one, has failed or is done.
+   */
   onReady(): void;
   /**
    * To be called when no more items are needed. What it gives is awaited
@@ -22,10 +24,13 @@ export type ICrewOptions = {
   onEnough?(): Promise<unknown> | undefined;
 };
 
-/** Takes items through operators, up to `concurrent` at a time. */
+/**
+ * Takes items through operators, with up to `concurrent` runners. It goes on
+ * by itself: each call an operator answers lets its runners look for work.
+ */
 export type ICrew = {
-  /** What to do next: what the operator furthest down can do. */
-  nextTurn(): ITurn | undefined;
+  /** Starts the operators. Nothing in it runs before. */
+  begin(): void;
   /** Whether it takes an item, or the end, now. */
   wantsItem(): boolean;
   give(input: IOperatorInput): void;
@@ -33,8 +38,10 @@ export type ICrew = {
   output(): { data: unknown } | { error: unknown } | undefined;
   /** Takes that item. */
   take(): void;
-  /** Whether it has nothing in work, and only waits for an item. */
+  /** Whether it has no item, and only waits for one. */
   isIdle(): boolean;
+  /** Whether an operator in it has failed, so it takes no new item. */
+  hasFailed(): boolean;
   /** Whether all of it has returned. */
   isDone(): boolean;
   close(): void;
@@ -47,12 +54,11 @@ const crews = {
   unordered: createPool,
 };
 
-export function startCrew(options: ICrewOptions): ICrew {
-  // One runner is a line of one, whatever the order: the same rules for
-  // every count (the maintainer's decision).
-  if (options.concurrent === 1) return createLine(options);
-  return crews[options.order](options);
-}
+/**
+ * What creates the crew for an order. One runner is a line of one: a count
+ * of 1 has the order "one-per-step".
+ */
+export const getCrew = (order: IYieldedOrder) => crews[order];
 
 /**
  * Reads the `concurrent` option into a count and an order:

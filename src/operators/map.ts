@@ -11,11 +11,10 @@ export function map<TIn, TOut>(
   assertIsCallback("map", "mapper", mapper);
   return function createMap() {
     let index = 0;
-    return function* runMap() {
+    return async function* runMap() {
       while (true) {
-        const data = mapper(yield { type: "READ" }, index++);
-        // The runner awaits it, which the types can't follow.
-        yield { type: "WRITE", data: data as Awaited<TOut> };
+        const next = yield { type: "READ" };
+        yield { type: "WRITE", data: await mapper(next, index++) };
       }
     };
   };

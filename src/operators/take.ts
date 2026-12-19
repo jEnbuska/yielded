@@ -9,7 +9,7 @@ export function take<T>(count: number): ICreateOperator<T> {
   const size = toCount("take", count);
   return function createTake() {
     let left = size;
-    return function* runTake() {
+    return async function* runTake() {
       while (left > 0) {
         const data = yield { type: "READ" };
         // Counted when the item comes, not when it's asked for: a copy that

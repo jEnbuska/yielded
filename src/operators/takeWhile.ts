@@ -26,7 +26,7 @@ export function takeWhile(
     assertIsOnePerStep("takeWhile", order);
     let index = 0;
     let isStopped = false;
-    return function* runTakeWhile() {
+    return async function* runTakeWhile() {
       while (!isStopped) {
         const data = yield { type: "READ" };
         // Another copy may have stopped it during the read.

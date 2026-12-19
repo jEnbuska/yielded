@@ -11,7 +11,7 @@ import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
 import type { IYieldedCompose, IYieldedSignatures } from "./overloads.ts";
-import { runPipeline } from "./runner/pipeline.ts";
+import { createPipeline } from "./runner/pipeline.ts";
 
 const yieldedOperators = {
   /** Gives what `mapper(item, index)` returns for each item. */
@@ -76,6 +76,6 @@ const yieldedOperators = {
 export type IYielded = IYieldedSignatures & typeof yieldedOperators;
 
 export const Yielded: IYielded = Object.assign(
-  runPipeline as IYieldedSignatures,
+  createPipeline as IYieldedSignatures,
   yieldedOperators,
 );

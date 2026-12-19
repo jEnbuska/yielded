@@ -1,6 +1,6 @@
-import { runBlock } from "../crews/block.ts";
-import { startCrew } from "../crews/crew.ts";
-import { splitOptions } from "../runner/options.ts";
+import { asBlock } from "../crews/block.ts";
+import { getCrew } from "../crews/crew.ts";
+import { createOperators, splitOptions } from "../runner/options.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 import { assertIsCallback } from "../utils/callback.ts";
 
@@ -39,22 +39,13 @@ export function compose<TIn, TOut>(
     // it, so nothing in it gets its items in order, whatever its own order.
     const inner = outer === "unordered" ? outer : order;
     // Once, so that the copies share what an operator remembers.
-    const copies = operators.map((operator) =>
-      operator({
-        signal,
-        order: inner,
-        concurrent: inner === "unordered" ? 1 : concurrent,
-      }),
+    const copies = createOperators(operators, {
+      signal,
+      order: inner,
+      concurrent: inner === "unordered" ? 1 : concurrent,
+    });
+    return asBlock((onReady) =>
+      getCrew(order)({ operators: copies, concurrent, order, onReady }),
     );
-    return function* runCompose(self) {
-      const { onReady } = self;
-      const crew = startCrew({
-        operators: copies,
-        concurrent,
-        order,
-        onReady,
-      });
-      yield* runBlock(crew, self);
-    };
   };
 }

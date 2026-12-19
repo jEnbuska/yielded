@@ -1,7 +1,7 @@
-// A pipeline: its source, its signal, and whose turn it is.
-import { startCrew, type ICrew } from "../crews/crew.ts";
+// A pipeline: its source, its signal, and its reader.
+import { getCrew, type ICrew } from "../crews/crew.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
-import { splitOptions } from "./options.ts";
+import { createOperators, splitOptions } from "./options.ts";
 import type { IOperatorInput } from "./protocol.ts";
 import { createResult } from "./result.ts";
 import { isIterator, openSource } from "./source.ts";
@@ -11,11 +11,12 @@ import { isIterator, openSource } from "./source.ts";
  * the operators, up to `concurrent` at a time.
  *
  * `next()` asks for an item, and nothing runs before the first one. From
- * there on `takeTurns` lets one operator go on at a time, always the furthest
- * down that can, and the source is read when nothing else can go on. With one
+ * there on the crew goes on by itself, and `takeTurns` does the pipeline's
+ * part each time the crew says something has changed: it gives the reader the
+ * crew's item, and the crew an item of the source when it takes one. With one
  * item at a time, the next one is begun only when it's asked for.
  */
-export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
+export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   const { operators, concurrent, order, signal } = splitOptions(rest);
 
   /** The `next()` that is running. */
@@ -25,6 +26,7 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
   /** An item of the source, until the crew takes it. The end stays. */
   let arrived: IOperatorInput | undefined;
   let isSourceBusy = false;
+  let isBegun = false;
   let isFinished = false;
   let isScheduled = false;
   /** An error from between two calls of `next()`. The later one gives it. */
@@ -45,10 +47,7 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
           continue;
         }
         if (crew.isDone()) return end();
-        const turn = crew.nextTurn();
-        if (turn) {
-          turn.take();
-        } else if (arrived && crew.wantsItem()) {
+        if (arrived && crew.wantsItem()) {
           crew.give(arrived);
           if (!arrived.done) arrived = undefined;
         } else if (!arrived && crew.wantsItem() && !isSourceBusy) {
@@ -64,8 +63,7 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
       stop(error);
     }
   };
-  // Not at once: what settles at the same time is then known too, and the
-  // furthest down of it goes first.
+  // Not at once: what the crew says in one go is then acted on once.
   const schedule = () => {
     if (isScheduled) return;
     isScheduled = true;
@@ -73,15 +71,13 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
   };
 
   const crew = start(source, () =>
-    startCrew({
-      operators: operators.map((operator) =>
+    getCrew(order)({
+      operators: createOperators(operators, {
+        signal,
+        order,
         // Each runner of an unordered pipeline has its own copy of them.
-        operator({
-          signal,
-          order,
-          concurrent: order === "unordered" ? 1 : concurrent,
-        }),
-      ),
+        concurrent: order === "unordered" ? 1 : concurrent,
+      }),
       concurrent,
       order,
       onReady: schedule,
@@ -133,6 +129,8 @@ export function runPipeline(source: unknown, ...rest: unknown[]): unknown {
     signal.throwIfAborted();
     if (isFinished) return { done: true, value: undefined };
     // Only now, so that nothing is begun before it's asked for.
+    if (!isBegun) crew.begin();
+    isBegun = true;
     if (isGiven) crew.take();
     isGiven = false;
     reading = Promise.withResolvers();

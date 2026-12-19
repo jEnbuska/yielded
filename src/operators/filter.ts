@@ -17,10 +17,10 @@ export function filter<T>(
   assertIsCallback("filter", "predicate", predicate);
   return function createFilter() {
     let index = 0;
-    return function* runFilter() {
+    return async function* runFilter() {
       while (true) {
         const data = yield { type: "READ" };
-        if (yield { type: "RESOLVE", data: predicate(data, index++) }) {
+        if (await predicate(data, index++)) {
           yield { type: "WRITE", data };
         }
       }

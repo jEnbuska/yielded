@@ -6,7 +6,7 @@ export function drop<T>(count: number): ICreateOperator<T> {
   const size = toCount("drop", count);
   return function createDrop() {
     let left = size;
-    return function* runDrop() {
+    return async function* runDrop() {
       // Counted before the read, so that copies drop the first ones read.
       while (left-- > 0) yield { type: "READ" };
       while (true) {

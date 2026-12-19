@@ -22,7 +22,7 @@ export function batch<T>(
     let nextIndex = 0;
     let group: T[] = [];
     let copies = 0;
-    return function* runBatch() {
+    return async function* runBatch() {
       copies++;
       try {
         while (true) {

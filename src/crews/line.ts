@@ -1,53 +1,82 @@
-import {
-  isIdle,
-  isReady,
-  startCopy,
-  wantsItem,
-  type ICopy,
-} from "../runner/copy.ts";
+import { startCopy, type ICopy } from "../runner/copy.ts";
 import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
+import { blockOf } from "./block.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
 
-/** An operator in the line. */
+/** An operator in the line, with what it has of the items. */
 type IStation = {
   run: IRunOperator<any>;
   /** Copies with an item, in the order of the items. */
   busy: ICopy[];
-  /** Copies that need one. */
+  /** Copies that want one. */
   free: ICopy[];
-  /** A block takes items while it has others, so one copy of it is enough. */
-  block?: ICopy;
+  /** A block has a crew of its own, which takes items while it has others. */
+  crew?: ICrew;
   /** A block: the items it was given and hasn't given on. */
   inside: number;
   /** It needs no more copies: one has returned, or there can be only one. */
   hasEnough: boolean;
-  /** A copy has returned, so the operator takes no more items. */
+  /** It has returned by itself, so it takes no more items. */
   hasReturned: boolean;
   /** No more items will come to it. */
   isEnded: boolean;
+  /** It has returned, but isn't done before what `onEnough` gave is. */
+  isClosing: boolean;
+  /** It was closed, because nobody gets to what it has. */
+  isClosed: boolean;
+  /** The error of its block, or of what `onEnough` gave. */
+  failure?: { error: unknown };
 };
 
 /**
- * One of the line's runners. It makes one call at a time of the callbacks of
- * the line's own operators. Who makes a call can't be seen from outside.
+ * One of the line's runners. It makes one call at a time of the line's own
+ * operators, and `calling` has who is in which. Who makes a call can't be
+ * seen from outside.
  */
 type IRunner = { name: string };
 
-const copiesOf = ({ block, busy, free }: IStation) => [
-  ...(block ? [block] : []),
-  ...busy,
-  ...free,
-];
-/** The only one that can hand an item on to the next operator. */
-const firstOf = ({ block, busy }: IStation) => block ?? busy[0];
+const END: IOperatorInput = { done: true, value: undefined };
+
+const copiesOf = ({ busy, free }: IStation) => [...busy, ...free];
+/** The only copy that can hand an item on to the next operator. */
+const firstOf = ({ busy }: IStation): ICopy | undefined => busy[0];
+/** Whether a copy has an item: all but one that only starts. */
+const hasItem = (copy: ICopy) => copy.hasBegun || copy.state !== "running";
 /** Whether a block has an item: one it was given and hasn't given on. */
-const holdsItem = ({ block }: IStation) => !!block && !isIdle(block);
+const holdsItem = ({ crew }: IStation) => !!crew && !crew.isIdle();
+/**
+ * Whether its block has returned and the line hasn't acted on that yet. A
+ * crew tells the one it is in a moment later, and until then an error from
+ * before the block may be one that nobody gets to.
+ */
+const hasNews = ({ crew, isClosed, hasReturned }: IStation) =>
+  !!crew && !isClosed && !hasReturned && crew.isDone();
 const hasItems = (station: IStation) =>
-  station.busy.length > 0 || holdsItem(station);
-const isDone = (station: IStation) => copiesOf(station).length === 0;
-/** Whether a runner is in its callback, or about to call it. */
-const isCalling = (copy: ICopy) =>
-  copy.state === "awaiting" || (copy.state === "ready" && copy.hasNewItem);
+  station.busy.some(hasItem) || holdsItem(station) || hasNews(station);
+/** What goes on from it next, if it is ready. Only a block gives an error. */
+const outputOf = (station: IStation) => {
+  if (station.crew) return station.crew.output();
+  const first = firstOf(station);
+  return first?.state === "holding" ? { data: first.data } : undefined;
+};
+const hasOutput = (station: IStation) => {
+  const output = outputOf(station);
+  return !!output && "data" in output;
+};
+/** Its error, once every item before that in it has gone on. */
+const failureOf = (station: IStation) => {
+  if (station.isClosed) return undefined;
+  if (station.failure) return station.failure;
+  const output = outputOf(station);
+  if (output && "error" in output) return output;
+  const first = firstOf(station);
+  return first?.state === "failed" ? { error: first.error } : undefined;
+};
+const isDone = (station: IStation) => {
+  if (station.isClosed) return true;
+  if (station.isClosing || station.failure) return false;
+  return station.crew ? station.hasReturned : copiesOf(station).length === 0;
+};
 
 /**
  * The items go from operator to operator in a line, and none overtakes
@@ -60,9 +89,13 @@ const isCalling = (copy: ICopy) =>
  * What the copies of an operator share, such as what `take` has left, is used
  * in the order of the items, so it works as it does with one item at a time.
  *
- * The line has `concurrent` runners, and a callback of its own operators is
- * called by one of them (docs/concurrency-decisions.md has the maintainer's
- * traces these rules come from):
+ * `stations` is what the runners share: each operator's copies, with what
+ * they hold and who is in a call of which. A runner looks for work in it from
+ * the last operator to the first, so the work furthest down goes on first.
+ *
+ * The line has `concurrent` runners, and giving an operator an item is a call
+ * one of them makes and awaits (docs/concurrency-decisions.md has the
+ * maintainer's traces these rules come from):
  *
  * - a runner makes one call at a time, so the line's own calls never exceed
  *   `concurrent`. The one that has been idle longest makes the next;
@@ -80,20 +113,31 @@ export function createLine({
   onReady,
   onEnough,
 }: ICrewOptions): ICrew {
-  const startAt = (station: IStation) =>
-    station.busy.push(startCopy(station.run, onReady));
+  let isScheduled = false;
+  let isBegun = false;
+  /** It was closed or has failed as a whole, so nothing in it goes on. */
+  let isOver = false;
+
+  // Not at once: what answers at the same time is then known too, and the
+  // furthest down of it goes first.
+  const schedule = () => {
+    if (isScheduled || isOver) return;
+    isScheduled = true;
+    queueMicrotask(goOn);
+  };
 
   const stations = operators.map((run): IStation => ({
     run,
     busy: [],
     free: [],
+    crew: blockOf(run)?.(schedule),
     inside: 0,
     hasEnough: order === "one-per-step",
     hasReturned: false,
     isEnded: false,
+    isClosing: false,
+    isClosed: false,
   }));
-  // One that checks something in its generator throws here.
-  stations.forEach(startAt);
   const entrance = stations[0]!;
   const exit = stations.at(-1)!;
 
@@ -101,26 +145,32 @@ export function createLine({
   const idle = Array.from({ length: concurrent }, (_, index): IRunner => ({
     name: `${index + 1}`,
   }));
-  /** The copies whose callback a runner is in. */
+  /** The copies a runner is in a call of. */
   const calling = new Map<ICopy, IRunner>();
   /** Who made a copy's last call, to go on with what that gave. */
   const callers = new WeakMap<ICopy, IRunner>();
 
-  /**
-   * Finds out what has changed since the last turn: a runner whose call has
-   * ended is idle again, at the end of the queue, and a block with nothing
-   * in work is empty, whatever it did with its items.
-   */
-  const settle = () => {
-    for (const [copy, runner] of calling) {
-      if (isCalling(copy)) continue;
-      calling.delete(copy);
-      idle.push(runner);
-    }
-    for (const station of stations) {
-      if (!holdsItem(station)) station.inside = 0;
-    }
+  /** A copy got an item, and a runner calls it with that. */
+  const begin = (copy: ICopy, from?: ICopy) => {
+    // The one that brought the item goes on with it, if it is still idle.
+    const bringer = from && callers.get(from);
+    const at = bringer ? idle.indexOf(bringer) : -1;
+    const [runner] = idle.splice(Math.max(at, 0), 1);
+    calling.set(copy, runner!);
+    callers.set(copy, runner!);
   };
+  /** A copy's call is over: its runner is idle again, last in the queue. */
+  const release = (copy: ICopy) => {
+    const runner = calling.get(copy);
+    if (!runner) return;
+    calling.delete(copy);
+    idle.push(runner);
+  };
+  const drop = (copy: ICopy) => {
+    copy.close();
+    release(copy);
+  };
+
   /**
    * Whether a runner can begin a call at operator `index`. While a block
    * holds an item, the last idle runner stays with it, and makes no call.
@@ -142,26 +192,17 @@ export function createLine({
     );
     return idle.length > (stays ? 1 : 0);
   };
-  /** A copy got an item, and a runner calls its callback with it. */
-  const begin = (copy: ICopy, from?: ICopy) => {
-    // The one that brought the item goes on with it, if it is still idle.
-    const bringer = from && callers.get(from);
-    const at = bringer ? idle.indexOf(bringer) : -1;
-    const [runner] = idle.splice(Math.max(at, 0), 1);
-    calling.set(copy, runner!);
-    callers.set(copy, runner!);
-  };
 
   const inWork = () => stations.reduce((sum, { busy }) => sum + busy.length, 0);
   /** Whether an item waits in front of a block. */
   const isHeldUp = () =>
     stations.some(
       ({ busy }, at) =>
-        !!stations[at + 1]?.block &&
+        !!stations[at + 1]?.crew &&
         busy.some((copy) => copy.state === "holding"),
     );
   const takesItem = (index: number) => {
-    const { block, free } = stations[index]!;
+    const { crew, free } = stations[index]!;
     const before = stations[index - 1];
     // An item of the source is brought by a runner: one that is idle, and
     // needn't stay.
@@ -171,64 +212,89 @@ export function createLine({
     // call for it has it. A later item that an operator gives for the same
     // one, as `flatMap` does, has no runner, and is brought by one that is
     // idle and needn't stay, as an item of the source is.
-    const isBrought = !before || !!before.block || !firstOf(before)!.hasGiven;
-    if (block) return wantsItem(block) && (isBrought || canBegin(index));
+    const isBrought = !before || !!before.crew || !firstOf(before)!.hasGiven;
+    if (crew) return crew.wantsItem() && (isBrought || canBegin(index));
     if (free.length === 0) return false;
-    return !before || canBegin(index, before.block && before);
+    return !before || canBegin(index, before.crew && before);
   };
   /** Gives operator `index` an item, or the end. `from` is the copy it was in. */
   const giveTo = (index: number, input: IOperatorInput, from?: ICopy) => {
     const station = stations[index]!;
-    if (station.block) {
+    if (station.crew) {
       if (!input.done) station.inside++;
-      return station.block.give(input);
+      return station.crew.give(input);
     }
     const copy = station.free.shift()!;
     station.busy.push(copy);
-    copy.give(input);
     // The end is nobody's call.
     if (!input.done) begin(copy, from);
+    copy.give(input);
   };
   /** Takes the item that goes on from operator `index`. */
   const takeFrom = (index: number) => {
     const station = stations[index]!;
-    if (station.block) station.inside--;
-    return firstOf(station)!.take();
+    if (!station.crew) return firstOf(station)!.take();
+    const output = station.crew.output() as { data: unknown };
+    station.inside--;
+    station.crew.take();
+    return output.data;
+  };
+
+  const startAt = (index: number) => {
+    const station = stations[index]!;
+    station.busy.push(startCopy(station.run, (copy) => answered(index, copy)));
   };
 
   /** Drops what those before operator `index` have: nobody gets to it. */
   const closeBefore = (index: number) => {
     for (const station of stations.slice(0, index).reverse()) {
-      for (const copy of copiesOf(station)) copy.close();
-      station.block = undefined;
+      for (const copy of copiesOf(station)) drop(copy);
+      station.crew?.close();
       station.busy = [];
       station.free = [];
       station.hasEnough = true;
+      station.isClosed = true;
     }
   };
-
-  /** Lets a copy go on, and moves it to where it belongs after that. */
-  const goOn = (index: number, copy: ICopy) => {
+  /** Operator `index` has returned, so no more items are needed. */
+  const finish = (index: number) => {
     const station = stations[index]!;
-    copy.goOn();
+    closeBefore(index);
+    const closing = onEnough?.();
+    if (!closing) return;
+    // It is done only after that.
+    station.isClosing = true;
+    closing
+      .then(
+        () => void (station.isClosing = false),
+        (error: unknown) => void (station.failure = { error }),
+      )
+      .then(schedule);
+  };
+
+  /** A call of a copy has answered: moves it to where it belongs after that. */
+  const answered = (index: number, copy: ICopy) => {
+    release(copy);
+    place(index, copy);
+    schedule();
+  };
+  const place = (index: number, copy: ICopy) => {
+    const station = stations[index]!;
     if (copy.state === "failed") {
       // The items after it are dropped. Those before it go on.
       const later = station.busy.splice(station.busy.indexOf(copy) + 1);
-      for (const other of [...later, ...station.free]) other.close();
+      for (const other of [...later, ...station.free]) drop(other);
       station.free = [];
       station.hasEnough = true;
-      closeBefore(index);
+      return closeBefore(index);
     }
-    if (copy.state !== "waiting" && copy.state !== "done") return;
+    if (copy.state !== "free" && copy.state !== "done") return;
     station.busy = station.busy.filter((other) => other !== copy);
-    if (copy.state === "waiting" && !station.hasReturned) {
-      if (copy.isBlock) station.block = copy;
-      else station.free.push(copy);
-      return;
+    if (copy.state === "free" && !station.hasReturned) {
+      return void station.free.push(copy);
     }
     // It wants an item that an operator which has returned doesn't get.
-    if (copy.state === "waiting") copy.close();
-    if (copy === station.block) station.block = undefined;
+    if (copy.state === "free") drop(copy);
     station.hasEnough = true;
     // After the end each copy returns in its turn, and may give what it holds.
     if (!station.isEnded && !station.hasReturned) {
@@ -237,24 +303,19 @@ export function createLine({
       // before it. Those that have an item go on, and what they share tells
       // them whether theirs still counts.
       station.hasReturned = true;
-      for (const other of station.free) other.close();
+      for (const other of station.free) drop(other);
       station.free = [];
-    } else if (!isDone(station)) return;
-    closeBefore(index);
-    const closing = onEnough?.();
-    if (!closing) return;
-    // It is done only after that. Then it gets here again.
-    copy.finishAfter(closing);
-    station.busy.push(copy);
+    } else if (copiesOf(station).length > 0) return;
+    finish(index);
   };
 
   /** Whether it needs another copy, for an item that is there for it. */
   const needsCopy = (index: number) => {
-    const { busy, free, block, hasEnough, isEnded } = stations[index]!;
-    if (block || hasEnough || isEnded) return false;
+    const { busy, free, crew, hasEnough, isEnded } = stations[index]!;
+    if (crew || hasEnough || isEnded) return false;
     const canTake = free.length > 0 || busy.some((copy) => !copy.hasBegun);
     const before = stations[index - 1];
-    const isWaitedFor = !before || firstOf(before)?.state === "holding";
+    const isWaitedFor = !before || hasOutput(before);
     // The first operator has a copy for each item the line can hold. The
     // others can have as many items as there are runners to bring them.
     const count = before ? busy.length : inWork();
@@ -262,88 +323,116 @@ export function createLine({
   };
 
   /**
-   * An operator that got its answer goes on with it, and gives what it then
-   * has, before anything else: nobody looks for other work in between. Only
-   * the first one in an operator, since none overtakes another.
+   * Whether an operator has returned and the last one hasn't yet: the end is
+   * on its way through the line, and it is done once that is there.
    */
-  const answeredTurnAt = (index: number): (() => void) | undefined => {
-    const first = firstOf(stations[index]!);
-    if (!first?.hasAnswer) return undefined;
-    if (first.state === "ready") return () => goOn(index, first);
-    const canPass = first.state === "holding" && index + 1 < stations.length;
-    if (canPass && takesItem(index + 1)) {
-      return () => giveTo(index + 1, nextOf(index), first);
-    }
-    return undefined;
-  };
-  const nextOf = (index: number): IOperatorInput => ({
-    done: false,
-    value: takeFrom(index),
-  });
+  const isEnding = () =>
+    isBegun &&
+    !isDone(exit) &&
+    stations.some((station) => station.hasReturned || isDone(station));
 
-  /** What operator `index` can do, if anything. */
+  /** What can be done at operator `index` now, if anything. */
   const turnAt = (index: number): (() => void) | undefined => {
     const station = stations[index]!;
-    const { block, busy, free } = station;
+    const { crew, free } = station;
     const next = stations[index + 1];
-    const first = firstOf(station);
 
-    if (next && first?.state === "holding" && takesItem(index + 1)) {
-      return () => giveTo(index + 1, nextOf(index), first);
+    if (next && hasOutput(station) && takesItem(index + 1)) {
+      const from = firstOf(station);
+      return () =>
+        giveTo(index + 1, { done: false, value: takeFrom(index) }, from);
     }
     if (next && !next.isEnded && isDone(station)) {
       return () => void (next.isEnded = true);
     }
-    // Those behind the first one only get as far as their callback.
-    const canGoOn = (copy: ICopy) =>
-      isReady(copy) && (copy === first || copy.hasNewItem);
-    const goesOn = block && canGoOn(block) ? block : busy.find(canGoOn);
-    if (goesOn) return () => goOn(index, goesOn);
-    if (block?.isInsideReady) return () => block.goOnInside();
-    if (station.isEnded && (free.length > 0 || wantsItem(block))) {
-      return () => giveTo(index, { done: true, value: undefined });
+    if (crew && !station.isClosed && !station.hasReturned) {
+      if (crew.isDone()) {
+        return () => {
+          station.hasReturned = true;
+          finish(index);
+        };
+      }
+      const failure = station.failure ? undefined : failureOf(station);
+      if (failure) {
+        return () => {
+          station.failure = failure;
+          // The items it gave before go on. Nobody gets to what is before it.
+          closeBefore(index);
+        };
+      }
+      if (station.isEnded && crew.wantsItem()) return () => giveTo(index, END);
     }
-    if (needsCopy(index)) return () => void startAt(station);
+    if (station.isEnded && free.length > 0) return () => giveTo(index, END);
+    if (needsCopy(index)) return () => startAt(index);
     return undefined;
   };
 
+  /** What to do next: what the operator furthest down can do. */
+  const nextTurn = () => {
+    // A block with nothing in work is empty, whatever it did with its items.
+    for (const station of stations) {
+      if (!holdsItem(station)) station.inside = 0;
+    }
+    for (let at = stations.length - 1; at >= 0; at--) {
+      const turn = turnAt(at);
+      if (turn) return turn;
+    }
+    return undefined;
+  };
+  /** Does all that can be done now, and tells whoever has the line. */
+  function goOn() {
+    isScheduled = false;
+    if (isOver) return;
+    for (let turn = nextTurn(); turn; turn = nextTurn()) turn();
+    onReady();
+  }
+
   return {
-    nextTurn() {
-      settle();
-      for (let at = stations.length - 1; at >= 0; at--) {
-        const take = answeredTurnAt(at);
-        if (take) return { at, take };
-      }
-      for (let at = stations.length - 1; at >= 0; at--) {
-        const take = turnAt(at);
-        if (take) return { at, take };
-      }
-      return undefined;
+    begin() {
+      isBegun = true;
+      stations.forEach(({ crew }, index) =>
+        crew ? crew.begin() : startAt(index),
+      );
     },
-    wantsItem() {
-      settle();
-      return !entrance.isEnded && takesItem(0);
-    },
+    wantsItem: () => isBegun && !isOver && !entrance.isEnded && takesItem(0),
     give(input) {
       if (input.done) entrance.isEnded = true;
       else giveTo(0, input);
+      schedule();
     },
     output() {
-      const first = firstOf(exit);
-      if (first?.state === "holding") return { data: first.data };
+      const output = outputOf(exit);
+      if (output && "data" in output) return output;
       if (isDone(exit)) return undefined;
-      const at = stations.findIndex((one) => firstOf(one)?.state === "failed");
+      const at = stations.findIndex(failureOf);
       // An error waits until every item before it is out.
       if (at === -1 || stations.slice(at + 1).some(hasItems)) return undefined;
-      return { error: firstOf(stations[at]!)!.error };
+      return failureOf(stations[at]!);
     },
-    take: () => void takeFrom(stations.length - 1),
-    isIdle: () => !stations.some(hasItems),
-    isDone: () => isDone(exit),
-    close: () => closeBefore(stations.length),
+    take() {
+      takeFrom(stations.length - 1);
+      schedule();
+    },
+    // One that is ending has no item, but may be done in a moment: an
+    // error from before it may then be one that nobody gets to.
+    isIdle: () => !stations.some(hasItems) && !isEnding(),
+    hasFailed: () =>
+      stations.some(
+        (station) =>
+          !!station.failure ||
+          station.busy.some((copy) => copy.state === "failed") ||
+          !!station.crew?.hasFailed(),
+      ),
+    isDone: () => isBegun && isDone(exit),
+    close() {
+      isOver = true;
+      closeBefore(stations.length);
+    },
     fail(error) {
+      isOver = true;
       for (const station of stations.toReversed()) {
         for (const copy of copiesOf(station)) copy.fail(error);
+        station.crew?.fail(error);
       }
     },
   };

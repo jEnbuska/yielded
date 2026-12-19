@@ -32,16 +32,11 @@ export function flatMap<TIn, TOut>(
   assertIsCallback("flatMap", "mapper", mapper);
   return function createFlatMap() {
     let index = 0;
-    return function* runFlatMap() {
+    return async function* runFlatMap() {
       while (true) {
         const next = yield { type: "READ" };
-        // What a RESOLVE gives back isn't an item, which is all the
-        // generator's type knows of.
-        const answer: unknown = yield {
-          type: "RESOLVE",
-          data: mapper(next, index++),
-        };
-        for (const data of toIterable(answer as IFlatMapResult<TOut>)) {
+        const answer = await mapper(next, index++);
+        for (const data of toIterable(answer)) {
           // The runner awaits it too.
           yield { type: "WRITE", data: data as Awaited<TOut> };
         }

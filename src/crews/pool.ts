@@ -1,13 +1,13 @@
-import { createRunner, type IRunner, type ITurn } from "../runner/runner.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
-
-/** A runner with its own copy of the operators. */
-type IWorker = { runner: IRunner };
+import { createLine } from "./line.ts";
 
 /**
  * Several runners, up to `concurrent`, each with its own copy of the operators and
  * one item at a time. None waits for another, so they overtake each other, and
  * what is ready goes out: the order `"unordered"`.
+ *
+ * Each runner is a line of its own with one runner, which goes on by itself.
+ * The pool only looks at what they have when it is asked.
  */
 export function createPool({
   operators,
@@ -15,101 +15,113 @@ export function createPool({
   onReady,
 }: ICrewOptions): ICrew {
   /** Every runner that hasn't returned. */
-  let workers: IWorker[] = [];
+  let workers: ICrew[] = [];
   /** Those with something to give, in the order they were ready. */
-  let ready: IWorker[] = [];
+  let ready: ICrew[] = [];
+  /** Those that haven't asked for their first item yet. */
+  let starting: ICrew[] = [];
   let started = 0;
+  let isBegun = false;
   /** No more items come, or are needed. */
   let isEnded = false;
   let hasFailed = false;
 
   const start = () => {
-    workers.push({ runner: createRunner(operators, onReady) });
+    const worker = createLine({
+      operators,
+      concurrent: 1,
+      order: "one-per-step",
+      onReady,
+    });
+    workers.push(worker);
+    starting.push(worker);
     started++;
-    workers.at(-1)!.runner.ask();
+    worker.begin();
   };
-  // One that checks something in its generator throws here.
-  start();
 
   /** One that takes an item now. */
-  const taker = () => workers.find(({ runner }) => runner.wantsItem());
-  const leave = (leaving: (worker: IWorker) => boolean) => {
+  const taker = () => workers.find((worker) => worker.wantsItem());
+  const leave = (leaving: (worker: ICrew) => boolean) => {
     workers = workers.filter((worker) => !leaving(worker));
   };
 
-  const item = ({ runner }: IWorker) => {
-    const output = runner.output();
-    return output && !output.done ? { data: output.value } : undefined;
-  };
-  /** What a runner gives next: its item, or its error after that. */
-  const outputOf = (worker: IWorker) => item(worker) ?? worker.runner.failure();
-
-  /** Finds out what it has after it went on. */
-  const place = (worker: IWorker) => {
-    const { runner } = worker;
-    if (runner.hasFailed() && !hasFailed) {
+  /** Finds out what a runner has since the pool last looked. */
+  const place = (worker: ICrew) => {
+    if (worker.hasFailed() && !hasFailed) {
       // Its error goes out after what is ready, and nothing else is begun.
       hasFailed = true;
-      const stays = (other: IWorker) =>
-        other === worker || ready.includes(other);
-      for (const other of workers) if (!stays(other)) other.runner.close();
+      const stays = (other: ICrew) => other === worker || ready.includes(other);
+      for (const other of workers) if (!stays(other)) other.close();
       leave((other) => !stays(other));
     }
-    if (outputOf(worker) && !ready.includes(worker)) ready.push(worker);
-    if (runner.hasFailed() || !runner.output()?.done) return;
+    if (worker.output() && !ready.includes(worker)) ready.push(worker);
+    if (worker.hasFailed() || !worker.isDone()) return;
     leave((other) => other === worker);
     // An operator in it has returned by itself, so it needs no new item.
     // The runners that have one go on.
     if (isEnded) return;
     isEnded = true;
     const spare = workers.filter(
-      (other) => other.runner.wantsItem() && !ready.includes(other),
+      (other) => other.wantsItem() && !ready.includes(other),
     );
-    for (const { runner: other } of spare) other.close();
+    for (const other of spare) other.close();
     leave((other) => spare.includes(other));
   };
-  const goOn = (worker: IWorker, turn: ITurn) => {
-    turn.take();
-    place(worker);
+  /**
+   * Looks at every runner, and starts another when all of them are busy with
+   * an item and nothing waits to go out.
+   */
+  const settle = () => {
+    if (!isBegun) return;
+    for (const worker of [...workers]) {
+      if (workers.includes(worker)) place(worker);
+    }
+    starting = starting.filter(
+      (worker) => workers.includes(worker) && !worker.wantsItem(),
+    );
+    const canStart = !isEnded && !hasFailed && started < concurrent;
+    if (canStart && starting.length === 0 && !taker() && !ready[0]) start();
   };
 
-  const output = () => ready[0] && outputOf(ready[0]);
-
   return {
-    nextTurn() {
-      let furthest: { worker: IWorker; turn: ITurn } | undefined;
-      for (const worker of workers) {
-        const turn = worker.runner.nextTurn();
-        if (turn && !(furthest && turn.at <= furthest.turn.at)) {
-          furthest = { worker, turn };
-        }
-      }
-      if (furthest) {
-        const { worker, turn } = furthest;
-        return { at: turn.at, take: () => goOn(worker, turn) };
-      }
-      const canStart = !isEnded && !hasFailed && started < concurrent;
-      if (!canStart || taker() || output()) return undefined;
-      return { at: 0, take: start };
+    begin() {
+      isBegun = true;
+      start();
     },
-    wantsItem: () => !hasFailed && !!taker(),
+    wantsItem() {
+      settle();
+      return !hasFailed && !!taker();
+    },
     give(input) {
       if (input.done) isEnded = true;
-      taker()!.runner.give(input);
+      taker()!.give(input);
     },
-    output,
-    take() {
-      const { runner } = ready.shift()!;
-      runner.take();
-      runner.ask();
+    output() {
+      settle();
+      return ready[0]?.output();
     },
-    isIdle: () => workers.every(({ runner }) => runner.isIdle()),
-    isDone: () => workers.length === 0,
+    take: () => ready.shift()!.take(),
+    isIdle() {
+      settle();
+      return workers.every((worker) => worker.isIdle());
+    },
+    hasFailed() {
+      settle();
+      return hasFailed;
+    },
+    isDone() {
+      settle();
+      return isBegun && workers.length === 0;
+    },
     close() {
-      for (const { runner } of workers) runner.close();
+      for (const worker of workers) worker.close();
+      workers = [];
+      ready = [];
     },
     fail(error) {
-      for (const { runner } of workers) runner.fail(error);
+      for (const worker of workers) worker.fail(error);
+      workers = [];
+      ready = [];
     },
   };
 }

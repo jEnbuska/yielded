@@ -6,10 +6,10 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 
 - [`operators.test.ts`](operators.test.ts): what each operator gives, and what its arguments throw.
 - [`resolvers.test.ts`](resolvers.test.ts): what each resolver returns, and that one that has its answer closes the source.
-- [`runner.test.ts`](runner.test.ts): what the runner itself decides: its sources, what it reads and closes, that a `Promise` is awaited before the next operator reads it, where errors go, that what a caller's own operator can do, and the pipeline as an async iterator.
+- [`runner.test.ts`](runner.test.ts): what the runner itself decides: its sources, what it reads and closes, that a `Promise` is awaited before the next operator reads it, where errors go, what a caller's own operator can do, and the pipeline as an async iterator.
 - [`compose.test.ts`](compose.test.ts): `Yielded.compose(…)`: what it gives without options, using it again, and with `{ concurrent }` the order, how many items are in flight, what its copies share, reading ahead, when it reads and gives, errors.
 - [`orders.test.ts`](orders.test.ts): the order in `concurrent: [count, order]`: what each order gives, and which items overtake which.
-- [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the work furthest down.
+- [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the work furthest down, in one pipeline, and what a composed operator does while the pipeline around it waits.
 - [`traces.test.ts`](traces.test.ts): when each call starts in an ordered pipeline around a composed operator, on a clock that moves only when nothing else can go on: the maintainer's traces of `docs/concurrency-decisions.md`. Its clock ends the calls of one moment together, as the traces are written, or one after another, as real timers do.
 - [`signal.test.ts`](signal.test.ts): the `signal` option.
 - [`types.test.ts`](types.test.ts): the types, with `expectTypeOf` and `@ts-expect-error`. Its pipelines do run, so give them real values.

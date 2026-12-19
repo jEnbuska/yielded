@@ -336,10 +336,12 @@ describe("an operator's arguments", () => {
     throw new RangeError("refused");
   };
   const refusing = () =>
-    function* (): IYieldedOperator<number> {
+    async function* (): IYieldedOperator<number> {
       refuse();
       yield { type: "READ" };
     };
+  // An async generator can't throw when `Yielded(…)` is called: what it
+  // throws before its first `yield` comes with the first read.
   test.each([
     ["on its own", () => refusing],
     [
@@ -347,13 +349,12 @@ describe("an operator's arguments", () => {
       () => Yielded.compose(refusing, { concurrent: [2, "unordered"] }),
     ],
   ])(
-    "an operator that throws at the start %s closes the source it was given",
-    (_where, create) => {
+    "an operator that throws at the start %s rejects the first read, and the source is closed",
+    async (_where, create) => {
       const { source, log } = tracked([1, 2]);
       source.next();
-      expect(() => Yielded(source, create(), { concurrent: 2 })).toThrow(
-        RangeError,
-      );
+      const pipeline = Yielded(source, create(), { concurrent: 2 });
+      await expect(pipeline.toArray()).rejects.toThrow(RangeError);
       expect(log.closed).toBe(true);
     },
   );
@@ -362,18 +363,20 @@ describe("an operator's arguments", () => {
     const errors: unknown[] = [];
     const onError = (error: unknown) => errors.push(error);
     process.on("uncaughtException", onError);
+    process.on("unhandledRejection", onError);
     try {
       const block = Yielded.compose(
         Yielded.map((n: number) => n),
         { concurrent: [2, "unordered"] },
       );
-      expect(() => Yielded([1], block, refusing, { concurrent: 2 })).toThrow(
-        RangeError,
-      );
+      await expect(
+        Yielded([1], block, refusing, { concurrent: 2 }).toArray(),
+      ).rejects.toThrow(RangeError);
       await later(undefined, 5);
       expect(errors).toEqual([]);
     } finally {
       process.off("uncaughtException", onError);
+      process.off("unhandledRejection", onError);
     }
   });
 

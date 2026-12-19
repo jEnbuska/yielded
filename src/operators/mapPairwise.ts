@@ -13,15 +13,13 @@ export function mapPairwise<T, TOut>(
   return function createMapPairwise() {
     /** In an object, because an item can be `undefined`. */
     let previous: { data: T } | undefined;
-    return function* runMapPairwise() {
+    return async function* runMapPairwise() {
       while (true) {
         const next = yield { type: "READ" };
         const before = previous;
         previous = { data: next };
         if (!before) continue;
-        const data = mapper(before.data, next);
-        // The runner awaits it, which the types can't follow.
-        yield { type: "WRITE", data: data as Awaited<TOut> };
+        yield { type: "WRITE", data: await mapper(before.data, next) };
       }
     };
   };

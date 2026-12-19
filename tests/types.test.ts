@@ -491,7 +491,7 @@ describe("what doesn't type-check", () => {
   });
 
   test("an operator that returns an item instead of yielding it", () => {
-    function* returning(): IYieldedOperator<number> {
+    async function* returning(): IYieldedOperator<number> {
       const data = yield { type: "READ" };
       // @ts-expect-error returning only finishes it
       return { type: "WRITE", data };

@@ -1076,3 +1076,35 @@ describe("an error in a concurrent one", () => {
     expect(log.closed).toBe(true);
   });
 });
+
+describe("an error before a composed operator that has enough", () => {
+  test("is nobody's while the end is still on its way out of that operator", async () => {
+    // `take(2)` returns in a composed operator inside another. The end then
+    // goes through what is after it, one moment at a time, and the error of
+    // item 3, which was begun ahead, has to wait for that.
+    const result = Yielded(
+      [1, 2, 3, 4, 5, 6],
+      Yielded.compose(
+        Yielded.map((n: number) => {
+          if (n === 3) throw new Error("failed at 3");
+          return n;
+        }),
+        { concurrent: 2 },
+      ),
+      Yielded.compose(
+        Yielded.compose(
+          Yielded.take<number>(2),
+          Yielded.map((n: number) => later(n, 5)),
+          { concurrent: [2, "one-per-step"] },
+        ),
+        Yielded.compose(
+          Yielded.map((n: number) => n),
+          { concurrent: [2, "one-per-step"] },
+        ),
+        { concurrent: [3, "one-per-step"] },
+      ),
+      { concurrent: [2, "one-per-step"] },
+    );
+    expect(await result.toArray()).toEqual([1, 2]);
+  });
+});

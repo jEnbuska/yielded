@@ -11,10 +11,10 @@ export function tap<T>(
   assertIsCallback("tap", "callback", callback);
   return function createTap() {
     let index = 0;
-    return function* runTap() {
+    return async function* runTap() {
       while (true) {
         const data = yield { type: "READ" };
-        yield { type: "RESOLVE", data: callback(data, index++) };
+        await callback(data, index++);
         yield { type: "WRITE", data };
       }
     };

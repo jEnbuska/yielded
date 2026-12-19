@@ -69,48 +69,6 @@ describe.each(["unordered", "many-per-step"] as const)(
       );
     });
 
-    test.each([
-      ["first", 10],
-      ["last", 0],
-    ])(
-      "when two waits end at once, the one further down goes on first, though it began %s",
-      async (_name, ms) => {
-        const gate = Promise.withResolvers<void>();
-        const log: string[] = [];
-        const gated =
-          (item: number, at: number, wait: number) => async (n: number) => {
-            if (n === item) {
-              await later(undefined, wait);
-              await gate.promise;
-            }
-            return n + at;
-          };
-        const result = Yielded(
-          [1, 2],
-          Yielded.map(gated(2, 0, ms)),
-          Yielded.tap((n) => log.push(`before the block ${n}`)),
-          Yielded.compose(
-            Yielded.map(gated(1, 0, 10 - ms)),
-            Yielded.tap((n) => log.push(`in the block ${n}`)),
-            { concurrent: [2, order] },
-          ),
-          Yielded.tap((n) => log.push(`after the block ${n}`)),
-          { concurrent: 2 },
-        ).toArray();
-        await later(undefined, 30);
-        expect(log.splice(0)).toEqual(["before the block 1"]);
-        gate.resolve();
-        expect(await result).toEqual([1, 2]);
-        expect(log).toEqual([
-          "in the block 1",
-          "after the block 1",
-          "before the block 2",
-          "in the block 2",
-          "after the block 2",
-        ]);
-      },
-    );
-
     test("the items in a block go on while the pipeline's reader is busy", async () => {
       const log: string[] = [];
       const step = (name: string) =>
@@ -202,3 +160,30 @@ describe.each(["unordered", "many-per-step"] as const)(
     });
   },
 );
+
+describe("of the calls that answer at the same time in one pipeline", () => {
+  test("the item further down is given on first", async () => {
+    const gate = Promise.withResolvers<void>();
+    const log: string[] = [];
+    /** Notes its call, and waits at the gate with the item `held`. */
+    const step = (name: string, held: number) =>
+      Yielded.map(async (n: number) => {
+        log.push(`${name} ${n}`);
+        if (n === held) await gate.promise;
+        return n;
+      });
+    const result = Yielded(
+      [1, 2],
+      step("first", 2),
+      step("second", 1),
+      step("third", 0),
+      { concurrent: 2 },
+    ).toArray();
+    await later(undefined, 20);
+    // Item 1 waits in the second operator, and item 2 in the first.
+    expect(log.splice(0).sort()).toEqual(["first 1", "first 2", "second 1"]);
+    gate.resolve();
+    expect(await result).toEqual([1, 2]);
+    expect(log).toEqual(["third 1", "second 2", "third 2"]);
+  });
+});

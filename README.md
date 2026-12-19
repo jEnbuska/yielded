@@ -364,15 +364,14 @@ An error a callback or a source throws, or a `Promise` one of them gives rejects
 
 ## Writing an operator
 
-An operator does its work in a sync generator. The generator yields a message that says what it needs next:
+An operator does its work in an async generator. The generator yields a message that says what it needs next:
 
-| Message                     | Meaning                                                                                                                             |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `{ type: "READ" }`          | read the next item; the `yield` gives it back                                                                                       |
-| `{ type: "WRITE", data }`   | give `data` to the next operator, and go on once that one asks for more; a `Promise` is awaited first                               |
-| `{ type: "RESOLVE", data }` | `data` is what a callback returned, which may be a `Promise`; the `yield` gives back what it resolves to, or `data` itself, at once |
+| Message                   | Meaning                                                                    |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `{ type: "READ" }`        | read the next item; the `yield` gives it back                              |
+| `{ type: "WRITE", data }` | give `data` to the next operator, and go on once it is taken from this one |
 
-So an operator never awaits anything itself. What it writes is awaited for it, and an answer it needs from a callback, such as the one of a predicate, it yields in a `RESOLVE`.
+What a callback returns, the operator awaits itself, as any async function does: `yield { type: "WRITE", data: await mapper(item) }`. A `Promise` it writes all the same is awaited for it, so the next operator never gets one.
 
 Everything it gives, it yields. It is finished when it returns, and the source is closed then; a value it returns is ignored. Anything else it yields, or a bare `yield`, rejects the pipeline with a `TypeError`.
 
@@ -390,7 +389,7 @@ function every<T>(step: number): ICreateOperator<T> {
     // 2. Once for each `Yielded(…)`: what the operator remembers.
     let index = 0;
 
-    return function* () {
+    return async function* () {
       // 3. The work.
       while (true) {
         const data = yield { type: "READ" };
@@ -408,7 +407,7 @@ await Yielded(["f", "g", "h"], everyOther).toArray();
 ```
 
 - **The second level** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets `({ signal, order }) => …`: the pipeline's `signal`, which is always there, and the `order` it runs in, which is `"one-per-step"` with one item at a time. One that can't work in an order throws there, as `batch` does.
-- **The generator** runs once in a pipeline, and up to `count` times side by side in a `Yielded.compose(…, { concurrent: count })`. Those copies share the second level, as they do for the library's own operators. So change what they share in one go, with no `yield` between reading and writing it: another copy can run during a `yield`.
+- **The generator** runs once in a pipeline, and up to `count` times side by side in a `Yielded.compose(…, { concurrent: count })`. Those copies share the second level, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
 - **When a copy returns, the operator is finished**, as it is with one item at a time: none of its copies gets another item, and those that still have one go on. So count an item when it comes, not when you ask for it, as `take` does: a copy that returns then never leaves another one waiting for an item it needs.
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
@@ -416,7 +415,7 @@ When the source ends, the generator is returned at its `READ`, so a `finally` bl
 ```ts
 const withTotal = () => {
   let total = 0;
-  return function* () {
+  return async function* () {
     try {
       while (true) {
         const data = yield { type: "READ" };

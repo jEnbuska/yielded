@@ -84,12 +84,12 @@ export function traced<TIn, TOut>(
 ): ICreateOperator<TIn, TOut> {
   return (options) => {
     const run = operator(options);
-    return function* (self) {
-      const generator = run(self);
-      let result = generator.next();
+    return async function* () {
+      const generator = run();
+      let result = await generator.next();
       while (!result.done) {
         trace.push(`${name} ${result.value.type}`);
-        result = generator.next(yield result.value);
+        result = await generator.next(yield result.value);
       }
       trace.push(`${name} DONE`);
     };
@@ -105,7 +105,7 @@ export function gathered<T>(): ICreateOperator<T, T[]> {
   return function createGathered() {
     const held: T[] = [];
     let copies = 0;
-    return function* runGathered() {
+    return async function* runGathered() {
       copies++;
       try {
         while (true) held.push(yield { type: "READ" });

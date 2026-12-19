@@ -109,34 +109,32 @@ describe("the runner reads only what the last operator needs", () => {
       ),
       traced(trace, "take", Yielded.take<number>(1)),
     );
-    // The first message of each is asked for when `Yielded(…)` is called.
-    expect(trace.splice(0)).toEqual([
+    // Nothing is started before the first read.
+    expect(trace).toEqual([]);
+    expect(await pipeline.toArray()).toEqual([20]);
+    expect(trace).toEqual([
+      // Each starts with the first read, and asks for an item.
       "map READ",
       "later READ",
       "filter READ",
       "take READ",
-    ]);
-    expect(await pipeline.toArray()).toEqual([20]);
-    expect(trace).toEqual([
-      // 1, which the filter leaves out. The Promise `later` writes is awaited
-      // by the runner, with no message of its own. An operator asks for its
-      // next item as soon as the one it gave is taken, but the source is read
-      // only when everything after it has nothing.
+      // 1, which the filter leaves out. An operator asks for its next item
+      // as soon as the one it gave is taken, but the source is read only
+      // when everything after it has nothing. `later` awaits its Promise
+      // itself, and so does the filter its answer: neither is a message.
       "map WRITE",
-      "later WRITE",
       "map READ",
-      "filter RESOLVE",
-      "filter READ",
+      "later WRITE",
       "later READ",
+      "filter READ",
       // 2, which it gives on
       "map WRITE",
-      "later WRITE",
       "map READ",
-      "filter RESOLVE",
-      "filter WRITE",
-      "take WRITE",
-      "filter READ",
+      "later WRITE",
       "later READ",
+      "filter WRITE",
+      "filter READ",
+      "take WRITE",
       "take DONE",
     ]);
     expect(log).toEqual({ reads: 2, closed: true });
@@ -321,7 +319,7 @@ describe("errors reach the caller, and the source is closed", () => {
   test("a source that throws: the error is the caller's, and operators are closed", async () => {
     const operator = { closed: false };
     const closing = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         try {
           while (true) {
             const data = yield { type: "READ" };
@@ -373,14 +371,14 @@ describe("an operator", () => {
       signal,
       order: "one-per-step",
       concurrent: 1,
-    })({ onReady() {} });
+    })();
     expect(() => pipeline([1], called)).toThrow(TypeError);
     expect(() => pipeline([1], called, Yielded.take(1))).toThrow(TypeError);
   });
 
   test("can be one of the caller's own: it reads and writes", async () => {
     const twice = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         while (true) {
           const data = yield { type: "READ" };
           yield { type: "WRITE", data };
@@ -392,7 +390,7 @@ describe("an operator", () => {
 
   test("gives what it holds when the source ends", async () => {
     const yielded = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         const held: number[] = [];
         try {
           while (true) held.push(yield { type: "READ" });
@@ -408,7 +406,7 @@ describe("an operator", () => {
   test("is closed, and gives nothing more, when a later one stops", async () => {
     const log = { closed: false };
     const holding = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         try {
           while (true) {
             yield { type: "WRITE", data: yield { type: "READ" } };
@@ -424,13 +422,13 @@ describe("an operator", () => {
     expect(log.closed).toBe(false);
   });
 
-  test("can await a Promise of its own with RESOLVE", async () => {
+  test("can await a Promise of its own", async () => {
     const waited: unknown[] = [];
     const paused = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         while (true) {
           const data = yield { type: "READ" };
-          waited.push(yield { type: "RESOLVE", data: later(`for ${data}`) });
+          waited.push(await later(`for ${data}`));
           yield { type: "WRITE", data };
         }
       };
@@ -438,22 +436,9 @@ describe("an operator", () => {
     expect(waited).toEqual(["for 1", "for 2"]);
   });
 
-  test("gets back at once what it RESOLVEs, when that isn't a Promise", async () => {
-    const order: string[] = [];
-    const asking = () =>
-      function* (): IYieldedOperator<number> {
-        const data = yield { type: "READ" };
-        queueMicrotask(() => order.push("turn"));
-        order.push(`answer ${yield { type: "RESOLVE", data: "now" }}`);
-        yield { type: "WRITE", data };
-      };
-    await Yielded([1], asking).toArray();
-    expect(order).toEqual(["answer now", "turn"]);
-  });
-
   test("a Promise it WRITEs is awaited before the next operator reads it", async () => {
     const promised = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         while (true) {
           const data = yield { type: "READ" };
           yield { type: "WRITE", data: later(data * 2) };
@@ -471,7 +456,7 @@ describe("an operator", () => {
 
   test("that writes first runs nothing before the pipeline is read", async () => {
     const prepend = () =>
-      function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number> {
         yield { type: "WRITE", data: 0 };
         while (true) yield { type: "WRITE", data: yield { type: "READ" } };
       };
@@ -479,8 +464,9 @@ describe("an operator", () => {
     const tap = () => Yielded.tap((n: number) => seen.push(n));
     const pipeline = Yielded(
       [1],
+      // One copy: each runner of an "unordered" one would write its own 0.
       Yielded.compose(prepend, tap(), {
-        concurrent: [2, "unordered"],
+        concurrent: [2, "one-per-step"],
       }),
       { concurrent: 2 },
     );
@@ -491,10 +477,10 @@ describe("an operator", () => {
 
   test("that yields no message of the protocol rejects with a TypeError", async () => {
     const wrong = (() =>
-      function* () {
+      async function* () {
         yield { type: "NEXT" };
       }) as unknown as ICreateOperator<number>;
-    const message = 'READ, WRITE or RESOLVE message, but got "NEXT"';
+    const message = 'READ or WRITE message, but got "NEXT"';
     await expect(Yielded([1], wrong).toArray()).rejects.toThrow(message);
     await expect(
       Yielded([1], Yielded.compose(wrong, { concurrent: [2, "unordered"] }), {
@@ -507,7 +493,7 @@ describe("an operator", () => {
     const closed: string[] = [];
     const bare = (name: string) =>
       (() =>
-        function* (): Generator<unknown, void, number> {
+        async function* (): AsyncGenerator<unknown, void, number> {
           try {
             yield { type: "WRITE", data: yield { type: "READ" } };
             yield;
@@ -515,7 +501,7 @@ describe("an operator", () => {
             closed.push(name);
           }
         }) as unknown as ICreateOperator<number>;
-    const message = "READ, WRITE or RESOLVE message, but got undefined";
+    const message = "READ or WRITE message, but got undefined";
     const { source, log } = tracked();
     const alone = Yielded(source, bare("alone"));
     expect(await alone.next()).toEqual({ done: false, value: 1 });
@@ -528,7 +514,8 @@ describe("an operator", () => {
         { concurrent: 2 },
       ).toArray(),
     ).rejects.toThrow(message);
-    expect(closed).toEqual(["alone", "concurrent"]);
+    // Each runner of the "unordered" one that had started has its own copy.
+    expect(new Set(closed)).toEqual(new Set(["alone", "concurrent"]));
   });
 });
 
