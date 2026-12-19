@@ -438,7 +438,7 @@ describe("an operator", () => {
 
   test("a Promise it WRITEs is awaited before the next operator reads it", async () => {
     const promised = () =>
-      async function* (): IYieldedOperator<number> {
+      async function* (): IYieldedOperator<number, Promise<number>> {
         while (true) {
           const data = yield { type: "READ" };
           yield { type: "WRITE", data: later(data * 2) };

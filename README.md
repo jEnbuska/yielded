@@ -371,7 +371,7 @@ An operator does its work in an async generator. The generator yields a message 
 | `{ type: "READ" }`        | read the next item; the `yield` gives it back                              |
 | `{ type: "WRITE", data }` | give `data` to the next operator, and go on once it is taken from this one |
 
-What a callback returns, the operator awaits itself, as any async function does: `yield { type: "WRITE", data: await mapper(item) }`. A `Promise` it writes all the same is awaited for it, so the next operator never gets one.
+A `Promise` an operator writes is awaited before the next one reads it, so no operator is given one: `ICreateOperator<TIn, TOut>` writes `TOut`, and the operator after it reads `Awaited<TOut>`. An answer the operator needs itself it awaits, as any async function does: `if (await predicate(item)) yield { type: "WRITE", data: item }`.
 
 Everything it gives, it yields. It is finished when it returns, and the source is closed then; a value it returns is ignored. Anything else it yields, or a bare `yield`, rejects the pipeline with a `TypeError`.
 

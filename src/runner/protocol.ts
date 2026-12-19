@@ -7,17 +7,18 @@ import type { IYieldedOrder } from "../types.ts";
 type ReadOperator = { type: "READ" };
 /**
  * Give `data` to the next operator. I'm resumed once it is taken. A `Promise`
- * I give all the same is awaited first, so the next operator gets what it
- * resolves to.
+ * is awaited first, so the next operator reads what it resolves to:
+ * `Awaited<T>`.
  */
-type WriteOperator<T> = { type: "WRITE"; data: T | PromiseLike<T> };
+type WriteOperator<T> = { type: "WRITE"; data: T };
 
 /** What an operator yields to the runner. */
 export type IYieldedHandleNext<TOut> = ReadOperator | WriteOperator<TOut>;
 
 /**
  * One step of a pipeline, running: an async generator that yields what it
- * needs next, and awaits what its callbacks return itself. Everything it
+ * needs next. It reads `TIn` and writes `TOut`, which may be a `Promise`: an
+ * answer it needs itself, such as a predicate's, it awaits. Everything it
  * gives, it yields. It is finished when it returns, which gives nothing, and
  * only then: a bare `yield` is an error.
  *

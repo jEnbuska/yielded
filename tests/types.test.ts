@@ -173,6 +173,28 @@ describe("operators", () => {
     >();
   });
 
+  test("an operator's type has what it writes, and the next one reads that awaited", () => {
+    const load = Yielded.map(async (n: number) => String(n));
+    expectTypeOf(load).toEqualTypeOf<
+      ICreateOperator<number, Promise<string>>
+    >();
+    const result = Yielded(
+      [1],
+      load,
+      Yielded.tap((text) => expectTypeOf(text).toEqualTypeOf<string>()),
+    );
+    expectTypeOf(result).toEqualTypeOf<IYieldedPipeline<string>>();
+    // The last one's too, for the pipeline's items and for a composed one.
+    expectTypeOf(Yielded([1], load)).toEqualTypeOf<IYieldedPipeline<string>>();
+    const block = Yielded.compose(load, { concurrent: 2 });
+    expectTypeOf(block).toEqualTypeOf<
+      ICreateOperator<number, Promise<string>>
+    >();
+    expectTypeOf(Yielded([1], block, { concurrent: 2 })).toEqualTypeOf<
+      IYieldedPipeline<string>
+    >();
+  });
+
   test("thirty operators, with the options after them", () => {
     const increment = () => Yielded.map((n: number) => n + 1);
     const result = Yielded(

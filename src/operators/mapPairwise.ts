@@ -8,7 +8,7 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  */
 export function mapPairwise<T, TOut>(
   mapper: (previous: T, next: T) => TOut,
-): ICreateOperator<T, Awaited<TOut>> {
+): ICreateOperator<T, TOut> {
   assertIsCallback("mapPairwise", "mapper", mapper);
   return function createMapPairwise() {
     /** In an object, because an item can be `undefined`. */
@@ -19,7 +19,7 @@ export function mapPairwise<T, TOut>(
         const before = previous;
         previous = { data: next };
         if (!before) continue;
-        yield { type: "WRITE", data: await mapper(before.data, next) };
+        yield { type: "WRITE", data: mapper(before.data, next) };
       }
     };
   };
