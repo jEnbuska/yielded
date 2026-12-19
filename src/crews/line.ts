@@ -158,7 +158,10 @@ export function createLine({
   const entrance = stations[0]!;
   const exit = stations.at(-1)!;
 
-  /** Every call of a generator that hasn't answered, a runner's or not. */
+  /**
+   * Every call that hasn't answered: of a generator, a runner's or not, and
+   * the one that closes the source.
+   */
   let calls = 0;
   let tellQuiet: (() => void) | undefined;
   /** Resolves when none of them is left. */
@@ -329,12 +332,16 @@ export function createLine({
     if (!closing) return;
     // It is done only after that.
     station.isClosing = true;
+    calls++;
     closing
       .then(
         () => void (station.isClosing = false),
         (error: unknown) => void (station.failure = { error }),
       )
-      .then(schedule);
+      .then(() => {
+        if (--calls === 0) tellQuiet?.();
+        schedule();
+      });
   };
 
   /** A call has answered: puts the generator where it belongs after that. */
@@ -518,7 +525,8 @@ export function createLine({
       }
     }
     isBegun = true;
-    // The end for those after one that has returned. Each answers by itself.
+    // The end for those after one that has returned, and the source it
+    // closed. Each answers by itself.
     for (;;) {
       if (isOver || tidy() || calls === 0) break;
       await quiet();

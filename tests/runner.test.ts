@@ -97,6 +97,23 @@ describe("the runner reads only what the last operator needs", () => {
     expect(log).toEqual({ reads: 0, returns: 1 });
   });
 
+  test("take(0) waits for a source that takes its time to close", async () => {
+    const log = { reads: 0, closed: false };
+    const source: AsyncIterableIterator<number> = {
+      next: async () => ({ done: false, value: ++log.reads }),
+      async return() {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        log.closed = true;
+        return { done: true, value: undefined };
+      },
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+    };
+    expect(await Yielded(source, Yielded.take(0)).toArray()).toEqual([]);
+    expect(log).toEqual({ reads: 0, closed: true });
+  });
+
   test("an operator before a take(0) is never started", async () => {
     const trace: string[] = [];
     const pipeline = Yielded(

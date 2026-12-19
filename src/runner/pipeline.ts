@@ -36,6 +36,29 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   /** An error from between two calls of `next()`. The later one gives it. */
   let failure: { error: unknown } | undefined;
 
+  /**
+   * The first read begins the pipeline. Nothing has run before it.
+   */
+  const begin = async () => {
+    // 1. Every generator is started, the last operator's first, each up to
+    //    its first READ. That needs no runner, and reads nothing.
+    await crew.start();
+
+    // 2. The simple case: one has returned at once, as `take(0)` does, and
+    //    the pipeline is done. No runner starts and the source is never
+    //    read. It is only returned, and the reader gets the end.
+    if (crew.isDone()) {
+      finish();
+      await closeSource();
+      return;
+    }
+
+    // 3. Otherwise the runners start, and take the items through the
+    //    generators. One that failed at its start has nothing to run:
+    //    `takeTurns` gives its error to the reader.
+    if (!crew.hasFailed()) crew.run();
+  };
+
   const takeTurns = () => {
     isScheduled = false;
     try {
@@ -124,23 +147,6 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     report();
   };
 
-  /**
-   * The first read begins the pipeline, in two steps.
-   *
-   * 1. Every generator is started, the last operator's first, each up to
-   *    its first READ. No runner is needed for that, and nothing is read.
-   * 2. The runners start, and take the items through the generators.
-   *
-   * One that returns at once, as `take(0)` does, needs no item. If the
-   * pipeline is done after the first step, there is no second: no runner
-   * starts and the source is never read. It is closed all the same, as
-   * `takeTurns` does for any pipeline that is done.
-   */
-  const begin = async () => {
-    await crew.start();
-    if (crew.isDone() || crew.hasFailed()) return;
-    crew.run();
-  };
   /** Throws what the pipeline has failed with since the last read. */
   const throwIfFailed = () => {
     if (failure) {
@@ -161,6 +167,7 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
       isBeginning = true;
       await begin();
       isBeginning = false;
+      if (isFinished) return { done: true, value: undefined };
     }
     if (isGiven) crew.take();
     isGiven = false;
