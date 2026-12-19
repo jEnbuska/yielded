@@ -1,0 +1,119 @@
+import type { ICreateOperator } from "../src/index.ts";
+import { Yielded } from "../src/index.ts";
+
+/** A Promise of `value` that resolves after `ms` milliseconds. */
+export const later = <T>(value: T, ms = 1) =>
+  new Promise<T>((resolve) => setTimeout(resolve, ms, value));
+
+/**
+ * A pipeline over `source` and `operators`, however many there are. The
+ * tests that run one case over both sources spread their operators, which the
+ * typed overloads don't take, so this is untyped: `types.test.ts` has the
+ * types.
+ */
+type IPipe = (source: readonly unknown[], ...operators: unknown[]) => any;
+const pipeline = Yielded as unknown as (...args: unknown[]) => any;
+
+/**
+ * The two kinds of source a pipeline can read. `sync` reads the items from an
+ * array, and `async` from an async iterable that takes a while to give each.
+ */
+export const sources: { kind: "sync" | "async"; pipe: IPipe }[] = [
+  {
+    kind: "sync",
+    pipe: (items, ...operators) => pipeline(items, ...operators),
+  },
+  {
+    kind: "async",
+    pipe: (items, ...operators) =>
+      pipeline(
+        (async function* () {
+          for (const item of items) yield await later(item);
+        })(),
+        ...operators,
+      ),
+  },
+];
+
+type ILog = { reads: number; closed: boolean };
+
+/**
+ * A sync source that counts its reads and tells when it's closed, over
+ * `items` or, without them, over 1, 2, 3, … without end.
+ */
+export function tracked<T = number>(items?: Iterable<T>) {
+  const log: ILog = { reads: 0, closed: false };
+  const source = (function* () {
+    try {
+      if (items) {
+        for (const item of items) {
+          log.reads++;
+          yield item;
+        }
+      } else while (true) yield ++log.reads as T;
+    } finally {
+      log.closed = true;
+    }
+  })();
+  return { source, log };
+}
+
+/** The async counterpart of `tracked`. */
+export function trackedAsync<T = number>(items?: Iterable<T>) {
+  const log: ILog = { reads: 0, closed: false };
+  const source = (async function* () {
+    try {
+      if (items) {
+        for (const item of items) {
+          log.reads++;
+          yield item;
+        }
+      } else while (true) yield ++log.reads as T;
+    } finally {
+      log.closed = true;
+    }
+  })();
+  return { source, log };
+}
+
+/** `operator`, with each message it gives the runner written to `trace`. */
+export function traced<TIn, TOut>(
+  trace: string[],
+  name: string,
+  operator: ICreateOperator<TIn, TOut>,
+): ICreateOperator<TIn, TOut> {
+  return (options) => {
+    const run = operator(options);
+    return async function* () {
+      const generator = run();
+      let result = await generator.next();
+      while (!result.done) {
+        trace.push(`${name} ${result.value.type}`);
+        result = await generator.next(yield result.value);
+      }
+      trace.push(`${name} DONE`);
+    };
+  };
+}
+
+/**
+ * One of the caller's own operators that holds every item, and gives them as
+ * one array when the source ends, whatever order it runs in. Its copies hold
+ * them together, and the last one to end gives them.
+ */
+export function gathered<T>(): ICreateOperator<T, T[]> {
+  return function createGathered() {
+    const held: T[] = [];
+    let copies = 0;
+    return async function* runGathered() {
+      copies++;
+      try {
+        while (true) held.push(yield { type: "READ" });
+      } finally {
+        if (--copies === 0 && held.length > 0) {
+          yield { type: "WRITE", data: held };
+        }
+      }
+    };
+  };
+}

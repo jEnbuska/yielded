@@ -1,0 +1,635 @@
+# Concurrency decisions
+
+How a pipeline runs with `concurrent`, decision by decision, each with its code and a timeline. The number of calls an operator or a pipeline makes at once is called its `concurrent` here, as the option is; the titles of some tests call it a count. It is a working document of [#421](https://github.com/jEnbuska/yielded/issues/421), the runner rewrite on `beta`: it records what the maintainer decided and what is still open, and it changes as the design does. A new decision is added here with its date, its code and its timeline, and anything it contradicts is said beside it.
+
+## How to read a timeline
+
+- A box is one call of a callback, with the item's number in it. A dashed box is an item that is ready and waits for the next operator.
+- A timeline is either **measured** or **simulated**, and its title says which.
+  - Measured: the code of `src/`, run on a clock that moves only when every callback waits, so the times are exact. Calls that end at the same moment end one after another, each in a turn of its own, as with real timers. The [playground](../examples/playground) gives the same timelines.
+  - Simulated: the rules written beside it, applied by a script. Nothing in `src/` does it.
+- The letters are runners. `A`, `B` and `C` are the pipeline's, and `a` to `d` those a composed operator had before decision 14. A row is a runner, so a box on row `B` is a call that runner `B` made.
+- The `idle` rows of a simulated timeline show each of the pipeline's runners when it makes no call: it stays with the composed operator, or it is free and has nothing to do.
+- Numbered rows are in measured timelines of an ordered pipeline with `concurrent` above 1. It has no runners today (see [the traces](#the-traces-runners-in-an-ordered-pipeline)): each operator has a copy for each item it holds, and a row is a copy.
+- The callbacks take 20 ms for `check` and `save` and 60 ms for `fetch`, unless a section says otherwise.
+
+## Decided
+
+### 1. `concurrent`: a number and an order
+
+```ts
+Yielded(source, ...operators); // one item at a time
+Yielded(source, ...operators, { concurrent: 3 }); // "many-per-step"
+Yielded(source, ...operators, { concurrent: [3, "one-per-step"] });
+Yielded(source, ...operators, { concurrent: [3, "unordered"] });
+Yielded.compose(...operators, { concurrent: 2 }); // an operator with its own concurrent
+```
+
+- `"many-per-step"` and `"one-per-step"` give the items in the source's order. `"unordered"` gives each as it is ready.
+- `concurrent: 1` is `"one-per-step"`. `[1, "unordered"]` and `[1, "many-per-step"]` throw a `RangeError`: "Throw for both".
+- `compose` replaced `Yielded.concurrent`, and takes other composed operators.
+
+### 2. `batch` and `takeWhile` run only with one item per step
+
+```ts
+// Throws a TypeError.
+Yielded(source, Yielded.takeWhile(isSmall), { concurrent: [3, "unordered"] });
+```
+
+> If we accept order as arg we should throw if batch or takeWhile are ran in a mode that is not supported
+
+Whether they can do more is set aside: "let's look at the last after everything else is stable".
+
+### 3. `mapPairwise` in `"unordered"` pairs whatever comes next
+
+Several runners share what it remembers, so an item can be skipped or paired twice. "I think thats fine for unordered".
+
+### 4. The pipeline's own operators share the pipeline's `concurrent`
+
+```ts
+// Up to 5 calls of `a` and `c` together, not 5 of each.
+Yielded(source, a, Yielded.compose(b), c, { concurrent: 5 });
+```
+
+> That is not correct. It should be 5.
+
+**Since decision 14** `b` is counted with them: up to 5 calls of `a`, `b` and `c` together.
+
+Decided 2026-12-18, after a version that gave the operators before a composed one and those after it 5 calls each. Test: "the pipeline's own operators before and after it share the pipeline's count".
+
+### 5. A composed operator in another multiplies only in `"unordered"`
+
+```ts
+const fetchTwo = Yielded.compose(Yielded.map(fetchUser), {
+  concurrent: 2,
+});
+
+Yielded(ids, fetchTwo, { concurrent: [3, "unordered"] }); // up to 6 fetchUser calls
+Yielded(ids, fetchTwo, { concurrent: 3 }); // up to 2
+```
+
+> 2 fetchUser calls at once is the righty answer
+
+**Undone by decision 14:** a composed operator has no count, so this code throws a `TypeError`.
+
+**Changed by decision 12:** in `"unordered"` each runner has its own copy of the composed operator, and one runner runs that copy, so `fetchTwo` there throws a `TypeError` now. The ordered line holds.
+
+Decided 2026-12-18. In `"unordered"` each of the 3 runners has its own copy of the composed operator. In the ordered orders there is one, which every item goes through. Test: "its count is for each runner of an unordered one around it, so the counts multiply".
+
+### 6. A runner awaits one answer at a time
+
+```ts
+Yielded(
+  ids,
+  Yielded.filter(checkIsExistingUserId),
+  Yielded.compose(Yielded.map(fetchUser), { concurrent: 2 }),
+  Yielded.map(enrichUserDetails),
+);
+```
+
+> I expect we are never resolving filter and map at the same time
+>
+> I expect that when ever receive user from compose we don't initiated filtering next but map
+>
+> If we are mapping and we receive user we will do the mapping of the next user
+>
+> If there is already to 2 fetchUsers ongoing we do not process mapping nor filtering since composed is then considered 1 work
+
+> If filter would yield RESOLVE we wait for it until processing something else. If filter yields WRITE we jump to map
+
+**Undone by decision 14:** a composed operator has no count or runner of its own. The pipeline's one runner makes every call, one at a time.
+
+**Undone by decision 12:** the code above throws a `TypeError` now, since its one runner stays with the composed operator while that has an item, and could never give it a second. With `{ concurrent: 2 }` for the pipeline it runs by the rules of decision 11.
+
+Decided 2026-12-18. The pipeline has one runner, `A`. An answer it waits for inside the composed operator stops that operator's own runner, not `A`, so `A` filters item 2 while user 1 is fetched. Test: "with one item at a time, the pipeline's own operators await one answer at a time".
+
+![One runner filters and enriches one at a time while up to 2 users are fetched](concurrency/one-at-a-time.svg)
+
+**Seen in the playground on 2026-12-18, and fixed by decision 9:** when the filter's answer came while a user was ready, the runner enriched that user first, because the work furthest down goes first, and the item that passed the filter was given to the composed operator only after it. With an `enrich` of 15 ms, item 3 had passed the filter at 115 ms and was fetched from 130. Now it is fetched from 115. Test: "an item that passed the filter is fetched at once, before a user that is ready is saved".
+
+### 7. An ordered pipeline gives what one item at a time gives
+
+With every order but `"unordered"` the result is the same as with one item at a time: the items, their order, and where an error comes. `tests/stress/random-orders.test.ts` checks it on random pipelines.
+
+### 8. No operator is given a `Promise`
+
+Decided 2026-12-18:
+
+> All the values from from WRITE area awaited without "RESOLVE" before they are passed to READ. I think we can remove Yielded.resolve and instead do "RESOLVE" from where ever we might maybe we expecting a promise that needs to be handled
+
+```ts
+await Yielded(
+  ids,
+  Yielded.filter(checkIsExistingUserId), // its answer is awaited
+  Yielded.map(fetchUser), // the user it resolves to is what `tap` gets
+  Yielded.tap(save), // awaited before the user goes on
+).toArray();
+```
+
+- **Changed by decision 13:** `RESOLVE` is gone too. There are two messages, `READ` and `WRITE`, and an operator awaits an answer it needs itself.
+- The runner awaits a `Promise` an operator writes before the next operator reads it. `Yielded.resolve(operator)` is gone, and so is the `TAP` message: there are three messages, `READ`, `WRITE` and `RESOLVE`.
+- An operator yields what its callback answers in a `RESOLVE`: `filter` and `tap`, and `flatMap` for what its mapper returns. A value that isn't a `Promise` comes straight back, so a pipeline of sync callbacks takes no more turns than before. `takeWhile` and `batch` don't (decision 10).
+- A `Promise` among the source's items is awaited too. The first plan was to leave it as it is, but then an operator that passes its items on, such as `take`, would write a `Promise` that the runner awaits, and the item's type would be wrong.
+- A resolver's callback is still not awaited (`find`, `some`, `every`, `reduce`, `forEach` and the others), and its type refuses a `Promise` (decision 10).
+- **It contradicts nothing above.** Decision 6 holds as it is: a runner awaits one answer at a time, and a `Promise` it writes is such an answer.
+
+### 9. An operator goes on with its answer before anything else
+
+Decided 2026-12-18:
+
+> If a operator does RESOLVE after that we never stop between to check if there is more important work to be done (this might cause some differences between what runner we expect to run spesific work from previous etc. but forexample RESOLVE, WRITE should be considered like dynamic or RESOLVE, READ etc.)
+
+> Ofcourse I guess there is the case of the operator being {done: true ... }, in that case I guess we need to check then if there is work still downstream...
+
+- **Since decision 13 this holds by itself:** the callback's answer and what the operator does with it are in one call of its generator, which a runner awaits. Nothing in the runner serves an answer first any more.
+- When the answer an operator awaited comes, the operator goes on at once, and what it then writes is given to the next operator, before any other work is looked for. `RESOLVE` and what follows it are one step.
+- If it reads again or returns instead, nothing is handed on, and the work furthest down goes first as before.
+- In an ordered pipeline with several items only the first item in an operator hands on, so an answer for a later item still waits for the ones ahead of it.
+- A composed operator that holds an item to give takes one that comes all the same: giving it an item is nobody's work (rule 4 of decision 11).
+- **It changes decision 6 in one place**, the playground finding there. Decision 6's own words say the same: "If filter yields WRITE we jump to map".
+
+### 10. `takeWhile` and `batch` answer at once, and a resolver refuses a `Promise`
+
+Decided 2026-12-18:
+
+> None of the final result function should accept Promises returned from callback
+>
+> batch return value needs to be boolean (in typing) and it's not awaited
+>
+> takeWhile return value needs to be boolean (in typing) and it's not awaited
+
+```ts
+Yielded.takeWhile(async (n: number) => n < 3); // a type error
+await Yielded([1, 2]).some(async (n) => n > 1); // a type error
+```
+
+- The predicates of `takeWhile` and `batch` are typed `=> boolean`. A `Promise` given all the same is truthy: it isn't awaited.
+- A callback of `find`, `some`, `every`, `forEach` and `reduce` that returns a `Promise` is a type error, and so is a `Promise` as `reduce`'s initial value. The selectors of `sumBy`, `minBy`, `maxBy`, `groupBy` and the others were typed to return a number or a key already. It is types only: nothing checks it when the pipeline runs.
+- `filter`, `tap`, `map`, `mapPairwise` and `flatMap` take a `Promise` as before (decision 8).
+
+### 11. An ordered pipeline is built from runners
+
+**Changed by decision 14:** the line is still built from runners, by rules 1, 2 and 6. Rules 3 to 5, and everything below about a composed operator's count, are undone.
+
+Decided 2026-12-18, of the traces below and question 4: "Yes you should rebuild it". `src/runner/line.ts` (then `src/crews/line.ts`) follows rules 1 to 6 of "The rules that give the traces", with **6a**: a `check` starts while the composed operator is full, and none while an item waits for room.
+
+- Tests, on the real `Yielded` with a clock: `tests/traces.test.ts` has the traces for `concurrent: 3` and `concurrent: 4` call by call, and `concurrent: 2` by 6a. `tests/stress/random-orders.test.ts` counts the calls made at once in 2000 random pipelines: never more than `concurrent`, nor a composed operator more than its own. The line before the rebuild failed all of these.
+- **One runner kept decision 6**, not rule 5, until decision 12: with `concurrent: 1` the runner made its own calls while the composed operator held an item. Now it stays, as rule 5 says.
+- **Calls that end at the same moment.** The traces have them all over before anything is decided. Real timers end them one after another, and the pipeline goes on with the first before it knows of the second. In the trace for `concurrent: 3` the checks of items 4 and 5 end at 40 ms: when item 4 is in, item 5 isn't waiting for room yet and two runners are idle, so item 6 is checked at 40 ms, where the trace has it at 120, and the six items take 160 ms where the trace takes 220. Both are in the tests. The rules are the same; rule 6 depends on which of two calls ends first.
+- **What a composed operator holds** is counted as the items given to it less the items taken out, and nothing once all in it is idle. One that drops or adds items inside is then counted too high or too low for a while: a runner may stay, or not stay, where the rule says otherwise. The calls never exceed `concurrent`.
+- Who makes a call can't be seen from outside, so no test names a runner.
+
+### 12. One runner runs by the same rules, and a composed operator's count needs two
+
+**Changed by decision 14:** one runner is still a line of one. A composed operator has no count to throw for, no runner of its own for the pipeline's to stay with, and the lone runner's exception is gone with them.
+
+Decided 2026-12-18:
+
+> Thats not right. Single runner should stay and wait until composed resolves.
+
+> We might want to warn or throw if the callee of composed is not able to leverage the concurrency of composed
+
+> To my understanding that is extra logic isint it if the single works differently?
+
+```ts
+// One runner: it stays with the composed operator while that has an item.
+Yielded(
+  ids,
+  Yielded.filter(check),
+  Yielded.compose(Yielded.map(fetch)),
+  Yielded.map(save),
+);
+
+// Throws a TypeError when it is called: one runner could never give it a second item.
+Yielded(ids, Yielded.compose(Yielded.map(fetch), { concurrent: 2 }));
+```
+
+Measured, one runner `A` and the composed operator's runner `a`, with `check` and `save` of 20 ms and a `fetch` of 60 (`tests/traces.test.ts`):
+
+```text
+0 ms    Check 1 | A
+20 ms   Fetch 1 | a      A stays
+80 ms   Save 1  | A
+100 ms  Check 2 | A
+120 ms  Fetch 2 | a      A stays
+180 ms  Save 2  | A
+200 ms  Check 3 | A
+220 ms  Fetch 3 | a      A stays
+280 ms  Save 3  | A
+300 ms  done
+```
+
+- One runner is a line of one, by rules 1 to 6 (`src/runner/line.ts`). The crew that was only for it is gone.
+- `Yielded.compose(…, { concurrent })` with a count above 1 throws a `TypeError` where one runner runs it: in a pipeline without `concurrent`, in a composed operator without it, and in an `"unordered"` one, where each runner has its own copy. An operator gets `concurrent` in its options for this.
+- `flat` and `flatMap` run anywhere, one runner included. A throw for them there was built and removed the same day: "parallel 1 should be able to handle operators with flat and flatMap".
+- **One exception to rule 5, for a runner that is alone.** A composed operator can hold an item that no call brought it: the last group of a `batch` at the end of the source, and every item of a `flatMap` after the first. If the item ahead of it still needs a call after the composed operator, only the runner that stays could make it, and the pipeline never ended: 1,510 of 57,660 combinations of `map`, `flatMap` and `batch` hung. So a lone runner makes the calls after a composed operator that holds an item, and still reads nothing and calls nothing before it. For every count this broke four of the traces, so it is for one runner only. `tests/stress/random-orders.test.ts` runs the 57,660 combinations with one runner and with two.
+- **It contradicts decision 6**, which had the one runner filter item 2 while user 1 was fetched, and decision 5's `"unordered"` line. Both are marked above.
+
+### 13. An operator is an async generator, and awaits what it needs itself
+
+Decided 2026-12-19:
+
+> The idea I had was to make the operators return a async generator function's instead of generator functions so they can do the awaiting them selfs
+>
+> We would have an array of results, handled etc passed to each runner's so they always take work from the array form the bottom first
+
+> I think we will not need to have RESOLVE type action anymore if we can do some promise race stuff and keep track of who is watching witch work
+
+> I think we need to change ICreateOperator typing it should return TOut
+>
+> The next TIn should be Awaited<TOut>
+
+> Maybe it's easier to do the changes here: `IRunOperator<Awaited<TIn>, TOut>`
+
+```ts
+function filter<T>(predicate: (item: T) => unknown): ICreateOperator<T> {
+  return () =>
+    async function* () {
+      while (true) {
+        const data = yield { type: "READ" };
+        if (await predicate(data)) yield { type: "WRITE", data };
+      }
+    };
+}
+
+// What an operator writes may be a Promise. The next one reads it awaited.
+const load: ICreateOperator<number, Promise<User>> = Yielded.map(fetchUser);
+Yielded(
+  ids,
+  load,
+  Yielded.tap((user) => save(user)),
+); // `user` is a User
+```
+
+- There are two messages, `READ` and `WRITE`. An operator awaits an answer it needs (`filter`, `tap`, and `flatMap` for what its mapper returns), and writes anything else as it is: the runner awaits a `Promise` that is written before the next operator reads it, as in decision 8.
+- A line's runners are real: each is a loop that looks for the call furthest down that it can make, makes it and awaits its answer (the maintainer, 2026-12-19: "I think the runners them selfs could probably manage their works them selfs", over shared arrays that "aways assign and check based on indexes"). What they share is the line's `stations`, by the operators' indexes: each operator's generators that want an item, and the items in it with the results that wait. There is no object for a copy of an operator any more. Which runner makes a call can't be seen from outside, so the tests are unchanged.
+- Each crew goes on by itself. Nothing hands turns down from the pipeline, and a composed operator is no generator: the line it is in keeps its crew. **Since 2026-12-19** there is no crew: one loop runs the pipeline's lines (`src/runner/pipeline.ts`), and a composed operator is its operators written out (decision 14).
+- **The traces of decision 11 and the one of decision 12 hold call by call**: `tests/traces.test.ts` passes unchanged, with calls ending together and in turns. So do the random pipelines and the 57,660 combinations.
+
+The maintainer was told the costs first, and decided to go on. What is different now:
+
+- **The work furthest down goes first only within a crew.** Calls that answer at the same moment in a pipeline and in a composed operator in it go on in the order their `Promise`s settle: a decision of 2026-12-17 had the one further down first everywhere. The four tests of that across a composed operator are replaced by one within a pipeline (`tests/furthest.test.ts`).
+- **A callback that answers at once can't be told from one that waits.** An operator in `"many-per-step"` gets a copy for an item that comes while its other copy is in a call, however short, and an `"unordered"` crew starts another runner then. Before, sync callbacks went through one copy. The items and their order are the same.
+- **A generator can't throw when `Yielded(…)` is called.** What an operator of the caller's own throws before its first `yield` rejects the first read. The library's operators check their arguments and their order in the functions around the generator, which throw as before.
+- **An operator in the middle of a callback is closed only once that has answered.** The pipeline itself still rejects at once on an abort, and stops at once when it has enough.
+- **It is slower where nothing is awaited**: each step of an operator is a `Promise`. A million items through `map`, `filter`, `map` with sync callbacks took 3.85 s before and take 4.6 s now on Node 24, a fifth more. Most of that time was the line keeping track of its copies and runners already, not the generators.
+
+### 14. A composed operator is its operators written out, and takes no options
+
+Decided 2026-12-19:
+
+> Could we assume that compose does not need a concurrency number at all but it would be always something the Yielded handles?
+
+> Sure. Would we still have the "order" for compose?
+
+No: an order is only given with a count, as `[count, order]`, so a composed operator has neither.
+
+```ts
+const fetched = Yielded.compose(Yielded.map(fetch)); // 60 ms
+
+// These two are the same pipeline.
+Yielded(ids, Yielded.filter(check), fetched, Yielded.map(save), {
+  concurrent: 3,
+});
+Yielded(ids, Yielded.filter(check), Yielded.map(fetch), Yielded.map(save), {
+  concurrent: 3,
+});
+
+// Throws a TypeError where it is written: `concurrent` is the pipeline's.
+Yielded.compose(Yielded.map(fetch), { concurrent: 2 });
+```
+
+Measured, 6 items, `check` and `save` of 20 ms and a `fetch` of 60 (`tests/traces.test.ts`). Each runner makes one call at a time. Which runner makes which call can't be seen from outside: this is one way to read it.
+
+| ms  | Runner A | Runner B | Runner C |
+| --- | -------- | -------- | -------- |
+| 0   | check 1  | check 2  | check 3  |
+| 20  | fetch 1  | fetch 2  | fetch 3  |
+| 80  | save 1   | save 2   | save 3   |
+| 100 | check 4  | check 5  | check 6  |
+| 120 | fetch 4  | fetch 5  | fetch 6  |
+| 180 | save 4   | save 5   | save 6   |
+| 200 | done     |          |          |
+
+With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 80 ms, item 2 from 100, item 3 from 200, done at 300 ms.
+
+- `Yielded` puts a composed operator's operators in its place before anything is created (`unpack` in `src/operators/compose.ts`, called by `splitOptions`), however deep it is. The runners never see one.
+- So there is one count, the pipeline's: its calls at once, the items it holds, and how far it reads ahead. That answers "What `concurrent` limits" below: there is nothing left to choose between.
+- Decision 7 holds everywhere: an operator in a composed one gets its items as it would written out.
+- Tests: `tests/traces.test.ts` has the times above, and that a composed operator changes none of them, with `concurrent` 1 to 4. `tests/stress/random-orders.test.ts` builds its random pipelines with composed operators anywhere and inside each other, and compares them with the same operators written out.
+
+- **A callback that still runs counts until it answers**, also when nobody waits for it any more: after a `take` has enough, the callbacks before it that are still running keep their runners until they answer. Found by the stress test on 2026-12-19 with `concurrent: 3`, a slow `map`, `take(1)`, `flatMap` and another `map`: 5 callbacks ran at once, the 2 that were dropped and 3 new ones. Now 3 do (`tests/compose.test.ts`, "counts a callback that still runs after an operator has enough"). The cost: what comes after such a `take` waits for those callbacks.
+
+**What it undoes**, each marked where it is:
+
+- **Decision 5**: a count of its own for a composed operator, and counts that multiply in `"unordered"`.
+- **Decision 6**: the pipeline's runner going on while a composed operator's runner waits.
+- **Decision 11**, rules 3 to 5: a composed operator as one work with its own budget. Its traces had up to 4 fetches at once with `concurrent: 3`, which can't be written any more: with `concurrent: 3` there are 3.
+- **Decision 12**: the `TypeError` for a count above 1 where one runner runs it, and the lone runner's exception.
+
+**What can't be said any more:**
+
+- A limit for one part of a pipeline: 2 fetches at once in a pipeline of 5.
+- More calls in one part than the pipeline's own: 4 fetches with 2 for the rest.
+- An order for one part: an `"unordered"` section, or one item at a time for a `batch` or `takeWhile` among several items at once. Those two now need `"one-per-step"` for the whole pipeline (decision 2).
+
+**Built first, and replaced by this the same day:** a composed operator as an async generator of its own, as every operator is ("make the compose look like an other operator from the outside point of view"). The line had `concurrent` generators of it, each with its own generators of the operators inside. It worked, with four changes in behaviour: the pipeline's `concurrent` capped a composed operator's count, one in another couldn't have a count, an operator that remembers something saw the items in arrival order inside one with a count (against decision 7), and less was read ahead. Three of the four came from the count, so the count went instead. The commit is `7c7afff`.
+
+## Open
+
+- `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
+- "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.
+- What decision 14 took away (above) is to be looked at again: "let's try get back to them and see deeper what we want to do since we might have other changes".
+
+## Before decision 14: a composed operator with a count of its own
+
+What follows is the record of decisions 6, 11 and 12: the question, the maintainer's traces, the rules read from them and the examples. None of it is how the code runs now.
+
+### What `concurrent` limits in an ordered pipeline around a composed operator
+
+```ts
+Yielded(
+  [1, 2, 3, 4, 5, 6],
+  Yielded.filter(check),
+  Yielded.compose(Yielded.map(fetch), { concurrent: 4 }),
+  Yielded.map(save),
+  { concurrent: 2 },
+);
+```
+
+|                               | A: the compose has its own budget | B: everything shares the 2 |
+| ----------------------------- | --------------------------------- | -------------------------- |
+| What the 2 limits             | `check` and `save` calls together | every item in the pipeline |
+| `fetch` calls at once         | up to 4                           | up to 2                    |
+| Items in the pipeline at once | up to 6                           | up to 2                    |
+
+![Reading A is done in 160 ms with 4 fetches at once, reading B in 300 ms with 2](concurrency/reading-a-b.svg)
+
+Not decided in so many words then. Decision 6 and the traces below all have more fetches at once than the pipeline's `concurrent`, which is reading A. Decision 14 leaves one count, which gives the times of reading B.
+
+### The traces: runners in an ordered pipeline
+
+The maintainer's traces of 2026-12-18 for the code above, with `concurrent` 2, 3 and 4 for the pipeline. `check` and `save` take 20 ms and `fetch` 60.
+
+`concurrent: 2`, 6 items:
+
+```text
+Check 1 | A
+Check 2 | B <-- Last 2 at same time
+Fetch 1 | A (composes A) // Yields A keep waiting since it's first callee of composed
+Fetch 2 | B (composes B) <-- Last 2 at the same time
+Check 3 | B
+Fetch 3 | B (composes C)
+Check 4 | B
+Fetch 4 | B (composes D) // Yielded B keep waiting since composed is full and it's last to fill it
+// Wait for 1 and 2 are released. Then first to fill composed is released
+Save 1 | A
+// 3 is released
+Save 2 | A
+// 4 is released
+Save 3 | B
+Save 4 | A <-- last 2 at the same time
+Check 5 | A
+Check 6 | B <-- Last 2 at same time
+Fetch 5 | A
+Fetch 6 | B <-- Last 2 at same time
+// Both wait ...
+Save 5 | A
+Save 6 | B <-- Last 2 at same time
+```
+
+`concurrent: 3`, 6 items:
+
+```text
+0ms
+Check 1 | A
+Check 2 | B
+Check 3 | C <-- last 3 at the same time
+
+20ms
+Fetch 1 | a // A starts waiting
+Fetch 2 | b
+Fetch 3 | c
+Check 4 | B
+Check 5 | C <-- last 5 at the same time
+
+40ms
+Fetch 4 | d
+
+80ms
+Save 1 | A (A exit makes room for C)
+Fetch 5 | C (C release B to save)
+Save 2 | B <-- last 3 at the same time
+<-- Fetch 3 ready and waiting -->
+
+100ms
+// 4 fetch done
+Save 3 | A
+Save 4 | B
+
+120ms
+Check 6 | A
+<-- B idle-->
+
+140ms
+Fetch 6 | A // C released
+Save 5 | B
+<-- B idle-->
+
+160ms
+<-- B and C idle -->
+
+180ms
+<-- B and C idle -->
+
+200ms
+Save 6 | C
+<-- A and B idle -->
+
+220ms
+DONE
+```
+
+`concurrent: 4`, 9 items:
+
+```text
+Check 1 | A
+Check 2 | B
+Check 3 | C
+Check 4 | D
+20ms
+
+Fetch 1 | a
+Fetch 2 | b
+Fetch 3 | c
+Fetch 4 | d
+Check 5 | B
+Check 6 | C
+Check 7 | D
+40ms
+
+Save 1 | A
+Save 2 | B
+Save 3 | C
+Fetch 5 | a
+Fetch 6 | b
+Fetch 7 | c
+80ms
+
+Save 4 | A
+Check 8 | B
+Check 9 | C
+100ms
+
+Fetch 8 | d
+120ms
+
+Save 5 | A
+Save 6 | B
+Save 7 | D
+Fetch 9 | a
+140ms
+
+Save 8 | D
+180ms
+
+Save 9 | ?A / C?
+200ms
+```
+
+> I might have been a bit inconsistent who does what work but it should be always predictable who picks next work
+
+> if it's hard to determine "who/which runner" should be working , it's secondary
+
+#### The rules that give the traces
+
+A script applies these rules, and checks that every call of the three traces starts when the trace says.
+
+1. The pipeline has as many runners as its `concurrent`. A runner makes one of the pipeline's own calls at a time, so those never exceed it.
+2. The composed operator has runners of its own, `a` to `d`, which the pipeline's runners share.
+3. The runners that are free stand in a queue: the one that has been free longest takes the next work. It takes an item that is ready before it starts a new `check`.
+4. The composed operator holds up to 4 items, and an item counts until a runner takes it out ("A exit makes room for C"). An item that was checked while it is full waits for room.
+5. While the composed operator holds an item, it is one of the pipeline's works: one runner stays with it, so at most `concurrent - 1` own calls go on. The one that stays is the idle runner that would leave no other idle runner behind: it doesn't start, though it is first in the queue.
+6. No `check` starts while an item waits for room. Whether one starts while the composed operator is full, the traces disagree (below): by **6a** it does, by **6b** it doesn't.
+
+Rules 3 and 5 say who makes a call, in the maintainer's words of 2026-12-18:
+
+> Maybe the basic rule could be that the 'idle' worker that has been 'idled' first, will the the one starting work next when there is new work that can be done. Unless it's the only one stuck in compose.
+
+> Note the work handover can only be assigned to idle workers from src or from after compose
+
+So work comes from two places, the source (a `check`) and the composed operator's end (a `save`), and only an idle runner takes it. Giving a checked item to the composed operator is no runner's work (rule 4).
+
+The maintainer also thought of a release: "In compose if an other tries to add work to it it releases the runner stuck in compose", and called it "not important". It isn't applied. In the trace for `concurrent: 2` `B` gives items 3 and 4 while `A` keeps waiting, so there a runner that adds work doesn't release the one that stays.
+
+Rule 5 is in place of two earlier rules, "the first to give it an item waits" and "the one whose item fills it waits". Those can't give the trace for `concurrent: 4`: at 80 ms the items of `B`, `C` and `D` each fill the composed operator again, and `B` and `C` go on to `save` while `D` stays. With `concurrent: 3` the same happens to `C` at 80 ms, and `C` stays. What the two have in common is that one runner stays, and item 3 or item 4 waits for 20 ms although that runner is free. The maintainer said it of decision 6: "composed is then considered 1 work".
+
+#### Where the traces disagree
+
+- **A `check` while the composed operator is full.**
+  - With `concurrent: 2`, at 60 ms it holds 4 items and `B` is free. `B` doesn't check item 5: "Yielded B keep waiting since composed is full and it's last to fill it". Item 5 is checked at 140 ms.
+  - With `concurrent: 4`, at 20 ms it holds 4 items, and `B`, `C` and `D` check items 5 to 7. `D` is the last to fill it.
+  - Assumed: each trace as it is written, so 6b gives the first and 6a the last, and every example below has both. With `concurrent: 3` it is never full when a runner is free, so both give that trace.
+- **The times of the trace for `concurrent: 4`.** "20ms" and "40ms" stand under the calls that start at 0 and 20 ms, and the later times under the calls that start then: `save` 1 can't start before 80 ms, when its `fetch` ends. Assumed: the blocks start at 0, 20, 80, 100, 120, 140, 180 and 200 ms, and the last `save` ends at 220.
+- **Who makes a call**, which comes second. The letters of a timeline follow rules 3 and 5, and differ from the traces here:
+  - In every trace `A` stays from 20 to 80 ms ("it's first callee of composed"). By rule 3 the runners that become idle together go in the order of their letters, so the last of them stays.
+  - By rule 3 the work goes round the runners, where a trace keeps one of them waiting. With `concurrent: 2` `A` and `B` check and save in turn. The trace has `B` check items 3 and 4 and `A` save items 1 and 2.
+  - `concurrent: 3`: `A` saves item 5 and `B` item 6. The trace has `B` and `C`, with "Save 5 | B" and "B idle" both at 140 ms, and the maintainer said afterwards: "I would have expect C t do the Save 5 and B to do Save 6".
+  - "Fetch 5 | C" and "Fetch 6 | A" name the runner that gave the item, where the other lines name the composed operator's runner.
+
+#### What the rules contradict
+
+- **Rule 5 contradicts decision 6.** With one runner, the one that stays is the only one. It would make no call of its own while a user is fetched, so the composed operator would never have 2 at once, and the four items of decision 6 would take 400 ms where they take 240. Decision 6 has the composed operator as one work when it is full ("If there is already to 2 fetchUsers ongoing"). The traces have it as one whenever it holds an item: in the trace for `concurrent: 3` it holds 3 of 4 at 20 ms, and `A` stays.
+- **Rule 5 costs time** wherever the pipeline's `concurrent` is below the composed operator's: see "Nobody stays" in the table below. A runner is free while an item is ready for it to save.
+- **Rule 4 may contradict what was said for decision 6**: "there can be multiple composed resolved so the 'active composed WRITE's' awailable might exceed concurrent number". If only the calls that are going on count, item 5 has room at 40 ms in the trace for `concurrent: 3`, where the trace has it wait until 80.
+- **Rules 1 and 2 were not how an ordered pipeline was built** until decision 11. It had no runners. Each operator had copies, one for each item it holds, and its `concurrent` limited items, not calls. Only `"unordered"` had runners, and there each has its own copy of the composed operator (decision 5), where the runners here share one.
+
+Limiting items was also behind two things an ordered pipeline did before decision 11:
+
+- **One call more than `concurrent`.** An item in the composed operator wasn't counted, so when it came out while 2 were checked, `save` started as the third. Here `check` and `save` take 40 ms and `fetch` 30. Since decision 11 `save` 1 waits for a runner: both timelines are the same now, apart from who stays.
+
+  ![With runners, save 1 waits while check 3 and check 4 go on](concurrency/over-the-count.svg)
+
+- **Fewer calls than `concurrent`, when calls end in the same turn.** If the two `fetch` calls that end at 80 ms ended in one turn, as two `Promise`s settled by the same event do, `save` ran one at a time in "`concurrent: 2`" and "`concurrent: 4`, and 9 items" below. Why wasn't found before the rebuild.
+
+Neither happens with runners: a call needs a runner, and there are as many as `concurrent`.
+
+### The examples
+
+Each has three timelines: rules 1 to 6 with 6a, the same with 6b, and the code as it is. The first two are drawn by a script that applies the rules. The third is measured: the real `Yielded` on a clock, with calls of one moment ending one after another, as real timers end them. "Nobody stays" is rules 1 to 4 and 6 without rule 5, with 6a and with 6b; it has no timeline. A time in bold is a trace.
+
+**Since decision 11 the code follows 6a.** With calls of one moment ending together it takes the times of the "Rule 6a" column in all five, call by call in the traces (`tests/traces.test.ts`). The last column is with them ending one after another: the two examples with `concurrent: 3` are quicker there, because item 6 is checked at 40 ms (decision 11, "Calls that end at the same moment").
+
+Before the rebuild the code took what "Nobody stays" takes with 6a: 160, 160, 350, 260 and 220 ms.
+
+| Example                          | Rule 6a    | Rule 6b    | Nobody stays (6a / 6b) | The code, real timers |
+| -------------------------------- | ---------- | ---------- | ---------------------- | --------------------- |
+| `concurrent: 2`                  | 260 ms     | **240 ms** | 160 / 220 ms           | 260 ms                |
+| `concurrent: 3`                  | **220 ms** | **220 ms** | 160 / 160 ms           | 160 ms                |
+| `concurrent: 2`, and a slow save | 610 ms     | 520 ms     | 350 / 430 ms           | 610 ms                |
+| `concurrent: 3`, and a slow save | 430 ms     | 430 ms     | 260 / 260 ms           | 350 ms                |
+| `concurrent: 4`, and 9 items     | **220 ms** | 300 ms     | 220 / 300 ms           | 220 ms                |
+
+#### `concurrent: 2`
+
+```ts
+Yielded(
+  [1, 2, 3, 4, 5, 6],
+  Yielded.filter(check), // 20 ms
+  Yielded.compose(Yielded.map(fetch), { concurrent: 4 }), // 60 ms
+  Yielded.map(save), // 20 ms
+  { concurrent: 2 },
+);
+```
+
+![concurrent 2: rule 6a, rule 6b, and today's code](concurrency/concurrent-2.svg)
+
+The second timeline is the trace. One runner stays from 20 to 120 ms, so `save` runs one at a time, and items 2 and 3 each wait 20 ms. By 6a item 5 is checked at 60 ms. It is fetched from 80 ms, so the composed operator isn't empty until 140, `save` runs one at a time for longer, and it ends 20 ms later. The code does what 6a does: at 140 ms item 5 is the last one inside, so nobody stays for it and it is saved beside item 4.
+
+#### `concurrent: 3`
+
+The same with `{ concurrent: 3 }`.
+
+![concurrent 3: rule 6a, rule 6b, and today's code](concurrency/concurrent-3.svg)
+
+Both simulated timelines are the trace. One runner stays from 20 ms on. Item 5 waits for room from 40 to 80 ms, item 3 waits from 80 to 100 with a runner free, and item 6 is checked only at 120. The measured one checks item 6 at 40 ms, because the check of item 4 ends a turn before the check of item 5: nothing waits for room yet, and two runners are idle.
+
+#### `concurrent: 2`, and a slow save
+
+`save` takes 90 ms, 1.5 times a `fetch`, with `{ concurrent: 2 }`.
+
+![concurrent 2 with a slow save: rule 6a, rule 6b, and today's code](concurrency/concurrent-2-slow-save.svg)
+
+By rule 5 `save` runs one at a time while the composed operator holds an item: until 350 ms by 6b, when items 3 and 4 are saved together, and by 6a too, where item 5 is inside from 80 ms on. With nobody staying it takes 350 or 430 ms.
+
+#### `concurrent: 3`, and a slow save
+
+`save` takes 90 ms, with `{ concurrent: 3 }`.
+
+![concurrent 3 with a slow save: rule 6a, rule 6b, and today's code](concurrency/concurrent-3-slow-save.svg)
+
+Two `save` calls run at once until 170 ms, where `concurrent` is 3, and item 6 is checked only at 260 ms. With nobody staying it takes 260 ms.
+
+#### `concurrent: 4`, and 9 items
+
+```ts
+Yielded(
+  [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  Yielded.filter(check), // 20 ms
+  Yielded.compose(Yielded.map(fetch), { concurrent: 4 }), // 60 ms
+  Yielded.map(save), // 20 ms
+  { concurrent: 4 },
+);
+```
+
+![concurrent 4 and 9 items: rule 6a, rule 6b, and today's code](concurrency/concurrent-4.svg)
+
+The first timeline is the trace. One runner stays until 80 ms while the others check items 5 to 7, which then wait for room. At 80 ms three runners save and one stays, so item 4 waits 20 ms. By 6b nothing is checked from 20 to 100 ms, and the 9 items go through in three rounds. The code is the trace, call by call.
+
+### Questions
+
+1. Does a `check` start while the composed operator is full (6a, the trace for `concurrent: 4`) or not (6b, the trace for `concurrent: 2`)? **Built with 6a** (decision 11), which the maintainer was told before saying to rebuild. 6b is one condition in `src/crews/line.ts`.
+2. Does rule 5 hold, one runner staying whenever the composed operator holds an item? **Built so for `concurrent` 2 and up.** One runner keeps decision 6. It costs time: see "Nobody stays".
+3. Does an item count in the composed operator until it is taken out (rule 4), or only while its call goes on? **Built as rule 4.**
+4. Is an ordered pipeline built from runners, as in the traces? **Yes** (decision 11).
+5. New: should calls that end at the same moment give the same as the trace with real timers too (decision 11)? As built, item 6 of `concurrent: 3` is checked at 40 ms, not 120.

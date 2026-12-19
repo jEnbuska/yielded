@@ -4,88 +4,75 @@ Rules for `src/`, on top of the root [CLAUDE.md](../CLAUDE.md).
 
 ## Public API
 
-- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` class and the `IYielded`, `IAsyncYielded` and `IParallelYielded` types, with every method they declare. Anything else in `src/` is internal and may change freely.
-- A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK and a `**BREAKING: ` entry under `### Changed` (or `### Removed`) in the ticket's `changes/<ticket>.md` that says how to migrate. The version number is the user's, in the release PR.
+- The public API is exactly what [`index.ts`](index.ts) exports: the `Yielded` function, with the operators as its properties, and the `IYielded` (the function's own type), `IYieldedPipeline` (what it returns), `ICreateOperator`, `IYieldedOperator`, `IYieldedHandleNext`, `IYieldedSource`, `IYieldedOptions`, `IYieldedComposeOptions`, `IYieldedConcurrent` and `IYieldedOrder` types. Anything else in `src/` is internal and may change freely.
+- A change to the public API's behaviour or types is a breaking change unless it only adds something or fixes a behaviour that contradicts the docs. Breaking changes need the user's OK. The version number is the user's, in the release PR.
 
-## The three flows
+## The runner
 
-Every operator and resolver exists in up to three flows, chosen by the pipeline it's called on:
+`Yielded(source, …operators, options?)` is a runner (#421). The maintainer decided its shape, and a change that goes against one of these needs their OK:
 
-- **sync**: `Yielded<T>` (`flows/sync/Yielded.ts`), over a sync generator. Resolvers return the value itself.
-- **async**: `AsyncYielded<T>` (`flows/async/AsyncYielded.ts`), after `.awaited()` or from an async source. Items are awaited one at a time, in order, and resolvers return a `Promise`.
-- **parallel**: `ParallelYielded<T>` (`flows/parallel/ParallelYielded.ts`), after `.parallel(n)`. Up to `n` items are in flight at once through `flows/parallel/ParallelGenerator.ts`, and resolvers return a `Promise`.
+- **Every operator is an async generator** (`operators/<name>.ts`) that yields one of two messages (`runner/protocol.ts`): `READ` an item, or `WRITE` one to the next operator. An answer it needs from a callback it awaits itself (the maintainer's decision of 2026-12-19, which replaced the sync generators and their `RESOLVE` message). The protocol is meant to stay this simple and still do all that operators and the pipeline need: a new message or field needs the maintainer's OK.
+- **An operator has three levels** (the maintainer's shape), named after it, as `take`, `createTake` and `runTake`. `take(count)` checks its arguments, so they throw where they are written. `createTake(options)` runs once for each `Yielded(…)` and holds what the operator remembers, so an operator kept in a variable starts from the beginning every time. `runTake` is the generator, a plain `async function*` with none inside, which runs once for each copy. The copies of an operator share what `createTake` holds, so change that in one go, never across a `yield` or an `await`: another copy can run in between. A generator is started at the first read, and what it throws comes as a rejection, so what has to throw when `Yielded(…)` is called is checked in the first two levels (`assertIsOnePerStep` in `createBatch`).
+- **A copy that returns by itself ends the operator**, as its one generator does with one item at a time: its copies that wait for an item are closed, what is before it is closed, and those that have an item go on (`place` in `runner/line.ts`, and between the lines of an `"unordered"` pipeline, `place` in `runner/pipeline.ts`). After the end of the source each copy returns in its turn instead. So an operator decides about an item when it comes, never before it reads: `take` counts on arrival, or a copy that returns would leave another one waiting for an item it needs.
+- **An operator is told the order it runs in**, in the options its second level gets, `({ signal, order })`. With one item at a time that's `"one-per-step"`. An operator that needs its items one at a time, because its callback or its answer depends on the items before, refuses the other orders there with `assertIsOnePerStep` (`batch`, `takeWhile`), so `Yielded(…)` throws at once. The runner has no special case for such an operator.
+- **A count of 1 takes no order but `"one-per-step"`** (`toCountAndOrder`): `[1, "unordered"]` would say something that isn't so, so it's a `RangeError`, not ignored.
+- **The output is always a `Promise`.** There is one pipeline, an async one, over sync and async sources alike, and no sync counterpart of anything. The library is for async work.
+- **No operator is given a `Promise`** (the maintainer's decision of 2026-12-18). A `Promise` an operator `WRITE`s is awaited before the next one reads it (`call` in `runner/line.ts`), and so is one among the source's items (`runner/source.ts`). The types say so (the maintainer's decision of 2026-12-19): `ICreateOperator<TIn, TOut>` is given what the operator before it writes, `TIn`, and its generator reads `Awaited<TIn>`; it writes `TOut`, and the pipeline's reader gets `Awaited` of the last one's (`overloads.ts`). So `map`, `mapPairwise`, `flat` and `flatMap` write what they have as it is, with no cast. An operator awaits only an answer it needs itself: `filter`, `tap`, and `flatMap` for what its mapper returns. The predicates of `takeWhile` and `batch` are typed `=> boolean` and not awaited, and a resolver's callback is never awaited and its type refuses a `Promise` (`INotPromise` in `types.ts`): the maintainer's decisions of 2026-12-18.
+- **Nothing comes between a callback's answer and what the operator does with it** (the maintainer's decision of 2026-12-18): both are in its generator, in one call that a runner awaits, so no other work can be looked for in between.
+- **The end of the source is a `return()` at the operator's `READ`.** Its `finally` block is where it yields what it holds. Everything an operator gives, it yields: returning only finishes it. A failure, an abort included, is thrown at its `yield` instead, so an operator can tell the two apart. One that holds something while it calls a callback drops that in a `catch` first, or `finally` would give it before the callback's error (`batch`). An async generator takes a `return()` or a `throw()` only at a `yield`: one in the middle of a callback is closed once that has answered, and nobody waits for it (`close` and `fail` in `runner/protocol.ts`).
+- **The runner is data with functions over it** (the maintainer, 2026-12-19: "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional"). `runner/state.ts` has the data and nothing else: `IPipeline`, its `ILine`s and their `IStation`s. Everything that runs a pipeline is a module-level function that takes that data as its first argument (`runner/pipeline.ts`, `runner/line.ts`). Don't add an object with methods, a closure that keeps state, or a callback handed from one part to another: put the state in `state.ts` and write a function over it. The one thing a line knows of the pipeline is `changes`, which it marks with `notify` when something in it has changed.
+- **A copy** is one generator of an operator. There is no object for it (the maintainer, 2026-12-19: runners that manage their work over shared arrays are "simpler approach than having ICopy that combines all this logic into objects"): what it is doing is where it is in `stations[index]`, by the operator's index. `idle` has the generators that want an item, and `work` those that have an item, in the order of the items. What one of them wrote or failed with waits in `results`, by the generator, until it is taken, and one in `work` with no result is in a call that hasn't answered. Every call of a generator goes through `call` in `runner/line.ts`, which puts it where it belongs by what it answers. One that was dropped meanwhile isn't in `stations` any more, and what it still answers is nobody's.
+- **`createPipeline` creates the data, and the first read begins the pipeline** (`begin` in `runner/pipeline.ts`), in the order the maintainer asked for on 2026-12-19 ("Create pipeline should always handle the initial calling of operators and starting of the src generator before doing anything further related to ordering or concurrency or runners"). `createPipeline` creates the stations and opens the source's iterator. `begin` then starts one generator of each operator, the last operator's first (`startGenerators` in `runner/state.ts`, which knows no order, count or runner), reads the source's first item, unless an operator has returned at once, as `take(0)` does, and only then adds the line (`addLine`), which is what depends on the order and on `concurrent`. `startLine` places what a generator answered if that wasn't a `READ` (`first` of its station), and starts the rest of each operator's `copies`. After a `take(0)` the source is returned without a read, and the pipeline ends there, with no runner. A runner starts only with the first call there is to make (`wake`), so a source with no items never has one either, unless an operator gives something at the end, which the next one needs a call for.
+- **A runner** is one of a line's `concurrent`, and a loop (`runner` in `runner/line.ts`): it looks in `stations` for the call furthest down that it can make, makes it and awaits its answer, and rests when there is none. Giving a generator an item is such a call, and `awaited` has those that haven't answered. What needs no runner, such as letting a generator go on once its item is taken and passing on the end, is done by whoever sees it first: a runner on its way to a call, or `goOn` after something changed, which also wakes a resting runner when there is a call to make. The built-in operators call a callback only with an item they just read. An item the line was given waits in `arrived` until a runner gives it to the first operator.
+- **A line** (`ILine`) is the operators' generators with the runners that take items through them, and no item overtakes another in it. A pipeline has lines by its order, and nothing else differs between the orders (`addLine` in `runner/pipeline.ts`):
+  - `"many-per-step"` and `"one-per-step"`: one line with `concurrent` runners. Each operator has one copy in `"one-per-step"` and `concurrent` of them in `"many-per-step"`, one for each item it can hold (`copies`). The line's calls never exceed `concurrent`, and it holds up to `concurrent` items;
+  - `"unordered"`: up to `concurrent` lines of one runner each, with their own copies, which don't wait for each other. What is ready goes out (`ready`). A line is added when all of them are busy with an item and nothing waits to go out (`settle`).
+- **One loop runs a pipeline** (`loop` and `takeTurns` in `runner/pipeline.ts`): each time something has changed (`notify`), it lets each line go on, gives the reader an item that is ready, and gives a line an item of the source when it takes one. `concurrent` is a count, or `[count, order]`: an order can't be given without a count (the maintainer's decision), because all but one do nothing with one item at a time. A count alone has the order `"many-per-step"` (the maintainer's decision), so that `concurrent` alone changes how soon the items come, not which or in what order.
+- **An item is begun only when it's needed.** The item the reader was given stays its line's until the next read (`given`), so with one item at a time nothing is read ahead. With more, the pipeline works ahead by up to `concurrent` items.
+- **The source is closed as soon as no more items are needed** (`finish` in `runner/line.ts`), before any later callback runs: with one item at a time when an operator returns, and in a line when all copies of one have. In `"unordered"` it is closed when all of the lines are done, since one that has enough says nothing about the others.
+- **The work furthest down goes on first** (the maintainer's decision), in each line: it does all that can be done, from its last operator to its first, each time something has changed (`goOn` in `runner/line.ts`). The loop does so a microtask after the change, so that calls that answer at the same time are known together. The pipeline reads the source whenever a line takes an item.
+- **A `Yielded.compose(…)` is its operators written out** (the maintainer, 2026-12-19: "compose does not need a concurrency number at all but it would be always something the Yielded handles"). It takes only operators: no `concurrent`, and so no order. `compose` keeps the operators it was given (`parts` in `operators/compose.ts`), and `splitOptions` in `runner/options.ts` puts them in its place, however deep (`unpack`), before anything is created. So no line, runner or generator ever sees one, nothing in `src/runner` after `splitOptions` knows of it, and what holds for a pipeline's operators holds for those in a compose: the pipeline's `concurrent` and order, the order `batch` and `takeWhile` need, and that the result is what one item at a time gives. It is decision 14 of [`docs/concurrency-decisions.md`](../docs/concurrency-decisions.md), which undoes a compose's own count and the rules that came with it (decisions 5, 6, 11 and 12).
+- **An item of the source that comes is kept until a line takes it** (`arrived`, in the pipeline). The runner that was idle when it was asked for can be busy with something else by then.
+- **With every order but `"unordered"` the result is the same as with one item at a time**, errors included. `tests/stress/random-orders.test.ts` checks that on random pipelines, with composed operators anywhere in them and inside each other, and that every mix of orders gives the same items: run it after any change to the loop, a line, a runner or a copy.
+- **The maintainer's decisions on counts and orders are in [`docs/concurrency-decisions.md`](../docs/concurrency-decisions.md)**, each with its code and a timeline, and what is still open. Read it before changing how a pipeline runs, and add a new decision to it, with what it contradicts.
+- **No callback is called after an abort.** The pipeline rejects at once and fails its lines, which closes every copy. A callback that is running is left to finish, and its operator is thrown at at its next `yield`, so it calls nothing more. Nothing waits for the source to close after an abort, because a source in the middle of a read may never do so. Without the `signal` option a pipeline has a signal of its own that nothing aborts.
+- **A runner stays with its call until that answers**, also when the generator was dropped meanwhile, as after a `take` that has enough: the callback is still running, and the line's callbacks never exceed `concurrent` (`release`, in the `finally` of `call` in `runner/line.ts`). What comes after waits for it.
+- **A `Promise` a generator wrote is handled even when nobody takes it.** A generator can be dropped (an abort, an error, enough items) between a call to it and its answer. What it then answers is nobody's, and a `Promise` in it would reject unhandled: `ignoreWritten` in `runner/protocol.ts` takes it, in `call` and in `close`.
+- **The time an item takes in the runner itself doesn't matter** (the maintainer's decision): keep the code simple rather than fast. The work is in what is awaited.
+- **A resolver is an async function over the pipeline** (`resolvers/*.ts`), which reads it with `for await`. Leaving that loop early closes the source.
+- **The same operators and resolvers as before the runner, not the same behaviour.** A difference from the native Iterator helpers is not a bug by itself.
 
-Where things are ([`README.md`](README.md) maps every folder):
+Where things are:
 
-- `operators/<name>/index.ts`: an operator (a step that yields to the next one): its interface with the JSDoc, and its `<name>Async` and `<name>Parallel` implementations, and `<name>Sync` unless the sync flow calls a native Iterator helper (see below).
-- `resolvers/<name>/index.ts`: a resolver (a terminal step that returns a value) in the same layout, wired up in `flows/{sync,async,parallel}/*Resolver.ts`.
-- Beside each `index.ts`: the method's page, `README.md` ("Docs" below), and its own tests, in `tests/`. Those tests follow [`tests/CLAUDE.md`](../tests/CLAUDE.md): read it before writing or changing one.
-- `operators/utils/` and `resolvers/utils/`: helpers that several operators or resolvers share.
-- `from/`: how `Yielded.from` reads its source, with its page and tests, in the same layout.
-- `operators/types.ts` and `resolvers/types.ts`: the interfaces the three classes share, typed by flow with `IYieldedFlow` and `IYieldedOf` (`flows/types.ts`) and `IResolverResult` (`resolvers/types.ts`).
+- `Yielded.ts`: the `Yielded` function, with the list of operators.
+- `overloads.ts`: the typed signatures, for up to 30 operators. Its header says why they are overloads and why the longest comes first.
+- `types.ts`: the public types of the source, the options and the pipeline with its resolvers.
+- `runner/`: the data of a running pipeline (`state.ts`), the pipeline with its source, its loop and its reader (`pipeline.ts`), what happens in a line (`line.ts`), the protocol (`protocol.ts`), which arguments are the options, and what they are when they aren't given (`options.ts`), what counts as a source and as a `signal`, and how a source is read and closed (`source.ts`), and what `Yielded(…)` returns (`result.ts`).
+- `operators/`, `resolvers/`: one generator per operator, and the resolvers grouped by what they do.
 
 Rules:
 
-- An operator or resolver behaves the same in every flow it exists in, apart from what the flow itself changes (sync vs. `Promise`, order and concurrency in `parallel`). Where `parallel` gives a different order or buffers, its docs say so ("Docs" below).
-- A sync resolver never returns a `Promise`. Wire each class to its own flow's implementation: `<name>Sync` or the native helper for `Yielded`, `<name>Async` for `AsyncYielded`, `<name>Parallel` for `ParallelYielded`.
-- Operators are lazy: nothing runs until the pipeline is consumed. An operator that has to buffer, such as `dropLast`, says so in its docs ("Docs" below).
-- Stopping early (`take`, `first`, `find`, `some`, `every`, an error, an `AbortSignal`) closes the source: its generator's `finally` blocks run. Every flow stops through the pipeline's `IPipelineSignal`, as [`STOPPING.md`](pipeline/STOPPING.md) describes: read it before changing how anything stops, and extend that model rather than adding a check, a flag or a listener of another kind.
-- Errors thrown by a callback or a source reach the caller, from the resolver, in every flow. Invalid arguments throw a `RangeError` or `TypeError` when the method is called, not when the pipeline runs, with a message that names the method and the value.
+- Operators are lazy: nothing runs until the pipeline is read. An operator that has to hold items back, such as `dropLast`, says so in its JSDoc.
+- Stopping early (`take`, `takeWhile`, `first`, `find`, `some`, `every`, an error, an abort) closes the source: its generator's `finally` blocks run.
+- Errors thrown by a callback or a source, and rejections of a `Promise` either gives, reach the caller from the resolver, and no rejection is left unhandled.
+- Invalid arguments throw a `RangeError` or `TypeError` with a message that names the method and the value. An operator checks its arguments in its outer function, so they throw where they are written.
 
 ## Code style
 
-- **Functional by default.** Prefer small composable functions and closures to classes, imperative state machines or a check added for one bug. Keep a class only where the platform needs one (for example to extend `Iterator` and inherit its helpers) or a measured speed cost does, and say why.
-- **Each thing is done in one place.** Before adding logic, check that no other layer already does it, such as a check of the signal that a source or a wrapper already makes. Don't nest class extensions further than the flows need.
-- **The same thing has the same name.** `signal` is the `IPipelineSignal`, `abortSignal` the user's `AbortSignal`, `parallelCount` the number of items in flight, `source` only the pipeline's source. A function that takes the `IPipelineSignal` takes it right after its input, or first when it has none.
+- **Functional by default.** Prefer small composable functions and closures to classes, imperative state machines or a check added for one bug.
+- **Each thing is done in one place.** Before adding logic, check that no other layer already does it. Only the loop knows whether the source is sync or async: operators and resolvers never branch on it.
+- **The same thing has the same name.** `signal` is the user's `AbortSignal`, `source` only the pipeline's source, `iterator` that source opened, `generator` an operator that was started.
+- **A function that throws unless something holds is named `assertIs…` and typed as an assertion**: `assertIsOnePerStep(operator, order): asserts order is "one-per-step"`, not `assertOnePerStep(…): void`.
 - **No inline empty functions.** Catch a rejection that has nowhere to go with `ignoreError` (`utils/ignoreError.ts`), not `() => {}`.
 
-## Native Iterator helpers and runtimes
+## Runtimes
 
-Where an `Iterator.prototype` helper has the same name (`map`, `filter`, `take`, `drop`, `flatMap`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find`), `Yielded` and `YieldedResolver` call it directly on the generator, with no `<name>Sync` function. There are no polyfills and no fallbacks.
-
-- Where the native helper's behaviour is defined (argument coercion, errors, closing the source), the async and parallel versions follow it. For example, `flatMap`'s mapper must return an iterable or an iterator in every flow, and a string or a plain value throws a `TypeError`.
-- Code must run on the oldest runtimes the library supports: Node.js 22 (`engines`) and Chrome/Edge 122, Firefox 131 and Safari 18.4. They all have the Iterator helpers and `Promise.withResolvers`, so use those directly. The bundle's syntax is ES2022 (`tsdown.config.ts`). A built-in newer than these runtimes needs the user's OK, since it raises the supported versions, which is a breaking change.
+Code must run on the oldest runtimes the library supports: Node.js 22 (`engines`) and Chrome/Edge 122, Firefox 131 and Safari 18.4. They all have the native `Iterator` object, which `flatMap` uses. The bundle's syntax is ES2022 (`tsdown.config.ts`). A built-in newer than these runtimes needs the user's OK, since it raises the supported versions, which is a breaking change.
 
 ## Docs
 
-The docs are in three places, and only one of them is the reference:
+The [README](../README.md) is the reference: every operator and resolver has a line in its tables, and the sections before them explain what many share (laziness, awaiting, `Yielded.compose`, the `signal` option, errors). The JSDoc on a function summarises it.
 
-- **The method's page is the reference.** Each operator has `operators/<name>/README.md`, each resolver `resolvers/<name>/README.md`: every flow, what it buffers and reads ahead, how it stops, what it throws, edge cases and examples. Rules many methods share are in `docs/topics/`, and pages link to them rather than repeat them. `docs/README.md` is the index and links every page.
-- **The JSDoc summarises and links.** On the method's interface in its `index.ts`, about 20 lines at most: what it does and its base behaviour, one sentence for each flow difference that can surprise, one or two examples, and the `@see` link to its page.
-- **The README summarises.** One line per method and a link to its page.
-
-A method without a page yet keeps its full JSDoc as its reference until its page is written ([#278](https://github.com/jEnbuska/yielded/issues/278) and its sub-issues). None of the three may contradict another.
-
-- A behaviour change updates the page in the same PR, and the JSDoc and the README too if the base behaviour or the surprise they mention changes.
-- Every example shows the real output, as `// => <value>` on the line after it, or after the call it shows. In the async and parallel flows, `await` the resolver, so the output is the value, not a `Promise`. Run each example before committing it.
+- A behaviour change updates the README in the same PR, and the JSDoc too if what it says changes.
+- Every example shows the real output, as `// => <value>` on the line after it. Run each example before committing it.
 - When code and docs disagree, find out which one is intended before changing either. If the code is wrong, that's a bug ticket.
-
-### A method's page
-
-[`operators/takeWhile/README.md`](operators/takeWhile/README.md) is the template. Its `##` sections, in this order, leaving out any that has nothing to say:
-
-1. The title, `` # `<name>(<parameters>)` ``, then a one-line summary and the base example.
-2. **Base behaviour:** what it does, in the sync flow's terms.
-3. **In each flow:** `### Sync`, `### Async` and `### Parallel`, each with what differs there and an example. A surprise gets a bold lead sentence, an example of it and how to avoid it.
-4. **Buffering and reading ahead:** what it holds, and how far the source is read ahead of what it yields.
-5. **Stopping and closing:** when it closes the source, and what happens to work still running.
-6. **Errors:** what it throws itself, and what happens to errors before and after it stops.
-7. **Edge cases:** an empty source, an endless one, argument limits, types.
-8. **See also:** the topic pages it links to, and related methods.
-
-A topic page explains one rule for every method it applies to, with an example of its own, and doesn't list each method's details: those stay on the method's page.
-
-### Links
-
-- From the JSDoc, the README and anything else that isn't a page, link the page on `main` with an absolute URL. In the JSDoc, it's the last tag:
-
-  ```ts
-  @see {@link https://github.com/jEnbuska/yielded/blob/main/src/operators/<name>/README.md | <name> in the docs}
-  ```
-
-  In the README: ``See [`<name>` in the docs](https://github.com/jEnbuska/yielded/blob/main/src/operators/<name>/README.md).``
-
-  `main` only gets releases, so a published version links to the latest release's docs. A page added on `dev` 404s until the next release; that's expected.
-
-- From one page to another (each `README.md` beside the code, and the pages in `docs/`), link with relative paths, such as `../../../docs/topics/stopping-early.md` from a method's page, or `../../../docs/topics/parallel-order.md#reading-ahead` for a section, so they work on every branch.
-- A method without a page is named in code formatting, with no link.

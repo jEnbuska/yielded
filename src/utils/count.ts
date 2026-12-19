@@ -1,6 +1,6 @@
 import { describe } from "./describe.ts";
 
-const MAX_PARALLEL = 50;
+const MAX_CONCURRENT = 50;
 
 /**
  * Validates and normalises the `count` argument of `take`, `drop`,
@@ -53,13 +53,13 @@ export function toCount(method: string, count: number): number {
 }
 
 /**
- * Validates the `count` argument of `parallel(count)`: an integer from 1 to
+ * Validates the count of the `concurrent` option: an integer from 1 to
  * 50. Anything else, a fraction or a string included, throws a `RangeError`.
  */
-export function toParallelCount(count: number): number {
-  if (!Number.isInteger(count) || count < 1 || count > MAX_PARALLEL) {
+export function toConcurrentCount(count: number): number {
+  if (!Number.isInteger(count) || count < 1 || count > MAX_CONCURRENT) {
     throw new RangeError(
-      `parallel(count): count must be an integer from 1 to ${MAX_PARALLEL}, but got ${describe(count)}`,
+      `{ concurrent }: the count must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
     );
   }
   return count;

@@ -1,0 +1,391 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --panel: #f6f6f4;
+  --text: #1f1f1d;
+  --muted: #6f6f6a;
+  --border: #dcdcd6;
+  --own: #534ab7;
+  --own-bg: #eeedfe;
+  --inside: #0f6e56;
+  --inside-bg: #e1f5ee;
+  --edge: #5e5e5e;
+  --edge-bg: #efefef;
+  --failed: #a32d2d;
+  --failed-bg: #fcebeb;
+  --string: #993c1d;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1a;
+    --panel: #262624;
+    --text: #ecece6;
+    --muted: #a3a39c;
+    --border: #3d3d3a;
+    --own: #afa9ec;
+    --own-bg: #3c3489;
+    --inside: #5dcaa5;
+    --inside-bg: #085041;
+    --edge: #b3b3b3;
+    --edge-bg: #444444;
+    --failed: #f09595;
+    --failed-bg: #791f1f;
+    --string: #f0997b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 24px;
+  max-width: 1500px;
+  margin: 0 auto;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 12px 0 0;
+}
+h2 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 12px 0 6px;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+button {
+  cursor: pointer;
+}
+main {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+
+.palette,
+.code,
+.timeline {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.palette {
+  max-height: 560px;
+  overflow-y: auto;
+}
+.help {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 4px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chip {
+  font: 12px var(--mono);
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: grab;
+  user-select: none;
+}
+.chip:hover {
+  border-color: var(--own);
+}
+.chip.async {
+  border-left: 3px solid var(--inside);
+}
+.chip.structure {
+  border-left: 3px solid var(--own);
+}
+.chip small {
+  color: var(--inside);
+}
+.remove {
+  border: none;
+  background: none;
+  color: var(--muted);
+  padding: 0 4px;
+  margin-left: 4px;
+  line-height: 1;
+}
+.remove:hover {
+  color: var(--failed);
+}
+.add-fn .row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.add-fn input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+}
+.add-fn textarea {
+  width: 100%;
+  font: 12px var(--mono);
+  resize: vertical;
+}
+.error {
+  color: var(--failed);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+.code {
+  font: 13px/1.9 var(--mono);
+  min-height: 300px;
+}
+.line {
+  white-space: nowrap;
+}
+.indent,
+.steps {
+  margin-left: 22px;
+}
+.step,
+.block {
+  border-radius: 6px;
+  cursor: grab;
+}
+.step:hover,
+.block:hover > .line:first-child {
+  background: color-mix(in srgb, var(--own) 10%, transparent);
+}
+.block {
+  border-left: 2px solid var(--inside);
+  padding-left: 4px;
+  margin-left: -6px;
+}
+.grip {
+  color: var(--muted);
+  margin-right: 4px;
+}
+.fn-name {
+  color: var(--own);
+}
+.comment {
+  color: var(--muted);
+}
+.inline {
+  appearance: none;
+  field-sizing: content;
+  font: inherit;
+  border: none;
+  border-bottom: 1px dashed var(--muted);
+  border-radius: 0;
+  background: transparent;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.inline.number {
+  min-width: 2ch;
+  color: var(--string);
+  -moz-appearance: textfield;
+}
+.inline.number::-webkit-inner-spin-button {
+  display: none;
+}
+.inline.comment {
+  color: var(--muted);
+}
+.after {
+  margin-left: 12px;
+}
+.inline.string {
+  color: var(--string);
+}
+.inline.arg {
+  color: var(--text);
+  font-weight: 600;
+}
+.slot {
+  height: 4px;
+  border-radius: 4px;
+  transition: height 80ms;
+}
+.slot.last {
+  height: auto;
+  min-height: 4px;
+}
+.slot span {
+  display: none;
+  font:
+    12px system-ui,
+    sans-serif;
+  color: var(--muted);
+  padding-left: 8px;
+}
+.dragging .slot {
+  height: 14px;
+  outline: 1px dashed var(--border);
+}
+.dragging .slot.last {
+  height: 26px;
+}
+.dragging .slot.last span {
+  display: inline;
+}
+.slot.over {
+  background: color-mix(in srgb, var(--own) 35%, transparent);
+  outline-color: var(--own);
+}
+.outcome {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+}
+.outcome.error {
+  color: var(--failed);
+}
+
+.timeline {
+  overflow-x: auto;
+}
+.timeline svg {
+  display: block;
+  font: 12px var(--mono);
+}
+.stripe {
+  fill: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.tick {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.tick-label {
+  fill: var(--muted);
+  text-anchor: middle;
+  font:
+    11px system-ui,
+    sans-serif;
+}
+.tick-label.left {
+  text-anchor: start;
+}
+.lane-label {
+  fill: var(--text);
+}
+.lane-note {
+  fill: var(--muted);
+  font:
+    11px system-ui,
+    sans-serif;
+}
+.lane.own .bar {
+  fill: var(--own-bg);
+  stroke: var(--own);
+}
+.lane.own .bar-label,
+.lane.own .lane-label {
+  fill: var(--own);
+}
+.lane.inside .bar {
+  fill: var(--inside-bg);
+  stroke: var(--inside);
+}
+.lane.inside .bar-label,
+.lane.inside .lane-label {
+  fill: var(--inside);
+}
+.lane.inside .depth {
+  fill: var(--inside);
+}
+.lane.edge .bar {
+  fill: var(--edge-bg);
+  stroke: var(--edge);
+}
+.lane.edge .bar-label {
+  fill: var(--edge);
+}
+.lane .bar.failed {
+  fill: var(--failed-bg);
+  stroke: var(--failed);
+}
+.bar {
+  stroke-width: 1;
+}
+.bar-label {
+  text-anchor: middle;
+  pointer-events: none;
+  font-size: 11px;
+}
+.waiting {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  border: 1px solid;
+}
+.swatch.own {
+  background: var(--own-bg);
+  border-color: var(--own);
+}
+.swatch.inside {
+  background: var(--inside-bg);
+  border-color: var(--inside);
+}
+.swatch.waiting {
+  border: 1px dashed var(--muted);
+}
+.swatch.failed {
+  background: var(--failed-bg);
+  border-color: var(--failed);
+}
