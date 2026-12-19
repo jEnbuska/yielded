@@ -151,7 +151,7 @@ describe("operators", () => {
         [1, 2],
         Yielded.batch((acc) => acc.length < 2),
       ),
-    ).toEqualTypeOf<IYieldedPipeline<number[]>>();
+    ).toEqualTypeOf<IYieldedPipeline<[number, ...number[]]>>();
   });
 
   test("the operators that keep the items' type", () => {
@@ -489,6 +489,17 @@ describe("resolvers", () => {
     Yielded.batch(async (group: number[]) => group.length < 2);
     // @ts-expect-error a predicate that doesn't return a boolean
     Yielded.batch((group: number[]) => group.length);
+  });
+
+  test("a group of batch is never empty", () => {
+    const groups = Yielded(
+      [1, 2, 3],
+      // Its first item is a number, not `number | undefined`.
+      Yielded.batch((group, next) => group[0] + 1 === next),
+    );
+    expectTypeOf(groups).toEqualTypeOf<
+      IYieldedPipeline<[number, ...number[]]>
+    >();
   });
 
   test("groupBy names the groups it was given", async () => {
