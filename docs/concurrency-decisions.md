@@ -252,7 +252,7 @@ Yielded(
 ```
 
 - There are two messages, `READ` and `WRITE`. An operator awaits an answer it needs (`filter`, `tap`, and `flatMap` for what its mapper returns), and writes anything else as it is: the runner awaits a `Promise` that is written before the next operator reads it, as in decision 8.
-- A line's runners are real. Giving an operator an item is a call one of them makes and awaits, and the line keeps who is in which call. What they share is the line's `stations`: each operator's copies and what they hold. Each time a call answers, the line does all that can be done, from the last operator to the first.
+- A line's runners are real: each is a loop that looks for the call furthest down that it can make, makes it and awaits its answer (the maintainer, 2026-12-19: "I think the runners them selfs could probably manage their works them selfs", over shared arrays that "aways assign and check based on indexes"). What they share is the line's `stations`, by the operators' indexes: each operator's generators that want an item, and the items in it with the results that wait. There is no object for a copy of an operator any more. Which runner makes a call can't be seen from outside, so the tests are unchanged.
 - Each crew goes on by itself. Nothing hands turns down from the pipeline, and a composed operator is no generator: the line it is in keeps its crew.
 - **The traces of decision 11 and the one of decision 12 hold call by call**: `tests/traces.test.ts` passes unchanged, with calls ending together and in turns. So do the random pipelines and the 57,660 combinations.
 
