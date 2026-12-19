@@ -109,10 +109,6 @@ export function createPool({
       return ready[0]?.output();
     },
     take: () => ready.shift()!.take(),
-    isIdle() {
-      settle();
-      return workers.every((worker) => worker.isIdle());
-    },
     hasFailed() {
       settle();
       return hasFailed;

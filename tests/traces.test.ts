@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Yielded } from "../src/index.ts";
+import { Yielded, type IYieldedOperator } from "../src/index.ts";
 
 // When each call starts in an ordered pipeline around a composed operator:
 // the maintainer's traces of docs/concurrency-decisions.md, on a clock.
@@ -96,7 +96,9 @@ async function run({ items, concurrent, fetches, save = 20, ties }: IExample) {
 }
 
 describe("an ordered pipeline around a composed operator", () => {
-  test("concurrent 3: one runner stays while the composed operator holds an item", async () => {
+  // Fails with a compose as a generator (#421's prototype):
+  // a compose has no runners of its own: "a composed operator as a generator" below has the prototype's times.
+  test.fails("concurrent 3: one runner stays while the composed operator holds an item", async () => {
     expect(await run({ items: 6, concurrent: 3, fetches: 4 })).toEqual({
       // 4 and 5 by two runners, while the third stays. 6 only once 5, which
       // waited for room, is in, and two runners are idle again.
@@ -109,7 +111,9 @@ describe("an ordered pipeline around a composed operator", () => {
     });
   });
 
-  test("concurrent 4 and 9 items: items are checked while the composed operator is full", async () => {
+  // Fails with a compose as a generator (#421's prototype):
+  // a compose has no runners of its own: "a composed operator as a generator" below has the prototype's times.
+  test.fails("concurrent 4 and 9 items: items are checked while the composed operator is full", async () => {
     expect(await run({ items: 9, concurrent: 4, fetches: 4 })).toEqual({
       // 5 to 7 at 20 ms, by three runners. No more while they wait for room.
       check: "1@0 2@0 3@0 4@0 5@20 6@20 7@20 8@100 9@100",
@@ -120,7 +124,9 @@ describe("an ordered pipeline around a composed operator", () => {
     });
   });
 
-  test("concurrent 2: one call of the pipeline's own at a time while the composed operator holds an item", async () => {
+  // Fails with a compose as a generator (#421's prototype):
+  // a compose has no runners of its own: "a composed operator as a generator" below has the prototype's times.
+  test.fails("concurrent 2: one call of the pipeline's own at a time while the composed operator holds an item", async () => {
     expect(await run({ items: 6, concurrent: 2, fetches: 4 })).toEqual({
       check: "1@0 2@0 3@20 4@40 5@60 6@160",
       fetch: "1@20 2@20 3@40 4@60 5@80 6@180",
@@ -131,7 +137,9 @@ describe("an ordered pipeline around a composed operator", () => {
     });
   });
 
-  test("concurrent 3, with real timers: an item is checked if the one before it got in before the next one waits for room", async () => {
+  // Fails with a compose as a generator (#421's prototype):
+  // a compose has no runners of its own: "a composed operator as a generator" below has the prototype's times.
+  test.fails("concurrent 3, with real timers: an item is checked if the one before it got in before the next one waits for room", async () => {
     // The checks of 4 and 5 end at 40 ms, one after the other. When 4 is in,
     // 5 isn't waiting for room yet, and two runners are idle: 6 is checked.
     const times = await run({
@@ -176,6 +184,63 @@ describe("an ordered pipeline around a composed operator", () => {
     ).toArray();
     expect(await clock.run(result)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(running.most).toBe(2);
+  });
+});
+
+// #421's prototype: a composed operator is a generator, as every operator is.
+// The pipeline's runners make its calls, and its own `concurrent` is how
+// many of its generators there are.
+describe("a composed operator as a generator", () => {
+  test("concurrent 3 and a composed operator of 3: each runner takes an item all the way", async () => {
+    expect(await run({ items: 6, concurrent: 3, fetches: 3 })).toEqual({
+      // The pipeline holds 3 items. 4 is read once 1 is out, at 100 ms.
+      check: "1@0 2@0 3@0 4@100 5@100 6@100",
+      fetch: "1@20 2@20 3@20 4@120 5@120 6@120",
+      save: "1@80 2@80 3@80 4@180 5@180 6@180",
+      done: 200,
+    });
+  });
+
+  test("a count below the pipeline's: the items wait for room in it", async () => {
+    expect(await run({ items: 6, concurrent: 3, fetches: 2 })).toEqual({
+      // 6 is read only once 3 is out, at 160 ms: 3 waited for room first.
+      check: "1@0 2@0 3@0 4@100 5@100 6@160",
+      // 3 gets in when 1 is taken out, and 5 when 3 is.
+      fetch: "1@20 2@20 3@80 4@120 5@140 6@180",
+      save: "1@80 2@80 3@140 4@180 5@200 6@240",
+      done: 260,
+    });
+  });
+
+  test("a count above the pipeline's changes nothing: it has no runners of its own", async () => {
+    const three = await run({ items: 6, concurrent: 3, fetches: 3 });
+    expect(await run({ items: 6, concurrent: 3, fetches: 4 })).toEqual(three);
+  });
+
+  test("a composed operator with a count throws in another one, which takes one item at a time through it", () => {
+    const inner = Yielded.compose(
+      Yielded.map((n: number) => n),
+      { concurrent: 2 },
+    );
+    expect(() =>
+      Yielded([1], Yielded.compose(inner, { concurrent: 2 }), {
+        concurrent: 2,
+      }),
+    ).toThrow("needs more than one runner");
+  });
+
+  test("each of its generators has its own of the operators in it, whatever its order", async () => {
+    const prepend = () =>
+      async function* (): IYieldedOperator<number> {
+        yield { type: "WRITE", data: 0 };
+        while (true) yield { type: "WRITE", data: yield { type: "READ" } };
+      };
+    const result = Yielded(
+      [1],
+      Yielded.compose(prepend, { concurrent: [2, "one-per-step"] }),
+      { concurrent: 2 },
+    );
+    expect(await result.toArray()).toEqual([0, 0, 1]);
   });
 });
 

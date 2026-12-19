@@ -146,7 +146,9 @@ describe.each(inOrder)("order: %j", (order) => {
     expect(await Yielded([], all(), { concurrent: 2 }).toArray()).toEqual([]);
   });
 
-  test("works in itself, with a Promise, and from the beginning each time", async () => {
+  // Fails with a compose as a generator (#421's prototype):
+  // a compose takes one item at a time through what is in it, so a compose in it can't have a count.
+  test.fails("works in itself, with a Promise, and from the beginning each time", async () => {
     const source = [12, 3, 8, 1];
     const inner = Yielded.compose(waiting(), { concurrent: [2, order] });
     const outer = Yielded.compose(inner, waiting(), options);

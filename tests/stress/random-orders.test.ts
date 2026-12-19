@@ -134,13 +134,14 @@ function createPipelines(
       if (depth < 2 && pick(10) < 3) {
         // One with a count above 1 throws where one runner runs it.
         const options = counted(runners === 1 ? 1 : 4);
-        // Everything in an unordered one is unordered.
+        // #421's prototype: each generator of a composed operator takes one
+        // item at a time through what is in it. With a count above 1 the
+        // operators in it get their items in any order, whatever its own.
         const inner =
-          enclosing === "unordered"
-            ? enclosing
-            : (options.order ?? "one-per-step");
-        const inside = enclosing === "unordered" ? 1 : runnersOf(options);
-        return { compose: nodes(inner, inside, depth + 1), ...options };
+          enclosing === "unordered" || options.concurrent > 1
+            ? "unordered"
+            : "one-per-step";
+        return { compose: nodes(inner, 1, depth + 1), ...options };
       }
       const names = Object.keys(kindsIn(enclosing));
       return { kind: names[pick(names.length)]!, n: pick(4) };
@@ -207,8 +208,10 @@ type IScope = { name: string; limit: number; running: number; most: number };
  */
 function countCalls({ nodes, options }: IPipeline) {
   const scopes: IScope[] = [];
-  const scopeOf = (name: string, { concurrent }: IBlock) => {
-    const scope = { name, limit: concurrent, running: 0, most: 0 };
+  // #421's prototype: a composed operator in another one runs once in each
+  // generator of that one, so `copies` times its own count.
+  const scopeOf = (name: string, { concurrent }: IBlock, copies = 1) => {
+    const scope = { name, limit: concurrent * copies, running: 0, most: 0 };
     scopes.push(scope);
     return scope;
   };
@@ -234,13 +237,22 @@ function countCalls({ nodes, options }: IPipeline) {
         counted(scope, (before, next) => slowly(next, [before, next])),
       ),
   });
-  const buildIn = (scope: IScope, inside: INode[]): ICreateOperator<any>[] =>
+  const buildIn = (
+    scope: IScope,
+    inside: INode[],
+    isNested = false,
+  ): ICreateOperator<any>[] =>
     inside.map((node) =>
       isBlock(node)
         ? compose(
             ...buildIn(
-              scopeOf(`compose(${show(node.compose)})`, node),
+              scopeOf(
+                `compose(${show(node.compose)})`,
+                node,
+                isNested ? scope.limit : 1,
+              ),
               node.compose,
+              true,
             ),
             { concurrent: optionOf(node) },
           )
@@ -256,10 +268,15 @@ describe("random pipelines", () => {
       3000,
       2026,
       ["many-per-step", "one-per-step"],
+      // #421's prototype: "unordered" is what the operators in a composed
+      // operator with a count above 1 have, whatever its own order, so
+      // those that remember something don't give the same there.
       (order) =>
         order === "one-per-step"
           ? kinds
-          : { ...independent, ...failing, ...remembering },
+          : order === "unordered"
+            ? { ...independent, ...failing }
+            : { ...independent, ...failing, ...remembering },
     );
     for (const { name, expected, got } of await runAll(pipelines)) {
       expect({ name, got }).toEqual({ name, got: expected });
@@ -274,7 +291,9 @@ describe("random pipelines", () => {
       (order) =>
         order === "one-per-step"
           ? { ...independent, ...remembering, ...onePerStep }
-          : { ...independent, ...remembering },
+          : order === "unordered"
+            ? independent
+            : { ...independent, ...remembering },
     );
     const over: string[] = [];
     for (let from = 0; from < pipelines.length; from += 300) {

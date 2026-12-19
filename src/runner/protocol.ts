@@ -70,11 +70,22 @@ export type IOperatorResult = IteratorResult<IYieldedHandleNext<unknown>, void>;
 /** What an operator is given: an item, or that there are no more. */
 export type IOperatorInput = IteratorResult<unknown, undefined>;
 
+/** The generators that were stopped: closed or failed, not ended. */
+const stopping = new WeakSet<IAnyOperator>();
+/**
+ * Whether a generator was stopped. A `return()` alone doesn't say: it is
+ * also how one is told that no more items come, and then it gives what it
+ * holds. One made of others, as `compose` is, has work to do for that, and
+ * must not begin it when nobody gets to what it has.
+ */
+export const isStopping = (operator: IAnyOperator) => stopping.has(operator);
+
 /**
  * Stops an operator, and drops what it still has to give. One that is in the
  * middle of a callback stops once that has answered.
  */
 export async function close(operator: IAnyOperator) {
+  stopping.add(operator);
   try {
     // One that yields in a `finally` block takes more than one return.
     while (!(await operator.return()).done);
@@ -86,6 +97,7 @@ export async function close(operator: IAnyOperator) {
 
 /** Stops an operator because the pipeline failed. */
 export async function fail(operator: IAnyOperator, error: unknown) {
+  stopping.add(operator);
   try {
     await operator.throw(error);
   } catch (closeError) {

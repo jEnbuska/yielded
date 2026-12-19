@@ -266,6 +266,61 @@ The maintainer was told the costs first, and decided to go on. What is different
 
 ## Open
 
+### Prototype: a composed operator is a generator, as every operator is
+
+The maintainer, 2026-12-19: "Build prototype let's make the compose look like an other operator from the outside point of view". Built, not decided.
+
+A `Yielded.compose(…)` reads an item, takes it through its own generators of the operators in it, and writes what comes out. It has no runners. The line it is in has `concurrent` generators of it, and the line's runners make the calls.
+
+```ts
+Yielded(
+  [1, 2, 3, 4, 5, 6],
+  Yielded.filter(check), // 20 ms
+  Yielded.compose(Yielded.map(fetch), { concurrent: 2 }), // 60 ms
+  Yielded.map(save), // 20 ms
+  { concurrent: 3 },
+);
+```
+
+Each runner makes one call at a time. Which runner makes which call isn't fixed: this is one way to read the trace.
+
+| ms  | Runner A | Runner B                | Runner C                |
+| --- | -------- | ----------------------- | ----------------------- |
+| 0   | check 1  | check 2                 | check 3                 |
+| 20  | fetch 1  | fetch 2                 | rests: 3 waits for room |
+| 80  | save 1   | save 2                  | fetch 3                 |
+| 100 | check 4  | check 5                 |                         |
+| 120 | fetch 4  | rests: 5 waits for room |                         |
+| 140 |          | fetch 5                 | save 3                  |
+| 160 |          |                         | check 6                 |
+| 180 | save 4   |                         | fetch 6                 |
+| 200 |          | save 5                  |                         |
+| 240 |          |                         | save 6, done at 260     |
+
+What it is:
+
+- The pipeline's `concurrent` is how many items are in work in all, and a compose's count how many of them are in it at once. That is **reading B** of the question below.
+- The line loses what it had for a composed operator: a crew at an operator's place, one runner staying (rule 5), the lone runner's exception and the `flatMap` wait of decision 12, and the checks for an end that is on its way.
+
+What it contradicts, each marked `test.fails` in the tests with its reason:
+
+- **Decisions 6, 11 and 12**, whose traces all have more fetches at once than the pipeline's `concurrent`. With `concurrent: 3` and a compose of 4, the examples of decision 11 are now those of a compose of 3:
+
+  |                                     | Decision 11 | Prototype |
+  | ----------------------------------- | ----------- | --------- |
+  | `concurrent: 3`, compose 4, 6 items | 220 ms      | 200 ms    |
+  | `concurrent: 4`, compose 4, 9 items | 220 ms      | 300 ms    |
+  | `concurrent: 2`, compose 4, 6 items | 260 ms      | 300 ms    |
+
+- **A compose in a compose can't have a count.** The outer one takes one item at a time through what is in it, so it throws, as a compose with a count does where one runner runs it.
+- **Decision 7, inside a compose with a count.** Each of its generators has its own of the operators in it, whatever its order, so `[count, "one-per-step"]` no longer gives them one item at a time. An operator that remembers something, such as an `index`, `dropLast` or `mapPairwise`, after an async one in it sees the items in the order they get there, and doesn't give what one item at a time gives. The operators in it are told that their order is `"unordered"`, so `batch` and `takeWhile` refuse to run there. What the compose itself gives is still in the source's order.
+- **A compose without a count in one with a count** runs once in each generator of the outer one, so it is no longer a place where the items go one at a time.
+- **The pipeline reads less ahead**: the items in a compose are among the `concurrent` it holds.
+
+Checked by `tests/stress/random-orders.test.ts`, with its random pipelines built by these rules: the same items as one at a time, and never more calls at once than a count.
+
+Still open in it: a compose goes on by itself once its first item for a read is taken, as every operator does, so one with a `flatMap` before an async callback can have a callback running that is no runner's call.
+
 ### What `concurrent` limits in an ordered pipeline around a composed operator
 
 ```ts

@@ -45,8 +45,6 @@ export type ICrew = {
   output(): { data: unknown } | { error: unknown } | undefined;
   /** Takes that item. */
   take(): void;
-  /** Whether it has no item, and only waits for one. */
-  isIdle(): boolean;
   /** Whether an operator in it has failed, so it takes no new item. */
   hasFailed(): boolean;
   /** Whether all of it has returned. */

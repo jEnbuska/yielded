@@ -3,11 +3,9 @@ import {
   fail,
   unexpectedMessage,
   type IAnyOperator,
-  type IOperatorInput,
   type IOperatorResult,
 } from "../runner/protocol.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
-import { blockOf } from "./block.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
 import type { IStation } from "./stations.ts";
 
@@ -20,46 +18,25 @@ type IResult = { data: unknown } | { error: unknown };
  */
 type ITurn = { call: () => Promise<void> } | { tidy: () => void };
 
-const END: IOperatorInput = { done: true, value: undefined };
-
 const countOf = ({ work, idle }: IStation) => work.length + idle.length;
 /**
  * What a generator wrote, or failed with, until that is taken. One with an
  * item and no result is in a call that hasn't answered.
  */
 const results = new WeakMap<IAnyOperator, IResult>();
-/** Those that have given something for the item they have: the rest is more. */
-const given = new WeakSet<IAnyOperator>();
 const resultOf = (op?: IAnyOperator) => op && results.get(op);
-const holds = (op: IAnyOperator) => "data" in (resultOf(op) ?? {});
 const hasFailed = (op: IAnyOperator) => "error" in (resultOf(op) ?? {});
-/** Whether a block has an item: one it was given and hasn't given on. */
-const holdsItem = ({ crew }: IStation) => !!crew && !crew.isIdle();
-/**
- * Whether its block has returned and the line hasn't acted on that yet. A
- * crew tells the one it is in a moment later, and until then an error from
- * before the block may be one that nobody gets to.
- */
-const hasNews = ({ crew, isClosed, hasReturned }: IStation) =>
-  !!crew && !isClosed && !hasReturned && crew.isDone();
-const hasItems = (station: IStation) =>
-  station.work.length > 0 || holdsItem(station) || hasNews(station);
+const hasItems = (station: IStation) => station.work.length > 0;
 /** What goes on from it next, if it is ready: only the first item in it. */
-const outputOf = ({ crew, work }: IStation) => {
-  if (crew) return crew.output();
+const outputOf = ({ work }: IStation) => {
   const result = resultOf(work[0]);
   return result && "data" in result ? result : undefined;
 };
-const hasOutput = (station: IStation) => {
-  const output = outputOf(station);
-  return !!output && "data" in output;
-};
+const hasOutput = (station: IStation) => !!outputOf(station);
 /** Its error, once every item before that in it has gone on. */
 const failureOf = (station: IStation) => {
   if (station.isClosed) return undefined;
   if (station.failure) return station.failure;
-  const output = outputOf(station);
-  if (output && "error" in output) return output;
   const result = resultOf(station.work[0]);
   return result && "error" in result ? result : undefined;
 };
@@ -69,7 +46,7 @@ const isStarting = (station: IStation) =>
 const isDone = (station: IStation) => {
   if (station.isClosed) return true;
   if (station.isClosing || station.failure) return false;
-  return station.crew ? station.hasReturned : countOf(station) === 0;
+  return countOf(station) === 0;
 };
 
 /**
@@ -91,13 +68,12 @@ const isDone = (station: IStation) => {
  * maintainer's traces these rules come from):
  *
  * - giving an operator an item is a call a runner makes and awaits. It makes
- *   one at a time, so the line's own calls never exceed `concurrent`;
- * - a block has runners of its own. Giving it an item, and what goes on in
- *   it, is no runner's work;
- * - while a block holds an item, that is one of the line's works: the last
- *   runner without a call stays with it, and makes none;
- * - the line holds up to `concurrent` items outside its blocks, and reads no
- *   new one while an item waits in front of a block.
+ *   one at a time, so the line's calls never exceed `concurrent`;
+ * - the line holds up to `concurrent` items.
+ *
+ * An operator can say how many generators it has, and that they give their
+ * items on in any order (`asMany`), as a `Yielded.compose(…)` does. The line
+ * knows nothing else of it.
  */
 export function createLine({
   stations,
@@ -121,9 +97,6 @@ export function createLine({
     queueMicrotask(goOn);
   };
 
-  // A block's crew tells this line when it has something.
-  for (const station of stations)
-    station.crew = blockOf(station.run)?.(schedule);
   const entrance = stations[0]!;
   const exit = stations.at(-1)!;
 
@@ -165,6 +138,17 @@ export function createLine({
   };
 
   /**
+   * For an operator whose items go on in any order: the one that has just
+   * answered is behind those that answered before it, and ahead of the rest.
+   */
+  const sort = (station: IStation, op: IAnyOperator) => {
+    if (!station.anyOrder) return;
+    const others = station.work.filter((other) => other !== op);
+    const at = others.findLastIndex((other) => results.has(other)) + 1;
+    station.work = others.toSpliced(at, 0, op);
+  };
+
+  /**
    * Calls a generator, and puts it where it belongs by what it answers. One
    * that was dropped meanwhile is nobody's: it isn't in `stations` any more.
    */
@@ -191,10 +175,12 @@ export function createLine({
           : message.data;
         if (isDropped()) return;
         results.set(op, { data });
+        sort(station, op);
       } else throw unexpectedMessage(message);
     } catch (error) {
       if (isDropped()) return;
       results.set(op, { error });
+      sort(station, op);
       void fail(op, error);
     } finally {
       if (--calls === 0) tellQuiet?.();
@@ -204,66 +190,23 @@ export function createLine({
     schedule();
   };
 
-  /**
-   * Whether a runner can begin a call at operator `index`. While a block
-   * holds an item, the last runner without a call stays with it, and makes
-   * none. `from` is the block the item for the call comes out of, which then
-   * has one less.
-   *
-   * A runner that is alone stays too: it reads no item and begins nothing
-   * before the block. But a block can hold an item that no call brought it,
-   * as one with `batch` does at the end of the source, and one with
-   * `flatMap` for each item after the first, while the item ahead still
-   * needs a call. Nobody else can make that call, and the block's item
-   * can't get out before it, so the lone runner makes the calls after the
-   * block.
-   */
-  const canBegin = (index: number, from?: IStation) => {
-    const kept = concurrent === 1 ? stations.slice(index) : stations;
-    const stays = kept.some((station) =>
-      station === from ? station.inside > 1 : holdsItem(station),
-    );
-    return concurrent - awaited.size > (stays ? 1 : 0);
-  };
-
+  /** Whether a runner is without a call, so one can be begun. */
+  const canBegin = () => concurrent > awaited.size;
   const inWork = () => stations.reduce((sum, { work }) => sum + work.length, 0);
-  /** Whether an item waits in front of a block. */
-  const isHeldUp = () =>
-    stations.some(
-      ({ work }, at) => !!stations[at + 1]?.crew && work.some(holds),
-    );
   const takesItem = (index: number) => {
-    const { crew, idle } = stations[index]!;
-    const before = stations[index - 1];
-    // An item of the source is brought by a runner: one without a call,
-    // that needn't stay.
-    const canRead = () => inWork() < concurrent && !isHeldUp() && canBegin(0);
-    if (!before && !canRead()) return false;
-    // Giving a block an item is nobody's work: the runner that made the
-    // call for it has it. A later item that an operator gives for the same
-    // one, as `flatMap` does, has no runner, and is brought by one without
-    // a call that needn't stay, as an item of the source is.
-    const isBrought = !before || !!before.crew || !given.has(before.work[0]!);
-    if (crew) return crew.wantsItem() && (isBrought || canBegin(index));
-    if (idle.length === 0) return false;
-    return !before || canBegin(index, before.crew && before);
+    if (stations[index]!.idle.length === 0 || !canBegin()) return false;
+    // An item of the source is one more for the line to hold.
+    return index > 0 || inWork() < concurrent;
   };
 
   /** A runner's call: gives operator `index` an item, until it answers. */
   const give = (index: number, value: unknown) => {
     const station = stations[index]!;
     const op = station.idle.shift()!;
-    given.delete(op);
     station.work.push(op);
     const answered = new Promise<void>((tell) => awaited.set(op, tell));
     void call(index, op, () => op.next(value));
     return answered;
-  };
-  /** Giving a block an item is nobody's call: it has runners of its own. */
-  const giveBlock = (index: number, value: unknown) => {
-    const station = stations[index]!;
-    station.inside++;
-    station.crew!.give({ done: false, value });
   };
   /**
    * Tells operator `index` that no more items come, which is nobody's call.
@@ -271,25 +214,18 @@ export function createLine({
    */
   const end = (index: number) => {
     const station = stations[index]!;
-    if (station.crew) return station.crew.give(END);
     const op = station.idle.shift()!;
-    given.delete(op);
     station.work.push(op);
     void call(index, op, () => op.return());
   };
   /** Takes the item that goes on from operator `index`, and that goes on. */
   const takeFrom = (index: number) => {
     const station = stations[index]!;
-    if (station.crew) {
-      const output = station.crew.output() as { data: unknown };
-      station.inside--;
-      station.crew.take();
-      return output.data;
-    }
     const op = station.work[0]!;
     const { data } = results.get(op) as { data: unknown };
     results.delete(op);
-    given.add(op);
+    // In any order: it is behind those that have something to give.
+    if (station.anyOrder) station.work.push(station.work.shift()!);
     void call(index, op, () => op.next());
     return data;
   };
@@ -303,7 +239,6 @@ export function createLine({
       station.idle = [];
       for (const op of work) drop(op);
       for (const op of idle) void close(op);
-      station.crew?.close();
       station.isClosed = true;
     }
   };
@@ -363,52 +298,20 @@ export function createLine({
     finish(index);
   };
 
-  /**
-   * Whether an operator has returned and the last one hasn't yet: the end is
-   * on its way through the line, and it is done once that is there.
-   */
-  const isEnding = () =>
-    isBegun &&
-    !isDone(exit) &&
-    stations.some((station) => station.hasReturned || isDone(station));
-
   /** What can be done at operator `index` now, if anything. */
   const turnAt = (index: number): ITurn | undefined => {
     const station = stations[index]!;
-    const { crew, idle } = station;
     const next = stations[index + 1];
 
     if (next && hasOutput(station) && takesItem(index + 1)) {
-      return next.crew
-        ? { tidy: () => giveBlock(index + 1, takeFrom(index)) }
-        : { call: () => give(index + 1, takeFrom(index)) };
+      return { call: () => give(index + 1, takeFrom(index)) };
     }
     if (next && !next.isEnded && isDone(station)) {
       return { tidy: () => void (next.isEnded = true) };
     }
-    if (crew && !station.isClosed && !station.hasReturned) {
-      if (crew.isDone()) {
-        return {
-          tidy() {
-            station.hasReturned = true;
-            finish(index);
-          },
-        };
-      }
-      const failure = station.failure ? undefined : failureOf(station);
-      if (failure) {
-        return {
-          tidy() {
-            station.failure = failure;
-            // The items it gave before go on. Nobody gets to what is before it.
-            closeBefore(index);
-          },
-        };
-      }
-      if (station.isEnded && crew.wantsItem())
-        return { tidy: () => end(index) };
+    if (station.isEnded && station.idle.length > 0) {
+      return { tidy: () => end(index) };
     }
-    if (station.isEnded && idle.length > 0) return { tidy: () => end(index) };
     return undefined;
   };
 
@@ -426,10 +329,6 @@ export function createLine({
 
   /** What to do next: what the operator furthest down can do. */
   const nextTurn = () => {
-    // A block with nothing in work is empty, whatever it did with its items.
-    for (const station of stations) {
-      if (!holdsItem(station)) station.inside = 0;
-    }
     for (let at = stations.length - 1; at >= 0; at--) {
       const turn = turnAt(at);
       if (turn) return turn;
@@ -490,17 +389,8 @@ export function createLine({
     const copies = order === "one-per-step" ? 1 : concurrent;
     for (const [index, station] of [...stations.entries()].reverse()) {
       if (station.isClosed) break;
-      const { crew } = station;
-      if (crew) {
-        await crew.start();
-        if (isOver) return;
-        if (crew.isDone()) {
-          station.hasReturned = true;
-          finish(index);
-        }
-        continue;
-      }
-      for (let copy = 0; copy < copies && isStarting(station); copy++) {
+      const count = station.copies ?? copies;
+      for (let copy = 0; copy < count && isStarting(station); copy++) {
         const op = station.run();
         station.work.push(op);
         await call(index, op, () => op.next());
@@ -530,7 +420,6 @@ export function createLine({
       isBegun && !isOver && !arrived && !entrance.isEnded && takesItem(0),
     give(input) {
       if (input.done) entrance.isEnded = true;
-      else if (entrance.crew) giveBlock(0, input.value);
       else arrived = { value: input.value };
       schedule();
     },
@@ -547,15 +436,9 @@ export function createLine({
       takeFrom(stations.length - 1);
       schedule();
     },
-    // One that is ending has no item, but may be done in a moment: an
-    // error from before it may then be one that nobody gets to.
-    isIdle: () => !arrived && !stations.some(hasItems) && !isEnding(),
     hasFailed: () =>
       stations.some(
-        (station) =>
-          !!station.failure ||
-          station.work.some(hasFailed) ||
-          !!station.crew?.hasFailed(),
+        (station) => !!station.failure || station.work.some(hasFailed),
       ),
     isDone: () => isBegun && isDone(exit),
     close() {
@@ -566,7 +449,6 @@ export function createLine({
       for (const station of stations.toReversed()) {
         const { work, idle } = station;
         for (const op of [...work, ...idle]) void fail(op, error);
-        station.crew?.fail(error);
       }
       stop();
     },
