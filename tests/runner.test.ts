@@ -114,6 +114,34 @@ describe("the runner reads only what the last operator needs", () => {
     expect(log).toEqual({ reads: 0, closed: true });
   });
 
+  test("a source with no items still lets an operator give something at the end", async () => {
+    // The end needs no runner, but what this one gives then is an item
+    // for the next operator, which is a call a runner makes.
+    const total: ICreateOperator<number> = () =>
+      async function* () {
+        let sum = 0;
+        try {
+          while (true) sum += yield { type: "READ" };
+        } finally {
+          yield { type: "WRITE", data: sum };
+        }
+      };
+    const none: number[] = [];
+    expect(
+      await Yielded(
+        none,
+        total,
+        Yielded.map((n) => n + 1),
+      ).toArray(),
+    ).toEqual([1]);
+    expect(
+      await Yielded(
+        none,
+        Yielded.map((n) => n + 1),
+      ).toArray(),
+    ).toEqual([]);
+  });
+
   test("an operator before a take(0) is never started", async () => {
     const trace: string[] = [];
     const pipeline = Yielded(

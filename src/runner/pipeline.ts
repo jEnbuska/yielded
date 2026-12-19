@@ -30,7 +30,7 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   let arrived: IOperatorInput | undefined;
   let isSourceBusy = false;
   let isBegun = false;
-  /** The first read is beginning the pipeline, and isn't waiting yet. */
+  /** The first read is beginning the pipeline. */
   let isBeginning = false;
   let isFinished = false;
   let isScheduled = false;
@@ -64,34 +64,45 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   });
 
   /**
-   * The first read begins the pipeline. Nothing has run before it.
+   * The first read begins the pipeline. Nothing has run before it, and
+   * `reading` is the read that waits for what this finds.
    */
   const begin = async () => {
-    // 1. Every generator is started, the last operator's first, each up to
-    //    its first READ. That needs no runner, and reads nothing.
-    await crew.start();
+    isBeginning = true;
+    try {
+      // 1. Every generator is started, the last operator's first, each up
+      //    to its first READ. That needs no runner, and reads nothing.
+      await crew.start();
+      if (isFinished) return;
 
-    // 2. The simple case: one has returned at once, as `take(0)` does, and
-    //    the pipeline is done. No runner starts and the source is never
-    //    read. It is only returned, and the reader gets the end.
-    if (crew.isDone()) {
-      finish();
-      await closeSource();
-      return;
+      // 2. The simple case: one has returned at once, as `take(0)` does,
+      //    and the pipeline is done. No runner starts and the source is
+      //    never read. It is only returned, and the reader gets the end.
+      if (crew.isDone()) return end();
+
+      // 3. The source's first item, if the generators want one.
+      if (crew.wantsItem()) arrived = await readSource();
+
+      // 4. With no item, the generators get the end, which needs no
+      //    runner: a source with nothing in it never has one. With an
+      //    item, the first runner starts when the item is given to a
+      //    generator, which is the first call there is to make.
+    } catch (error) {
+      return stop(error);
+    } finally {
+      isBeginning = false;
     }
-
-    // 3. Otherwise the pipeline goes on, still with no runner. One starts
-    //    with the first call there is to make, which is giving a generator
-    //    an item. So a source with no items never has a runner either: its
-    //    end goes through the generators without one.
+    schedule();
   };
 
   const takeTurns = () => {
     isScheduled = false;
     try {
       while (true) {
-        if (isFinished || isBeginning) return;
+        if (isFinished) return;
         signal.throwIfAborted();
+        // What it finds meanwhile is acted on once the first read is set up.
+        if (isBeginning) return;
         const output = isGiven ? undefined : crew.output();
         if (output && "error" in output) throw output.error;
         if (output && reading) {
@@ -173,19 +184,13 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   const next = async (): Promise<IOperatorInput> => {
     throwIfFailed();
     if (isFinished) return { done: true, value: undefined };
-    // Only now, so that nothing is begun before it's asked for.
-    if (!isBegun) {
-      isBegun = true;
-      // `takeTurns` waits: what it finds is for the read that comes next.
-      isBeginning = true;
-      await begin();
-      isBeginning = false;
-      if (isFinished) return { done: true, value: undefined };
-    }
     if (isGiven) crew.take();
     isGiven = false;
     reading = Promise.withResolvers();
-    schedule();
+    // Only now, so that nothing is begun before it's asked for.
+    if (isBegun) schedule();
+    else void begin();
+    isBegun = true;
     return reading.promise;
   };
 
