@@ -1,5 +1,6 @@
 import type { ICrew, ICrewOptions } from "./crew.ts";
 import { createLine } from "./line.ts";
+import { createStations, type IStation } from "./stations.ts";
 
 /**
  * Several runners, up to `concurrent`, each with its own copy of the operators and
@@ -10,7 +11,7 @@ import { createLine } from "./line.ts";
  * The pool only looks at what they have when it is asked.
  */
 export function createPool({
-  operators,
+  stations,
   concurrent,
   onReady,
 }: ICrewOptions): ICrew {
@@ -26,9 +27,13 @@ export function createPool({
   let isEnded = false;
   let hasFailed = false;
 
+  /** The first runner has the stations given. Each later one has its own. */
+  let first: IStation[] | undefined = stations;
   const create = () => {
+    const own = first ?? createStations(stations.map(({ run }) => run));
+    first = undefined;
     const worker = createLine({
-      operators,
+      stations: own,
       concurrent: 1,
       order: "one-per-step",
       onReady,
@@ -37,12 +42,6 @@ export function createPool({
     starting.push(worker);
     started++;
     return worker;
-  };
-  /** One that is added later starts by itself, and runs unless it is done. */
-  const add = async () => {
-    const worker = create();
-    await worker.start();
-    if (!worker.isDone() && !worker.hasFailed()) worker.run();
   };
 
   /** One that takes an item now. */
@@ -86,7 +85,9 @@ export function createPool({
       (worker) => workers.includes(worker) && !worker.wantsItem(),
     );
     const canStart = !isEnded && !hasFailed && started < concurrent;
-    if (canStart && starting.length === 0 && !taker() && !ready[0]) void add();
+    if (canStart && starting.length === 0 && !taker() && !ready[0]) {
+      void create().start();
+    }
   };
 
   return {
@@ -94,9 +95,6 @@ export function createPool({
     async start() {
       isBegun = true;
       await create().start();
-    },
-    run() {
-      for (const worker of workers) worker.run();
     },
     wantsItem() {
       settle();

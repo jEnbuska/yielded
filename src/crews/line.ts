@@ -5,36 +5,13 @@ import {
   type IAnyOperator,
   type IOperatorInput,
   type IOperatorResult,
-  type IRunOperator,
 } from "../runner/protocol.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import { blockOf } from "./block.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
+import type { IStation } from "./stations.ts";
 
 type IResult = { data: unknown } | { error: unknown };
-
-/** What the line has at one operator. `stations[index]` is operator `index`'s. */
-type IStation = {
-  run: IRunOperator<any>;
-  /** Its generators that have an item, in the order of the items. */
-  work: IAnyOperator[];
-  /** Its generators that want an item. */
-  idle: IAnyOperator[];
-  /** A block has a crew of its own, which takes items while it has others. */
-  crew?: ICrew;
-  /** A block: the items it was given and hasn't given on. */
-  inside: number;
-  /** It has returned by itself, so it takes no more items. */
-  hasReturned: boolean;
-  /** No more items will come to it. */
-  isEnded: boolean;
-  /** It has returned, but isn't done before what `onEnough` gave is. */
-  isClosing: boolean;
-  /** It was closed, because nobody gets to what it has. */
-  isClosed: boolean;
-  /** The error of its block, or of what `onEnough` gave. */
-  failure?: { error: unknown };
-};
 
 /**
  * Something to do at an operator. A `call` is a runner's: it gives a
@@ -123,7 +100,7 @@ const isDone = (station: IStation) => {
  *   new one while an item waits in front of a block.
  */
 export function createLine({
-  operators,
+  stations,
   concurrent,
   order,
   onReady,
@@ -144,17 +121,9 @@ export function createLine({
     queueMicrotask(goOn);
   };
 
-  const stations = operators.map((run): IStation => ({
-    run,
-    work: [],
-    idle: [],
-    crew: blockOf(run)?.(schedule),
-    inside: 0,
-    hasReturned: false,
-    isEnded: false,
-    isClosing: false,
-    isClosed: false,
-  }));
+  // A block's crew tells this line when it has something.
+  for (const station of stations)
+    station.crew = blockOf(station.run)?.(schedule);
   const entrance = stations[0]!;
   const exit = stations.at(-1)!;
 
@@ -170,7 +139,21 @@ export function createLine({
   const awaited = new Map<IAnyOperator, () => void>();
   /** The runners with nothing to do, the one that has rested longest first. */
   const resting: (() => void)[] = [];
-  const rest = () => new Promise<void>((wake) => resting.push(wake));
+  const rest = () => new Promise<void>((tell) => resting.push(tell));
+  /** How many runners there are. None starts before there is a call to make. */
+  let runners = 0;
+  /**
+   * There is a call to make: the runner that has rested longest makes it,
+   * or a new one, up to `concurrent`. So a line that never has an item, as
+   * with an empty source or after a `take(0)`, never has a runner either.
+   */
+  const wake = () => {
+    const rested = resting.shift();
+    if (rested) return rested();
+    if (runners === concurrent) return;
+    runners++;
+    void runner();
+  };
   /** The call is over: its runner looks for the next one. */
   const release = (op: IAnyOperator) => {
     awaited.get(op)?.();
@@ -472,7 +455,7 @@ export function createLine({
     isScheduled = false;
     // Before every generator is started, one that isn't looks done.
     if (isOver || !isBegun) return;
-    if (tidy()) resting.shift()?.();
+    if (tidy()) wake();
     onReady();
   }
 
@@ -514,7 +497,7 @@ export function createLine({
         if (crew.isDone()) {
           station.hasReturned = true;
           finish(index);
-        } else if (!crew.hasFailed()) crew.run();
+        }
         continue;
       }
       for (let copy = 0; copy < copies && isStarting(station); copy++) {
@@ -538,14 +521,11 @@ export function createLine({
     isOver = true;
     for (const tell of awaited.values()) tell();
     awaited.clear();
-    for (const wake of resting.splice(0)) wake();
+    for (const tell of resting.splice(0)) tell();
   };
 
   return {
     start,
-    run() {
-      for (let count = 0; count < concurrent; count++) void runner();
-    },
     wantsItem: () =>
       isBegun && !isOver && !arrived && !entrance.isEnded && takesItem(0),
     give(input) {

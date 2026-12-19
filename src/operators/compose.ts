@@ -1,5 +1,6 @@
 import { asBlock } from "../crews/block.ts";
 import { getCrew } from "../crews/crew.ts";
+import { createStations } from "../crews/stations.ts";
 import { createOperators, splitOptions } from "../runner/options.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 import { assertIsCallback } from "../utils/callback.ts";
@@ -45,7 +46,12 @@ export function compose<TIn, TOut>(
       concurrent: inner === "unordered" ? 1 : concurrent,
     });
     return asBlock((onReady) =>
-      getCrew(order)({ operators: copies, concurrent, order, onReady }),
+      getCrew(order)({
+        stations: createStations(copies),
+        concurrent,
+        order,
+        onReady,
+      }),
     );
   };
 }

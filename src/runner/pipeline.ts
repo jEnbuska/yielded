@@ -1,5 +1,6 @@
 // A pipeline: its source, its signal, and its reader.
-import { getCrew, type ICrew } from "../crews/crew.ts";
+import { getCrew } from "../crews/crew.ts";
+import { createStations } from "../crews/stations.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import { createOperators, splitOptions } from "./options.ts";
 import type { IOperatorInput } from "./protocol.ts";
@@ -37,6 +38,32 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   let failure: { error: unknown } | undefined;
 
   /**
+   * What the runners share, by the operators' indexes: for each operator,
+   * its generators that want an item (`idle`) and those that have one, in
+   * the order of the items (`work`). They are empty until the first read.
+   * In an "unordered" pipeline these are the first runner's, and each
+   * later one has its own.
+   */
+  const stations = orCloseSource(source, () =>
+    createStations(
+      createOperators(operators, {
+        signal,
+        order,
+        // Each runner of an unordered pipeline has its own copy of them.
+        concurrent: order === "unordered" ? 1 : concurrent,
+      }),
+    ),
+  );
+  /** Takes the items through the operators, with up to `concurrent` runners. */
+  const crew = getCrew(order)({
+    stations,
+    concurrent,
+    order,
+    onReady: () => schedule(),
+    onEnough: () => closeSource(),
+  });
+
+  /**
    * The first read begins the pipeline. Nothing has run before it.
    */
   const begin = async () => {
@@ -53,10 +80,10 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
       return;
     }
 
-    // 3. Otherwise the runners start, and take the items through the
-    //    generators. One that failed at its start has nothing to run:
-    //    `takeTurns` gives its error to the reader.
-    if (!crew.hasFailed()) crew.run();
+    // 3. Otherwise the pipeline goes on, still with no runner. One starts
+    //    with the first call there is to make, which is giving a generator
+    //    an item. So a source with no items never has a runner either: its
+    //    end goes through the generators without one.
   };
 
   const takeTurns = () => {
@@ -97,20 +124,6 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     queueMicrotask(takeTurns);
   };
 
-  const crew = start(source, () =>
-    getCrew(order)({
-      operators: createOperators(operators, {
-        signal,
-        order,
-        // Each runner of an unordered pipeline has its own copy of them.
-        concurrent: order === "unordered" ? 1 : concurrent,
-      }),
-      concurrent,
-      order,
-      onReady: schedule,
-      onEnough: () => closeSource(),
-    }),
-  );
   // In this order: a source that is refused throws here, before anything
   // listens.
   const { readSource, closeSource } = openSource(source);
@@ -196,8 +209,8 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
   });
 }
 
-/** Starts the operators, and closes the source if one throws. */
-function start(source: unknown, create: () => ICrew): ICrew {
+/** Creates what the operators need, and closes the source if one throws. */
+function orCloseSource<T>(source: unknown, create: () => T): T {
   try {
     return create();
   } catch (error) {

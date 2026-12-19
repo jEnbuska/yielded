@@ -1,14 +1,16 @@
 // A crew takes items through operators, up to a count at a time, in an order.
 // A pipeline has one, and so has each `Yielded.compose(…)`.
-import type { IOperatorInput, IRunOperator } from "../runner/protocol.ts";
+import type { IOperatorInput } from "../runner/protocol.ts";
 import type { IYieldedConcurrent, IYieldedOrder } from "../types.ts";
 import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
 import { createLine } from "./line.ts";
 import { createPool } from "./pool.ts";
+import type { IStation } from "./stations.ts";
 
 export type ICrewOptions = {
-  operators: IRunOperator<any>[];
+  /** What its runners share: see `createStations`. */
+  stations: IStation[];
   /** How many runners it has: the calls it makes at once. */
   concurrent: number;
   order: IYieldedOrder;
@@ -36,8 +38,6 @@ export type ICrew = {
    * no item, and the crew may be done by then.
    */
   start(): Promise<void>;
-  /** Starts its runners. For one that isn't done after `start()`. */
-  run(): void;
   /** Whether it takes an item, or the end, now. */
   wantsItem(): boolean;
   give(input: IOperatorInput): void;
