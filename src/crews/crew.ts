@@ -32,10 +32,10 @@ export type ICrewOptions = {
  */
 export type ICrew = {
   /**
-   * Starts every generator in it, the last operator's first, and nothing
-   * else: no runner, and no item is read. It resolves once each has given
-   * its first message. One that returns at once, as `take(0)` does, needs
-   * no item, and the crew may be done by then.
+   * What is left of the start once `startGenerators` has started one
+   * generator of each operator: it places what those answered, and starts
+   * the generators its order needs besides. No runner starts, and no item
+   * is read. The crew may be done by then, as after a `take(0)`.
    */
   start(): Promise<void>;
   /** Whether it takes an item, or the end, now. */

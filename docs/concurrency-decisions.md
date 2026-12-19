@@ -337,7 +337,8 @@ With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 8
 
 ## Open
 
-- `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. The ordered and the unordered code split early if sharing makes either complex. Asked for by the maintainer on 2026-12-19, not built yet.
+- `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
+- "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). A crew is still an object with methods and two callbacks, and a line keeps its state in closures. To be rebuilt as plain data with functions over it, with the ordered and the unordered code split early if sharing makes either complex. Not built yet.
 - What decision 14 took away (above) is to be looked at again: "let's try get back to them and see deeper what we want to do since we might have other changes".
 
 ## Before decision 14: a composed operator with a count of its own

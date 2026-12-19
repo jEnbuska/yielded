@@ -1,5 +1,10 @@
 // What the runners of a line share.
-import type { IAnyOperator, IRunOperator } from "../runner/protocol.ts";
+import {
+  fail,
+  type IAnyOperator,
+  type IOperatorResult,
+  type IRunOperator,
+} from "../runner/protocol.ts";
 
 /** What the line has at one operator. `stations[index]` is operator `index`'s. */
 export type IStation = {
@@ -18,6 +23,11 @@ export type IStation = {
   isClosed: boolean;
   /** The error of what `onEnough` gave. */
   failure?: { error: unknown };
+  /**
+   * What its first generator answered when it was started, unless it asked
+   * for an item: it is still in `work`, until the crew places the answer.
+   */
+  first?: Promise<IOperatorResult>;
 };
 
 /**
@@ -39,3 +49,47 @@ export const createStations = (operators: IRunOperator<any>[]): IStation[] =>
     isClosing: false,
     isClosed: false,
   }));
+
+const asksForItem = (answer: IOperatorResult) =>
+  !answer.done && answer.value?.type === "READ";
+
+/**
+ * Starts one generator of each operator, the last operator's first, each up
+ * to its first message. It knows nothing of orders, counts or runners: one
+ * that asks for an item, as nearly all do, goes to `idle`, and any other
+ * answer is kept in `first` for the crew.
+ *
+ * Gives whether every operator asked for an item. One that returns at once,
+ * as `take(0)` does, or fails, needs none: nothing before it is started.
+ */
+export async function startGenerators(
+  stations: IStation[],
+  isStopped: () => boolean,
+): Promise<boolean> {
+  let wantItems = true;
+  for (const station of stations.toReversed()) {
+    const op = station.run();
+    // In `work` while it answers, so that whoever stops the pipeline has it.
+    station.work.push(op);
+    const first = op.next();
+    const answer = await first.catch(() => undefined);
+    if (isStopped()) return false;
+    if (answer && asksForItem(answer)) {
+      station.work = [];
+      station.idle.push(op);
+      continue;
+    }
+    station.first = first;
+    wantItems = false;
+    // Only one that wrote something goes on to take items.
+    if (!answer || answer.done) break;
+  }
+  return wantItems;
+}
+
+/** Throws `error` at every generator, the last operator's first. */
+export function failGenerators(stations: IStation[], error: unknown) {
+  for (const { work, idle } of stations.toReversed()) {
+    for (const op of [...work, ...idle]) void fail(op, error);
+  }
+}

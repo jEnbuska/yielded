@@ -8,7 +8,7 @@ import {
 } from "../runner/protocol.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import type { ICrew, ICrewOptions } from "./crew.ts";
-import type { IStation } from "./stations.ts";
+import { failGenerators, type IStation } from "./stations.ts";
 
 type IResult = { data: unknown } | { error: unknown };
 
@@ -359,18 +359,32 @@ export function createLine({
     }
   };
   /**
-   * Starts every generator before any runner, the last operator's first:
-   * each runs up to its first message, which is a READ unless it has
-   * nothing to do. One that returns then needs no item, so nothing before
-   * it is started, and those after it get the end, which needs no runner
-   * either. The line may be done by then. If not, its runners find the
-   * generators all waiting for an item.
+   * Whoever has the line has started one generator of each operator
+   * (`startGenerators`). This does what is left of the start, before any
+   * runner:
+   *
+   * - an operator that didn't ask for an item is placed by what it answered
+   *   instead. One that returned needs no item, so those before it are
+   *   closed, and those after it get the end, which needs no runner either;
+   * - in "many-per-step" each operator gets the rest of its generators, one
+   *   for each item it can hold.
+   *
+   * The line may be done by then. If not, its runners find the generators
+   * all waiting for an item.
    */
   const start = async () => {
     const copies = order === "one-per-step" ? 1 : concurrent;
     for (const [index, station] of [...stations.entries()].reverse()) {
       if (station.isClosed) break;
-      for (let copy = 0; copy < copies && isStarting(station); copy++) {
+      const { first } = station;
+      station.first = undefined;
+      if (first) await call(index, station.work[0]!, () => first);
+      if (isOver) return;
+      for (
+        let copy = countOf(station);
+        copy < copies && isStarting(station);
+        copy++
+      ) {
         const op = station.run();
         station.work.push(op);
         await call(index, op, () => op.next());
@@ -426,10 +440,7 @@ export function createLine({
       stop();
     },
     fail(error) {
-      for (const station of stations.toReversed()) {
-        const { work, idle } = station;
-        for (const op of [...work, ...idle]) void fail(op, error);
-      }
+      failGenerators(stations, error);
       stop();
     },
   };

@@ -1,6 +1,6 @@
 import type { ICrew, ICrewOptions } from "./crew.ts";
 import { createLine } from "./line.ts";
-import { createStations, type IStation } from "./stations.ts";
+import { createStations, startGenerators, type IStation } from "./stations.ts";
 
 /**
  * Several runners, up to `concurrent`, each with its own copy of the operators and
@@ -27,11 +27,8 @@ export function createPool({
   let isEnded = false;
   let hasFailed = false;
 
-  /** The first runner has the stations given. Each later one has its own. */
-  let first: IStation[] | undefined = stations;
-  const create = () => {
-    const own = first ?? createStations(stations.map(({ run }) => run));
-    first = undefined;
+  /** A runner over `own`, whose generators are started. */
+  const create = (own: IStation[]) => {
     const worker = createLine({
       stations: own,
       concurrent: 1,
@@ -86,15 +83,26 @@ export function createPool({
     );
     const canStart = !isEnded && !hasFailed && started < concurrent;
     if (canStart && starting.length === 0 && !taker() && !ready[0]) {
-      void create().start();
+      void another();
     }
+  };
+  /**
+   * Each runner after the first has its own generators, which it starts as
+   * the pipeline started the first one's.
+   */
+  const another = async () => {
+    const own = createStations(stations.map(({ run }) => run));
+    const worker = create(own);
+    await startGenerators(own, () => !workers.includes(worker));
+    if (workers.includes(worker)) await worker.start();
   };
 
   return {
-    // The first runner's generators. The others start as they are needed.
+    // The first runner has the stations given, with the generators the
+    // pipeline started. The others start as they are needed.
     async start() {
       isBegun = true;
-      await create().start();
+      await create(stations).start();
     },
     wantsItem() {
       settle();
