@@ -18,6 +18,7 @@ import { splitOptions } from "./options.ts";
 import type { ICreateOperator } from "./protocol.ts";
 import { pipelineMethods } from "./result.ts";
 import {
+  assertIsSource,
   closeSource,
   isIterator,
   openSource,
@@ -68,6 +69,9 @@ export function createPipeline(
     closeIterableSource(source);
     throw error;
   }
+  // What is no source throws here, when `Yielded` is called. A Promise is
+  // one until it resolves: `openSource` refuses what it resolved to.
+  if (!(source instanceof Promise)) assertIsSource(source);
   const start = async (opened: Awaited<IYieldedSource>) => {
     const stations = runOperators.map(createStation);
     return startPipeline({

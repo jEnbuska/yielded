@@ -339,13 +339,13 @@ With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 8
 
 Decided by the maintainer on 2026-12-20: "Accept them", of the three changes below. They came with the code the maintainer asked for the day before: "`next: async () => inTurn(await pipeline, async () => next(await pipeline))`", in place of a source object that hid the Promise behind its own `next` and `return`.
 
-For a Promise of a source, the pipeline's data is itself a Promise: nothing is opened, started or read before the source is there. `next()` and `return()` both await it. A plain source is opened when `Yielded` is called, as before.
+The pipeline's data is a Promise, and `next()` and `return()` both await it. For a Promise of a source, nothing is opened, started or read before the source is there.
+
+Since the maintainer's change of the same day every source goes that way, a plain one too: it is opened on the next microtask, not when `Yielded` is called. What is no source still throws a `TypeError` when `Yielded` is called (`assertIsSource`).
 
 ```ts
 // src/runner/pipeline.ts, in createPipeline
-const pipeline = isPromisedSource(source)
-  ? untilAborted(source, signal).then(start)
-  : start(source);
+const pipeline = untilAborted(source, signal).then(start);
 
 return Object.assign(Object.create(pipelineMethods), {
   next: async () => inTurn(await pipeline, next),
