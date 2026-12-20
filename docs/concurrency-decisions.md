@@ -335,6 +335,47 @@ With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 8
 
 **Built first, and replaced by this the same day:** a composed operator as an async generator of its own, as every operator is ("make the compose look like an other operator from the outside point of view"). The line had `concurrent` generators of it, each with its own generators of the operators inside. It worked, with four changes in behaviour: the pipeline's `concurrent` capped a composed operator's count, one in another couldn't have a count, an operator that remembers something saw the items in arrival order inside one with a count (against decision 7), and less was read ahead. Three of the four came from the count, so the count went instead. The commit is `7c7afff`.
 
+### 15. A Promise of a source is awaited by every call
+
+Decided by the maintainer on 2026-12-20: "Accept them", of the three changes below. They came with the code the maintainer asked for the day before: "`next: async () => inTurn(await pipeline, async () => next(await pipeline))`", in place of a source object that hid the Promise behind its own `next` and `return`.
+
+For a Promise of a source, the pipeline's data is itself a Promise: nothing is opened, started or read before the source is there. `next()` and `return()` both await it. A plain source is opened when `Yielded` is called, as before.
+
+```ts
+// src/runner/pipeline.ts, in createPipeline
+const pipeline = isPromisedSource(source)
+  ? untilAborted(source, signal).then(start)
+  : start(source);
+
+return Object.assign(Object.create(pipelineMethods), {
+  next: async () => inTurn(await pipeline, next),
+  return: async () => inTurn(await pipeline, close),
+});
+```
+
+```ts
+const ids = fetchIds(); // a Promise that resolves to the ids at 10 ms
+await Yielded(ids).return();
+```
+
+Measured (`tests/runner.test.ts`). No runner is started: there is nothing to read.
+
+| ms  | Caller           | Source                                   |
+| --- | ---------------- | ---------------------------------------- |
+| 0   | calls `return()` | pending: not opened                      |
+| 10  |                  | resolves, is opened, and returned unread |
+| 10  | `{ done: true }` |                                          |
+
+What changed, all three for a Promise of a source only:
+
+- **`return()` before a read waits for the Promise**, opens what it resolves to and returns it, so a source that holds something is closed. Before, it resolved at once and the source was never opened.
+- **An operator that needs no item waits too**: `take(0)` over a Promise that never settles stays pending, where it gave `[]`. An abort ends it, with the signal's reason (`untilAborted`).
+- **After the Promise rejects, every `next()` and `return()` rejects with its error**, each time. Before, the first one did and the later ones gave `{ done: true }`.
+
+Unchanged: a Promise that rejects and is never read is no unhandled rejection, an abort while the Promise is pending rejects with the reason and the source is never opened, and what resolves to no source rejects with a `TypeError`.
+
+- Tests: `tests/runner.test.ts`, "the source": "return() before a read waits for a Promise of a source, and returns what it resolves to", "take(0) waits for a Promise of a source too, until an abort" and "after a Promise of a source rejects, every next() and return() rejects with its error".
+
 ## Open
 
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.

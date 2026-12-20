@@ -39,6 +39,47 @@ describe("the source", () => {
     expect(await Yielded(Promise.resolve(source)).toArray()).toEqual(["a"]);
   });
 
+  test("return() before a read waits for a Promise of a source, and returns what it resolves to", async () => {
+    const log = { opens: 0, reads: 0, returns: 0 };
+    const source: Iterable<number> = {
+      [Symbol.iterator]() {
+        log.opens++;
+        return {
+          next: () => ({ done: false, value: ++log.reads }),
+          return() {
+            log.returns++;
+            return { done: true, value: undefined };
+          },
+        };
+      },
+    };
+    const closing = Yielded(later(source, 10)).return();
+    await later(undefined, 2);
+    expect(log).toEqual({ opens: 0, reads: 0, returns: 0 });
+    expect(await closing).toEqual({ done: true, value: undefined });
+    expect(log).toEqual({ opens: 1, reads: 0, returns: 1 });
+  });
+
+  test("take(0) waits for a Promise of a source too, until an abort", async () => {
+    const controller = new AbortController();
+    const never = new Promise<number[]>(() => {});
+    const result = Yielded(never, Yielded.take(0), {
+      signal: controller.signal,
+    }).toArray();
+    expect(await Promise.race([result, later("pending", 5)])).toBe("pending");
+    controller.abort("enough");
+    await expect(result).rejects.toBe("enough");
+  });
+
+  test("after a Promise of a source rejects, every next() and return() rejects with its error", async () => {
+    const error = new Error("source");
+    const pipeline = Yielded(Promise.reject<number[]>(error));
+    await expect(pipeline.next()).rejects.toBe(error);
+    await expect(pipeline.next()).rejects.toBe(error);
+    await expect(pipeline.return()).rejects.toBe(error);
+    await expect(pipeline.return()).rejects.toBe(error);
+  });
+
   test("a Promise that rejects, or resolves to no source, rejects the resolver", async () => {
     const error = new Error("source");
     await expect(Yielded(Promise.reject(error)).toArray()).rejects.toBe(error);

@@ -20,11 +20,11 @@ import {
   fail,
   ignoreWritten,
   unexpectedMessage,
-  type IAnyOperator,
-  type IOperatorInput,
-  type IOperatorResult,
+  type IYieldedHandleNext,
+  type IYieldedOperator,
 } from "./protocol.ts";
-import { failGenerators, notify, type ILine, type IStation } from "./state.ts";
+import { closeSource } from "./source.ts";
+import { failGenerators, type ILine, type IStation } from "./state.ts";
 
 type IResult = { data: unknown } | { error: unknown };
 
@@ -40,9 +40,10 @@ const countOf = ({ work, idle }: IStation) => work.length + idle.length;
  * What a generator wrote, or failed with, until that is taken. One with an
  * item and no result is in a call that hasn't answered.
  */
-const results = new WeakMap<IAnyOperator, IResult>();
-const resultOf = (op?: IAnyOperator) => op && results.get(op);
-const hasFailed = (op: IAnyOperator) => "error" in (resultOf(op) ?? {});
+const results = new WeakMap<IYieldedOperator<any>, IResult>();
+const resultOf = (op?: IYieldedOperator<any>) => op && results.get(op);
+const hasFailed = (op: IYieldedOperator<any>) =>
+  "error" in (resultOf(op) ?? {});
 const hasItems = (station: IStation) => station.work.length > 0;
 /** What goes on from it next, if it is ready: only the first item in it. */
 const outputOf = ({ work }: IStation) => {
@@ -68,7 +69,7 @@ const isDone = (station: IStation) => {
 
 /** Something in it has changed: the pipeline's loop looks at it again. */
 const changed = (line: ILine) => {
-  if (!line.isOver) notify(line.changes);
+  if (!line.isOver) line.pipeline.changed.resolve();
 };
 /** Resolves when no call of it is left. */
 const quiet = (line: ILine) => {
@@ -93,7 +94,7 @@ const wake = (line: ILine) => {
   void runner(line);
 };
 /** The call is over: its runner looks for the next one. */
-const release = (line: ILine, op: IAnyOperator) => {
+const release = (line: ILine, op: IYieldedOperator<any>) => {
   line.awaited.get(op)?.resolve();
   line.awaited.delete(op);
 };
@@ -105,8 +106,8 @@ const release = (line: ILine, op: IAnyOperator) => {
 async function call(
   line: ILine,
   index: number,
-  op: IAnyOperator,
-  next: () => Promise<IOperatorResult>,
+  op: IYieldedOperator<any>,
+  next: () => Promise<IteratorResult<IYieldedHandleNext<unknown>, void>>,
 ) {
   const station = line.stations[index]!;
   const isDropped = () => line.isOver || !station.work.includes(op);
@@ -198,7 +199,7 @@ const finish = (line: ILine, index: number) => {
   const station = line.stations[index]!;
   closeBefore(line, index);
   // At once, before any later callback runs.
-  const closing = line.closeSource?.();
+  const closing = line.closesSource ? closeSource(line.pipeline) : undefined;
   if (!closing) return;
   // It is done only after that.
   station.isClosing = true;
@@ -218,7 +219,7 @@ const finish = (line: ILine, index: number) => {
 const place = (
   line: ILine,
   index: number,
-  op: IAnyOperator,
+  op: IYieldedOperator<any>,
   wants: "an item" | "nothing more" | undefined,
 ) => {
   const station = line.stations[index]!;
@@ -390,7 +391,10 @@ export const wantsItem = (line: ILine) =>
   !entranceOf(line).isEnded &&
   takesItem(line, 0);
 
-export function giveItem(line: ILine, input: IOperatorInput) {
+export function giveItem(
+  line: ILine,
+  input: IteratorResult<unknown, undefined>,
+) {
   if (input.done) entranceOf(line).isEnded = true;
   else line.arrived = { value: input.value };
   changed(line);

@@ -4,17 +4,17 @@ import { ignoreError } from "../utils/ignoreError.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import type { IYieldedOrder } from "../types.ts";
 
-/** Read the next item for me. I get it back. */
-type ReadOperator = { type: "READ" };
 /**
- * Give `data` to the next operator. I'm resumed once it is taken. A `Promise`
- * is awaited first, so the next operator reads what it resolves to:
- * `Awaited<T>`.
+ * What an operator yields to the runner:
+ *
+ * - `READ`: read the next item for me. I get it back.
+ * - `WRITE`: give `data` to the next operator. I'm resumed once it is taken.
+ *   A `Promise` is awaited first, so the next operator reads what it
+ *   resolves to: `Awaited<TOut>`.
  */
-type WriteOperator<T> = { type: "WRITE"; data: T };
-
-/** What an operator yields to the runner. */
-export type IYieldedHandleNext<TOut> = ReadOperator | WriteOperator<TOut>;
+export type IYieldedHandleNext<TOut> =
+  | { type: "READ" }
+  | { type: "WRITE"; data: TOut };
 
 /**
  * One step of a pipeline, running: an async generator that yields what it
@@ -33,16 +33,6 @@ export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
   TIn
 >;
 
-/**
- * What an operator gets of the options of the pipeline it is in: its signal,
- * and the order it runs in, so that one that can't work in an order can
- * refuse it (`assertIsOnePerStep`). One item at a time is "one-per-step".
- */
-type IYieldedOperatorOptions = {
-  signal: AbortSignal;
-  order: IYieldedOrder;
-};
-
 /** Starts one copy of an operator. */
 export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
 
@@ -54,23 +44,23 @@ export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
  * the beginning every time. What it returns starts a copy of the operator:
  * one for each item an operator has at once, which share what is declared
  * outside the generator.
+ *
+ * It gets two of the options of the pipeline it is in: its signal, and the
+ * order it runs in, so that one that can't work in an order can refuse it
+ * (`assertIsOnePerStep`). One item at a time is "one-per-step".
  */
-export type ICreateOperator<TIn, TOut = TIn> = (
-  options: IYieldedOperatorOptions,
-) => IRunOperator<Awaited<TIn>, TOut>;
-
-export type IAnyOperator = IYieldedOperator<any, any>;
-/** What an operator's generator gives: a message, or that it has finished. */
-export type IOperatorResult = IteratorResult<IYieldedHandleNext<unknown>, void>;
-
-/** What an operator is given: an item, or that there are no more. */
-export type IOperatorInput = IteratorResult<unknown, undefined>;
+export type ICreateOperator<TIn, TOut = TIn> = (options: {
+  signal: AbortSignal;
+  order: IYieldedOrder;
+}) => IRunOperator<Awaited<TIn>, TOut>;
 
 /**
  * For what a generator that was dropped has answered. A `Promise` it wrote
  * is nobody's, and so is its rejection: without this it would be unhandled.
  */
-export function ignoreWritten(answer: IOperatorResult) {
+export function ignoreWritten(
+  answer: IteratorResult<IYieldedHandleNext<unknown>, void>,
+) {
   // Optional, for a bare `yield`.
   const message = answer.done ? undefined : answer.value;
   const data = message?.type === "WRITE" ? message.data : undefined;
@@ -81,7 +71,7 @@ export function ignoreWritten(answer: IOperatorResult) {
  * Stops an operator, and drops what it still has to give. One that is in the
  * middle of a callback stops once that has answered.
  */
-export async function close(operator: IAnyOperator) {
+export async function close(operator: IYieldedOperator<any>) {
   try {
     // One that yields in a `finally` block takes more than one return.
     for (;;) {
@@ -96,7 +86,7 @@ export async function close(operator: IAnyOperator) {
 }
 
 /** Stops an operator because the pipeline failed. */
-export async function fail(operator: IAnyOperator, error: unknown) {
+export async function fail(operator: IYieldedOperator<any>, error: unknown) {
   try {
     await operator.throw(error);
   } catch (closeError) {

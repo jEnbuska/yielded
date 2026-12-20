@@ -15,14 +15,19 @@ import {
   wantsItem,
 } from "./line.ts";
 import { createOperators, splitOptions } from "./options.ts";
-import type { IOperatorInput } from "./protocol.ts";
 import { pipelineMethods } from "./result.ts";
-import { isIterator, openSource } from "./source.ts";
+import {
+  closeSource,
+  isIterator,
+  isPromisedSource,
+  openSource,
+  readSource,
+  untilAborted,
+} from "./source.ts";
 import {
   createLine,
   createStations,
   failGenerators,
-  notify,
   startGenerators,
   type ILine,
   type IPipeline,
@@ -48,15 +53,43 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     createStations(createOperators(operators, { signal, order })),
   );
 
+  // The source is opened here, when `Yielded` is called, and one that is
+  // refused throws here. A Promise of a source is opened once it has
+  // resolved, so its pipeline is a Promise too: it rejects if the source's
+  // does, or if the signal aborts first.
+  const start = (opened: unknown) =>
+    startPipeline({
+      source: openSource(opened),
+      stations,
+      concurrent,
+      order,
+      signal,
+    });
+  const pipeline = isPromisedSource(source)
+    ? untilAborted(source, signal).then(start)
+    : start(source);
+  // Each `next()` and `return()` rejects with it, so it is never unhandled.
+  if (pipeline instanceof Promise) pipeline.catch(ignoreError);
+
+  // Its own `next` and `return`, with the resolvers behind them.
+  return Object.assign(Object.create(pipelineMethods), {
+    next: async () => inTurn(await pipeline, next),
+    return: async () => inTurn(await pipeline, close),
+  });
+}
+
+/** The data of a pipeline over an open source, with its loop waiting. */
+function startPipeline(
+  options: Pick<
+    IPipeline,
+    "source" | "stations" | "concurrent" | "order" | "signal"
+  >,
+): IPipeline {
   const pipeline: IPipeline = {
-    concurrent,
-    order,
-    signal,
-    stations,
-    // The source's iterator is opened here, and read at the first read. One
-    // that is refused throws here, before anything listens.
-    ...openSource(source),
-    changes: { next: Promise.withResolvers() },
+    ...options,
+    isSourceOpen: true,
+    isSourceReading: false,
+    changed: Promise.withResolvers(),
     lines: [],
     ready: [],
     starting: [],
@@ -68,16 +101,11 @@ export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
     isBegun: false,
     isBeginning: false,
     isFinished: false,
-    onAbort: () => notify(pipeline.changes),
+    onAbort: () => pipeline.changed.resolve(),
   };
-  signal.addEventListener("abort", pipeline.onAbort);
+  pipeline.signal.addEventListener("abort", pipeline.onAbort);
   void loop(pipeline);
-
-  // Its own `next` and `return`, with the resolvers behind them.
-  return Object.assign(Object.create(pipelineMethods), {
-    next: () => inTurn(pipeline, () => next(pipeline)),
-    return: () => inTurn(pipeline, () => close(pipeline)),
-  });
+  return pipeline;
 }
 
 /**
@@ -97,7 +125,7 @@ async function begin(pipeline: IPipeline) {
     // 2. The source's first item. Not when an operator has returned at
     //    once, as `take(0)` does: then the source is never read, only
     //    returned.
-    const first = wantItems ? await pipeline.readSource() : undefined;
+    const first = wantItems ? await readSource(pipeline) : undefined;
     if (isStopped()) return;
 
     // 3. Only now what depends on the order and on `concurrent`: the line
@@ -118,15 +146,14 @@ async function begin(pipeline: IPipeline) {
   } finally {
     pipeline.isBeginning = false;
   }
-  notify(pipeline.changes);
+  pipeline.changed.resolve();
 }
 
 /** The one loop: each time something has changed, all that can be done. */
 async function loop(pipeline: IPipeline) {
-  const { changes } = pipeline;
   while (!pipeline.isFinished) {
-    await changes.next.promise;
-    changes.next = Promise.withResolvers();
+    await pipeline.changed.promise;
+    pipeline.changed = Promise.withResolvers();
     takeTurns(pipeline);
   }
 }
@@ -161,11 +188,11 @@ function takeTurns(pipeline: IPipeline) {
         giveItem(taking, arrived);
       } else if (!arrived && taking && !pipeline.isSourceBusy) {
         pipeline.isSourceBusy = true;
-        pipeline.readSource().then(
+        readSource(pipeline).then(
           (input) => {
             pipeline.isSourceBusy = false;
             pipeline.arrived = input;
-            notify(pipeline.changes);
+            pipeline.changed.resolve();
           },
           (error: unknown) => stop(pipeline, error),
         );
@@ -188,7 +215,7 @@ const maxLines = ({ order, concurrent }: IPipeline) =>
 
 /** A line over `stations`, whose generators are started. */
 function addLine(pipeline: IPipeline, stations: IStation[]) {
-  const { order, concurrent, closeSource, changes } = pipeline;
+  const { order, concurrent } = pipeline;
   const isOrdered = order !== "unordered";
   const line = createLine({
     stations,
@@ -196,8 +223,8 @@ function addLine(pipeline: IPipeline, stations: IStation[]) {
     copies: order === "many-per-step" ? concurrent : 1,
     // Each line of an "unordered" one has items of its own left. The source
     // is closed when all of them are done.
-    closeSource: isOrdered ? closeSource : undefined,
-    changes,
+    closesSource: isOrdered,
+    pipeline,
   });
   pipeline.lines.push(line);
   pipeline.starting.push(line);
@@ -271,7 +298,7 @@ const finish = (pipeline: IPipeline) => {
   // Or a signal that lives on would keep the pipeline.
   pipeline.signal.removeEventListener("abort", pipeline.onAbort);
   // The loop ends.
-  notify(pipeline.changes);
+  pipeline.changed.resolve();
 };
 /** The reader gets `error`, with its next `next()` if none is running. */
 const reject = (pipeline: IPipeline, error: unknown) => {
@@ -283,7 +310,7 @@ function end(pipeline: IPipeline) {
   finish(pipeline);
   const done = () =>
     pipeline.reading?.resolve({ done: true, value: undefined });
-  const closing = pipeline.closeSource();
+  const closing = closeSource(pipeline);
   if (closing) closing.then(done, (error) => reject(pipeline, error));
   else done();
 }
@@ -295,7 +322,7 @@ function stop(pipeline: IPipeline, error: unknown) {
   for (const line of pipeline.lines) failLine(line, error);
   pipeline.lines = [];
   pipeline.ready = [];
-  const closing = pipeline.closeSource();
+  const closing = closeSource(pipeline);
   const report = () => reject(pipeline, error);
   // `error` is the one to report, also if closing fails. After an abort
   // nothing waits for the source, which may never close.
@@ -316,7 +343,9 @@ function throwIfFailed(pipeline: IPipeline) {
   pipeline.signal.throwIfAborted();
 }
 
-async function next(pipeline: IPipeline): Promise<IOperatorInput> {
+async function next(
+  pipeline: IPipeline,
+): Promise<IteratorResult<unknown, undefined>> {
   throwIfFailed(pipeline);
   if (pipeline.isFinished) return { done: true, value: undefined };
   // The item the reader had is taken only now.
@@ -327,24 +356,29 @@ async function next(pipeline: IPipeline): Promise<IOperatorInput> {
   }
   pipeline.reading = Promise.withResolvers();
   // Only now, so that nothing is begun before it's asked for.
-  if (pipeline.isBegun) notify(pipeline.changes);
+  if (pipeline.isBegun) pipeline.changed.resolve();
   else void begin(pipeline);
   pipeline.isBegun = true;
   return pipeline.reading.promise;
 }
 
-async function close(pipeline: IPipeline): Promise<IOperatorInput> {
+async function close(
+  pipeline: IPipeline,
+): Promise<IteratorResult<unknown, undefined>> {
   finish(pipeline);
   for (const line of pipeline.lines) closeLine(line);
   pipeline.lines = [];
   pipeline.ready = [];
-  await pipeline.closeSource();
+  await closeSource(pipeline);
   return { done: true, value: undefined };
 }
 
 /** One call runs at a time, in the order they were made. */
-function inTurn(pipeline: IPipeline, call: () => Promise<IOperatorInput>) {
-  const result = pipeline.running.then(call);
+function inTurn(
+  pipeline: IPipeline,
+  call: (pipeline: IPipeline) => Promise<IteratorResult<unknown, undefined>>,
+) {
+  const result = pipeline.running.then(() => call(pipeline));
   pipeline.running = result.catch(ignoreError);
   return result;
 }

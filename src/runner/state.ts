@@ -3,19 +3,18 @@
 import type { IYieldedOrder } from "../types.ts";
 import {
   fail,
-  type IAnyOperator,
-  type IOperatorInput,
-  type IOperatorResult,
   type IRunOperator,
+  type IYieldedHandleNext,
+  type IYieldedOperator,
 } from "./protocol.ts";
 
 /** What a line has at one operator. `stations[index]` is operator `index`'s. */
 export type IStation = {
   run: IRunOperator<any>;
   /** Its generators that have an item, in the order the items go on in. */
-  work: IAnyOperator[];
+  work: IYieldedOperator<any>[];
   /** Its generators that want an item. */
-  idle: IAnyOperator[];
+  idle: IYieldedOperator<any>[];
   /** It has returned by itself, so it takes no more items. */
   hasReturned: boolean;
   /** No more items will come to it. */
@@ -30,7 +29,7 @@ export type IStation = {
    * What its first generator answered when it was started, unless it asked
    * for an item: it is still in `work`, until the line places the answer.
    */
-  first?: Promise<IOperatorResult>;
+  first?: Promise<IteratorResult<IYieldedHandleNext<unknown>, void>>;
 };
 
 /**
@@ -53,8 +52,9 @@ export const createStations = (operators: IRunOperator<any>[]): IStation[] =>
     isClosed: false,
   }));
 
-const asksForItem = (answer: IOperatorResult) =>
-  !answer.done && answer.value?.type === "READ";
+const asksForItem = (
+  answer: IteratorResult<IYieldedHandleNext<unknown>, void>,
+) => !answer.done && answer.value?.type === "READ";
 
 /**
  * Starts one generator of each operator, the last operator's first, each up
@@ -98,16 +98,6 @@ export function failGenerators(stations: IStation[], error: unknown) {
 }
 
 /**
- * That something has changed which the pipeline's loop may act on. Whoever
- * changes something resolves `next` with `notify`. The loop awaits it, and
- * puts a new one in its place before it acts: what changes in one go is
- * acted on once, and what changes while the loop acts, the next time.
- */
-export type IChanges = { next: PromiseWithResolvers<void> };
-
-export const notify = (changes: IChanges) => changes.next.resolve();
-
-/**
  * The operators with their generators, and the runners that take items
  * through them. An ordered pipeline has one line with `concurrent` runners.
  * An "unordered" one has up to `concurrent` lines of one runner each.
@@ -118,11 +108,12 @@ export type ILine = {
   concurrent: number;
   /** How many generators each operator has: the items it can hold. */
   copies: number;
-  /** Closes the source once an operator has enough, in an ordered pipeline. */
-  closeSource?: () => Promise<unknown> | undefined;
-  changes: IChanges;
+  /** It closes the source once an operator has enough: an ordered pipeline's. */
+  closesSource: boolean;
+  /** The pipeline it is in. It resolves its `changed` and closes its source. */
+  pipeline: IPipeline;
   /** The calls that haven't answered, each resolved for its runner when it has. */
-  awaited: Map<IAnyOperator, PromiseWithResolvers<void>>;
+  awaited: Map<IYieldedOperator<any>, PromiseWithResolvers<void>>;
   /** The runners with nothing to do, the one that has rested longest first. */
   resting: PromiseWithResolvers<void>[];
   /** How many runners there are. None starts before there is a call to make. */
@@ -145,7 +136,7 @@ export type ILine = {
 export const createLine = (
   line: Pick<
     ILine,
-    "stations" | "concurrent" | "copies" | "closeSource" | "changes"
+    "stations" | "concurrent" | "copies" | "closesSource" | "pipeline"
   >,
 ): ILine => ({
   ...line,
@@ -164,9 +155,18 @@ export type IPipeline = {
   signal: AbortSignal;
   /** The first line's. In "unordered" each later line has its own. */
   stations: IStation[];
-  readSource: () => Promise<IOperatorInput>;
-  closeSource: () => Promise<unknown> | undefined;
-  changes: IChanges;
+  /** The source's iterator, which was opened before the pipeline was made. */
+  source: Iterator<unknown> | AsyncIterator<unknown>;
+  /** It hasn't ended, failed or been closed. */
+  isSourceOpen: boolean;
+  /** Its `next()` hasn't answered. */
+  isSourceReading: boolean;
+  /**
+   * Whoever changes something the loop may act on resolves it. The loop
+   * awaits it, and puts a new one in its place before it acts: what changes
+   * in one go is acted on once, and what changes while it acts, the next time.
+   */
+  changed: PromiseWithResolvers<void>;
 
   /** Every line that hasn't returned. */
   lines: ILine[];
@@ -182,11 +182,11 @@ export type IPipeline = {
   hasFailed: boolean;
 
   /** An item of the source, until a line takes it. The end stays. */
-  arrived?: IOperatorInput;
+  arrived?: IteratorResult<unknown, undefined>;
   isSourceBusy: boolean;
 
   /** The `next()` that is running. */
-  reading?: PromiseWithResolvers<IOperatorInput>;
+  reading?: PromiseWithResolvers<IteratorResult<unknown, undefined>>;
   /** The reader has a line's item, which the line keeps until the next read. */
   given?: ILine;
   /** An error from between two calls of `next()`. The later one gives it. */
