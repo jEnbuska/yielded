@@ -15,10 +15,10 @@ import {
   wantsItem,
 } from "./line.ts";
 import {
-  nextOnePerStep,
-  returnOnePerStep,
-  startOnePerStep,
-} from "./onePerStep.ts";
+  nextOneAtATime,
+  returnOneAtATime,
+  startOneAtATime,
+} from "./oneAtATime.ts";
 import { splitOptions } from "./options.ts";
 import type { ICreateOperator } from "./protocol.ts";
 import { pipelineMethods } from "./result.ts";
@@ -75,17 +75,16 @@ export function createPipeline(
     throw error;
   }
 
-  // One item for each operator has a pipeline of its own.
-  if (order === "one-per-step") {
-    const steps = startOnePerStep({
+  // One item at a time has a pipeline of its own, with one runner.
+  if (concurrent === 1) {
+    const one = startOneAtATime({
       source: openSource(source),
       runOperators,
-      concurrent,
       signal,
     });
     return Object.assign(Object.create(pipelineMethods), {
-      next: () => nextOnePerStep(steps),
-      return: () => returnOnePerStep(steps),
+      next: () => nextOneAtATime(one),
+      return: () => returnOneAtATime(one),
     });
   }
 

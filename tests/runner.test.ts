@@ -168,10 +168,11 @@ describe("the runner reads only what the last operator needs", () => {
     ).toEqual([]);
   });
 
-  test("an operator before a take(0) is never started", async () => {
+  test("a take(0) leaves no work: nothing is read", async () => {
+    const { source, log } = tracked();
     const trace: string[] = [];
     const pipeline = Yielded(
-      [1, 2],
+      source,
       traced(
         trace,
         "map",
@@ -185,9 +186,10 @@ describe("the runner reads only what the last operator needs", () => {
       ),
     );
     expect(await pipeline.toArray()).toEqual([]);
-    // The last one is started first. The take returns at once, so `map` is
-    // never started, and the one after it gets the end at its READ.
-    expect(trace).toEqual(["after READ", "take DONE"]);
+    // Every operator is started at the first read, at once. The take
+    // returns at once, so the others are closed where they ask for an item.
+    expect(trace.toSorted()).toEqual(["after READ", "map READ", "take DONE"]);
+    expect(log.reads).toBe(0);
   });
 
   test("take(2) reads two items and closes the source", async () => {
@@ -222,12 +224,11 @@ describe("the runner reads only what the last operator needs", () => {
     expect(trace).toEqual([]);
     expect(await pipeline.toArray()).toEqual([20]);
     expect(trace).toEqual([
-      // Each starts with the first read, the last one first, and asks for
-      // an item.
-      "take READ",
-      "filter READ",
-      "later READ",
+      // Each starts with the first read, all at once, and asks for an item.
       "map READ",
+      "later READ",
+      "filter READ",
+      "take READ",
       // 1, which the filter leaves out. An operator asks for its next item
       // as soon as the one it gave is taken, but the source is read only
       // when everything after it has nothing. `later` awaits its Promise
