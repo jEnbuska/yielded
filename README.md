@@ -62,7 +62,7 @@ npm install @jenbuska/yielded
 Yielded(source, ...operators, options?).resolver()
 ```
 
-- **`source`:** an iterable, an iterator, an async iterable, or a `Promise` of any of them.
+- **`source`:** an iterable, an iterator or an async iterable. A `Promise` of one is not a source: `await` it first.
 - **`operators`:** up to 30, each made by a function on `Yielded`, such as `Yielded.map(mapper)`. One kept in a variable can be used in any number of pipelines.
 - **`options`:** optional, and always last: `{ signal }`.
 - **A resolver** reads the pipeline and returns a `Promise` of its result, whatever the source is. For work with nothing to await, the native [iterator helpers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator) are sync and faster.

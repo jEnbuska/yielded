@@ -123,7 +123,6 @@ describe("async work", () => {
         }),
     ],
     ["a source's next()", () => Yielded(asyncSource(hang), aborting())],
-    ["a Promise of a source", () => Yielded(hang(), aborting())],
     [
       "closing the source",
       () =>
@@ -168,16 +167,6 @@ describe("async work", () => {
     expect(log).toEqual([]);
     await later(undefined, 30);
     expect(log).toEqual(["read", "closed"]);
-  });
-
-  test("a source whose Promise resolves after the abort is never opened", async () => {
-    const { source, log } = trackedAsync();
-    const promised = later(source, 15);
-    await expect(Yielded(promised, aborting()).toArray()).rejects.toBe(
-      "enough",
-    );
-    await later(undefined, 30);
-    expect(log.reads).toBe(0);
   });
 
   test("what rejects after the abort is not an unhandled rejection", async () => {

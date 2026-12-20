@@ -36,19 +36,16 @@ type ISyncSource<T = unknown> =
 type IAsyncSource<T = unknown> = AsyncIterable<T, unknown, unknown>;
 
 /**
- * What `Yielded(source, …)` reads: an iterable, an iterator, an async
- * iterable, or a `Promise` of any of them.
+ * What `Yielded(source, …)` reads: an iterable, an iterator or an async
+ * iterable. A `Promise` of one is not a source: `await` it first.
  */
-export type IYieldedSource =
-  | ISyncSource
-  | IAsyncSource
-  | Promise<ISyncSource | IAsyncSource>;
+export type IYieldedSource = ISyncSource | IAsyncSource;
 
 /** The items a source gives. One that is a `Promise` is awaited. */
 export type ISourceItem<TSource extends IYieldedSource> =
   TSource extends ISyncSource<infer T>
     ? Awaited<T>
-    : Awaited<TSource> extends IAsyncSource<infer T> | ISyncSource<infer T>
+    : TSource extends IAsyncSource<infer T>
       ? Awaited<T>
       : never;
 

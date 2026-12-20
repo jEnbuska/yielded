@@ -23,7 +23,6 @@ import {
   isIterator,
   openSource,
   readSource,
-  untilAborted,
 } from "./source.ts";
 import {
   createLine,
@@ -54,6 +53,7 @@ export function createPipeline(
   source: IYieldedSource,
   ...rest: (ICreateOperator<any> | IYieldedOptions)[]
 ): IYieldedPipeline<unknown> {
+  assertIsSource(source);
   const { operators, concurrent, order, signal } = splitOptions(rest);
 
   const [runOperators, error] = tryCatch(() =>
@@ -69,27 +69,20 @@ export function createPipeline(
     closeIterableSource(source);
     throw error;
   }
-  // What is no source throws here, when `Yielded` is called. A Promise is
-  // one until it resolves: `openSource` refuses what it resolved to.
-  if (!(source instanceof Promise)) assertIsSource(source);
-  const start = async (opened: Awaited<IYieldedSource>) => {
-    const stations = runOperators.map(createStation);
-    return startPipeline({
-      source: openSource(opened),
-      stations,
-      concurrent,
-      order,
-      signal,
-    });
-  };
-  const pipeline = untilAborted(source, signal).then(start);
-  // Each `next()` and `return()` rejects with it, so it is never unhandled.
-  pipeline.catch(ignoreError);
+
+  // The source is opened here, when `Yielded` is called.
+  const pipeline = startPipeline({
+    source: openSource(source),
+    stations: runOperators.map(createStation),
+    concurrent,
+    order,
+    signal,
+  });
 
   // Its own `next` and `return`, with the resolvers behind them.
   return Object.assign(Object.create(pipelineMethods), {
-    next: async () => inTurn(await pipeline, next),
-    return: async () => inTurn(await pipeline, close),
+    next: () => inTurn(pipeline, next),
+    return: () => inTurn(pipeline, close),
   });
 }
 

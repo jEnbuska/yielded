@@ -32,52 +32,31 @@ export function isIterator(value: unknown): value is Iterator<unknown> {
   );
 }
 
-/** What can be opened: anything else throws a `TypeError`. */
+/**
+ * What can be opened. Anything else throws a `TypeError`, a `Promise` of a
+ * source too: the caller awaits it.
+ */
 export function assertIsSource(
   source: unknown,
-): asserts source is Awaited<IYieldedSource> {
+): asserts source is IYieldedSource {
   if (isIterable(source) || isAsyncIterable(source) || isIterator(source)) {
     return;
   }
   throw new TypeError(
-    `Yielded(source): source must be an iterable, an async iterable, an iterator or a Promise of one, but got ${describe(source)}`,
+    `Yielded(source): source must be an iterable, an async iterable or an iterator, but got ${describe(source)}`,
   );
 }
 
 /**
  * Opens a source: its sync iterator if it has one, else its async one, and an
- * iterator as it is. Anything else throws a `TypeError`.
+ * iterator as it is.
  */
 export function openSource(
-  source: Awaited<IYieldedSource>,
+  source: IYieldedSource,
 ): Iterator<unknown> | AsyncIterator<unknown> {
-  // What a Promise resolved to is checked only here.
-  assertIsSource(source);
   if (isIterable(source)) return source[Symbol.iterator]();
   if (isAsyncIterable(source)) return source[Symbol.asyncIterator]();
   return source;
-}
-
-/** `promise`, unless `signal` aborts first: then it rejects with its reason. */
-export async function untilAborted<T>(
-  promise: Promise<T> | T,
-  signal: AbortSignal,
-): Promise<T> {
-  if (signal.aborted) {
-    Promise.resolve(promise).catch(ignoreError);
-    throw signal.reason;
-  }
-  // Only a Promise is waited for, so only it needs the listener.
-  if (!(promise instanceof Promise)) return promise;
-
-  const aborted = Promise.withResolvers<never>();
-  const onAbort = () => aborted.reject(signal.reason);
-  signal.addEventListener("abort", onAbort);
-  return Promise.race([Promise.resolve(promise), aborted.promise]).finally(
-    function () {
-      signal.removeEventListener("abort", onAbort);
-    },
-  );
 }
 
 /**

@@ -337,6 +337,8 @@ With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 8
 
 ### 15. A Promise of a source is awaited by every call
 
+**Undone by decision 16:** a Promise is no source any more, so nothing below can be written. `Yielded(ids)` throws a `TypeError`.
+
 Decided by the maintainer on 2026-12-20: "Accept them", of the three changes below. They came with the code the maintainer asked for the day before: "`next: async () => inTurn(await pipeline, async () => next(await pipeline))`", in place of a source object that hid the Promise behind its own `next` and `return`.
 
 The pipeline's data is a Promise, and `next()` and `return()` both await it. For a Promise of a source, nothing is opened, started or read before the source is there.
@@ -375,6 +377,36 @@ What changed, all three for a Promise of a source only:
 Unchanged: a Promise that rejects and is never read is no unhandled rejection, an abort while the Promise is pending rejects with the reason and the source is never opened, and what resolves to no source rejects with a `TypeError`.
 
 - Tests: `tests/runner.test.ts`, "the source": "return() before a read waits for a Promise of a source, and returns what it resolves to", "take(0) waits for a Promise of a source too, until an abort" and "after a Promise of a source rejects, every next() and return() rejects with its error".
+
+### 16. A Promise of a source is not a source
+
+Decided by the maintainer on 2026-12-20, the day decision 15 was made: "I don't want to accept promises of sources".
+
+A source is an iterable, an iterator or an async iterable. A `Promise` of one throws a `TypeError` when `Yielded` is called, in its types too. The caller awaits it.
+
+```ts
+Yielded(fetchIds(), Yielded.map(load)); // TypeError, where it is written
+
+const ids = await fetchIds(); // resolves at 10 ms
+await Yielded(ids, Yielded.map(load)).toArray();
+```
+
+With one runner, 2 ids and a `load` of 20 ms, timed once with a script, not by a test:
+
+| ms  | Caller                       | Runner A |
+| --- | ---------------------------- | -------- |
+| 0   | awaits `fetchIds()`          |          |
+| 10  | calls `Yielded`, `toArray()` | load 1   |
+| 30  |                              | load 2   |
+| 50  | the array                    | done     |
+
+- The pipeline's data is made when `Yielded` is called, with the source opened: `next` and `return` are `inTurn(pipeline, next)` and `inTurn(pipeline, close)`, with nothing to await first. `untilAborted` is gone.
+- What decision 15 and the code after it brought goes with it: a `return()` or a `take(0)` that waits for a Promise, a pipeline that rejects each time after its source's Promise did, and a source opened only on the next microtask.
+- A pipeline over a signal that is aborted already returns a source that was given open, at its first read.
+
+**What can't be said any more:** an abort that interrupts the wait for the source. That wait is the caller's own `await` now, before there is a pipeline.
+
+- Tests: `tests/runner.test.ts`, "a Promise of a source is not a source: it throws a TypeError when Yielded is called", and `tests/types.test.ts` for its type.
 
 ## Open
 

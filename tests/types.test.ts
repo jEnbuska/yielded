@@ -34,13 +34,12 @@ describe("the source", () => {
     expectTypeOf(Yielded(generator)).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
-  test("an async iterable and a Promise of a source too", () => {
+  test("an async iterable too, but not a Promise of a source", () => {
     expectTypeOf(Yielded(asyncNumbers())).toEqualTypeOf<
       IYieldedPipeline<number>
     >();
-    expectTypeOf(Yielded(promisedWords)).toEqualTypeOf<
-      IYieldedPipeline<string>
-    >();
+    // @ts-expect-error A Promise is not a source: the caller awaits it.
+    expect(() => Yielded(promisedWords)).toThrow(TypeError);
     expectTypeOf(
       Yielded(
         asyncNumbers(),
