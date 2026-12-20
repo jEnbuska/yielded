@@ -14,6 +14,11 @@ import {
   takeItem,
   wantsItem,
 } from "./line.ts";
+import {
+  nextOnePerStep,
+  returnOnePerStep,
+  startOnePerStep,
+} from "./onePerStep.ts";
 import { splitOptions } from "./options.ts";
 import type { ICreateOperator } from "./protocol.ts";
 import { pipelineMethods } from "./result.ts";
@@ -68,6 +73,20 @@ export function createPipeline(
   if (error) {
     closeIterableSource(source);
     throw error;
+  }
+
+  // One item for each operator has a pipeline of its own.
+  if (order === "one-per-step") {
+    const steps = startOnePerStep({
+      source: openSource(source),
+      runOperators,
+      concurrent,
+      signal,
+    });
+    return Object.assign(Object.create(pipelineMethods), {
+      next: () => nextOnePerStep(steps),
+      return: () => returnOnePerStep(steps),
+    });
   }
 
   // The source is opened here, when `Yielded` is called.

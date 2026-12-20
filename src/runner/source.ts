@@ -64,7 +64,7 @@ export function openSource(
  * is awaited, as one an operator gives is.
  */
 export async function readSource(
-  pipeline: IPipeline,
+  pipeline: Pick<IPipeline, "source" | "isSourceOpen" | "isSourceReading">,
 ): Promise<IteratorResult<unknown, undefined>> {
   let item: IteratorResult<unknown, undefined>;
   try {
@@ -95,7 +95,9 @@ export async function readSource(
  * Closes the pipeline's source, once. Gives a `Promise` if closing it is
  * something to wait for.
  */
-export function closeSource(pipeline: IPipeline): Promise<unknown> | undefined {
+export function closeSource(
+  pipeline: Pick<IPipeline, "source" | "isSourceOpen" | "isSourceReading">,
+): Promise<unknown> | undefined {
   if (!pipeline.isSourceOpen) return undefined;
   pipeline.isSourceOpen = false;
   const closing = new Promise((settle) => settle(pipeline.source.return?.()));
