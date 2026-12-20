@@ -34,23 +34,22 @@ export type IStation = {
 
 /**
  * The arrays the runners work on, by the operators' indexes: `stations[index]`
- * is what operator `index` has. The index is also the order work is looked
+ * is what run `index` has. The index is also the order work is looked
  * for in, from the last one to the first.
  *
- * Each has two arrays of the operator's generators: `idle`, those that want
+ * Each has two arrays of the run's generators: `idle`, those that want
  * an item, and `work`, those that have one, in the order of the items. Both
  * are empty until the first read starts the generators.
  */
-export const createStations = (operators: IRunOperator<any>[]): IStation[] =>
-  operators.map((run) => ({
-    run,
-    work: [],
-    idle: [],
-    hasReturned: false,
-    isEnded: false,
-    isClosing: false,
-    isClosed: false,
-  }));
+export const createStation = (run: IRunOperator<any>): IStation => ({
+  run,
+  work: [],
+  idle: [],
+  hasReturned: false,
+  isEnded: false,
+  isClosing: false,
+  isClosed: false,
+});
 
 const asksForItem = (
   answer: IteratorResult<IYieldedHandleNext<unknown>, void>,

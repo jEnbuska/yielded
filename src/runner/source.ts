@@ -2,6 +2,7 @@
 import { describe } from "../utils/describe.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
+import type { IYieldedSource } from "../types.ts";
 import type { IPipeline } from "./state.ts";
 
 function isObject(value: unknown): value is object {
@@ -36,7 +37,7 @@ export function isIterator(value: unknown): value is Iterator<unknown> {
  * iterator as it is. Anything else throws a `TypeError`.
  */
 export function openSource(
-  source: unknown,
+  source: Awaited<IYieldedSource>,
 ): Iterator<unknown> | AsyncIterator<unknown> {
   if (isIterable(source)) return source[Symbol.iterator]();
   if (isAsyncIterable(source)) return source[Symbol.asyncIterator]();
@@ -46,19 +47,23 @@ export function openSource(
   );
 }
 
-/** A Promise of a source, which is opened once it has resolved. */
-export function isPromisedSource(source: unknown): source is Promise<unknown> {
-  return !isIterable(source) && source instanceof Promise;
-}
-
 /** `promise`, unless `signal` aborts first: then it rejects with its reason. */
-export function untilAborted<T>(promise: Promise<T>, signal: AbortSignal) {
+export async function untilAborted<T>(
+  promise: Promise<T> | T,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    Promise.resolve(promise).catch(ignoreError);
+    throw signal.reason;
+  }
+
   const aborted = Promise.withResolvers<never>();
   const onAbort = () => aborted.reject(signal.reason);
-  if (signal.aborted) onAbort();
-  else signal.addEventListener("abort", onAbort);
-  return Promise.race([promise, aborted.promise]).finally(() =>
-    signal.removeEventListener("abort", onAbort),
+  signal.addEventListener("abort", onAbort);
+  return Promise.race([Promise.resolve(promise), aborted.promise]).finally(
+    function () {
+      signal.removeEventListener("abort", onAbort);
+    },
   );
 }
 

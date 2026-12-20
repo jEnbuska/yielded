@@ -18,6 +18,7 @@ import {
 } from "../resolvers/fold.ts";
 import { every, find, first, last, some } from "../resolvers/pick.ts";
 import { consume, forEach } from "../resolvers/run.ts";
+import type { IYieldedPipeline } from "../types.ts";
 import { ignoreError } from "../utils/ignoreError.ts";
 
 const resolvers = {
@@ -42,12 +43,6 @@ const resolvers = {
   consume,
 };
 
-/** The pipeline itself, as `createPipeline` makes it. */
-type IPipeline = {
-  next(): Promise<IteratorResult<unknown, undefined>>;
-  return(): Promise<IteratorResult<unknown, undefined>>;
-};
-type IReadable = IPipeline & AsyncIterable<unknown>;
 type IResolver = (
   items: AsyncIterable<unknown>,
   ...args: any[]
@@ -58,7 +53,7 @@ type IResolver = (
  * resolver leaves early; one that refuses its arguments never got that far.
  */
 const methodOf = (resolver: IResolver) =>
-  async function (this: IReadable, ...args: unknown[]) {
+  async function (this: IYieldedPipeline<unknown>, ...args: unknown[]) {
     try {
       return await resolver(this, ...args);
     } catch (error) {
@@ -72,7 +67,7 @@ export const pipelineMethods: object = {
   [Symbol.asyncIterator]() {
     return this;
   },
-  async [Symbol.asyncDispose](this: IPipeline) {
+  async [Symbol.asyncDispose](this: IYieldedPipeline<unknown>) {
     await this.return();
   },
   ...Object.fromEntries(

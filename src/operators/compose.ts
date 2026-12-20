@@ -14,7 +14,7 @@ const parts = new WeakMap<ICreateOperator<any>, ICreateOperator<any>[]>();
  * pipeline's `concurrent`.
  */
 export function compose<TIn, TOut>(
-  ...operators: unknown[]
+  ...operators: ICreateOperator<any>[]
 ): ICreateOperator<TIn, TOut> {
   const last = operators.at(-1);
   if (last !== null && typeof last === "object") {
@@ -30,7 +30,7 @@ export function compose<TIn, TOut>(
       "A composed operator is run by the pipeline it is in, as the operators it is made of: it can't be created by itself",
     );
   };
-  parts.set(createCompose, operators as ICreateOperator<any>[]);
+  parts.set(createCompose, operators);
   return createCompose;
 }
 

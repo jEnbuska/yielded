@@ -14,25 +14,31 @@ import {
   takeItem,
   wantsItem,
 } from "./line.ts";
-import { createOperators, splitOptions } from "./options.ts";
+import { splitOptions } from "./options.ts";
+import type { ICreateOperator } from "./protocol.ts";
 import { pipelineMethods } from "./result.ts";
 import {
   closeSource,
   isIterator,
-  isPromisedSource,
   openSource,
   readSource,
   untilAborted,
 } from "./source.ts";
 import {
   createLine,
-  createStations,
+  createStation,
   failGenerators,
   startGenerators,
   type ILine,
   type IPipeline,
   type IStation,
 } from "./state.ts";
+import { describe } from "../utils/describe.ts";
+import type {
+  IYieldedOptions,
+  IYieldedPipeline,
+  IYieldedSource,
+} from "../types.ts";
 
 /**
  * The pipeline. Nothing runs before the first `next()`, which begins it
@@ -43,33 +49,38 @@ import {
  * is ready, and a line an item of the source when it takes one. With one
  * item at a time, the next one is begun only when it's asked for.
  */
-export function createPipeline(source: unknown, ...rest: unknown[]): unknown {
+export function createPipeline(
+  source: IYieldedSource,
+  ...rest: (ICreateOperator<any> | IYieldedOptions)[]
+): IYieldedPipeline<unknown> {
   const { operators, concurrent, order, signal } = splitOptions(rest);
 
-  // The arrays the runners work on, by the operators' indexes: for each
-  // operator, its generators that want an item (`idle`) and those that have
-  // one, in the order of the items (`work`). Empty until the first read.
-  const stations = orCloseSource(source, () =>
-    createStations(createOperators(operators, { signal, order })),
+  const [runOperators, error] = tryCatch(() =>
+    operators.map((operator) => {
+      const run = operator({ order, signal });
+      if (typeof run === "function") return run;
+      throw new TypeError(
+        `An operator must return a function that starts its generator, but got ${describe(run)}`,
+      );
+    }),
   );
-
-  // The source is opened here, when `Yielded` is called, and one that is
-  // refused throws here. A Promise of a source is opened once it has
-  // resolved, so its pipeline is a Promise too: it rejects if the source's
-  // does, or if the signal aborts first.
-  const start = (opened: unknown) =>
-    startPipeline({
+  if (error) {
+    closeIterableSource(source);
+    throw error;
+  }
+  const start = async (opened: Awaited<IYieldedSource>) => {
+    const stations = runOperators.map(createStation);
+    return startPipeline({
       source: openSource(opened),
       stations,
       concurrent,
       order,
       signal,
     });
-  const pipeline = isPromisedSource(source)
-    ? untilAborted(source, signal).then(start)
-    : start(source);
+  };
+  const pipeline = untilAborted(source, signal).then(start);
   // Each `next()` and `return()` rejects with it, so it is never unhandled.
-  if (pipeline instanceof Promise) pipeline.catch(ignoreError);
+  pipeline.catch(ignoreError);
 
   // Its own `next` and `return`, with the resolvers behind them.
   return Object.assign(Object.create(pipelineMethods), {
@@ -236,7 +247,7 @@ function addLine(pipeline: IPipeline, stations: IStation[]) {
  * the first one's were.
  */
 async function addAnother(pipeline: IPipeline) {
-  const own = createStations(pipeline.stations.map(({ run }) => run));
+  const own = pipeline.stations.map(({ run }) => createStation(run));
   const line = addLine(pipeline, own);
   const isStopped = () => !pipeline.lines.includes(line);
   await startGenerators(own, isStopped);
@@ -383,16 +394,34 @@ function inTurn(
   return result;
 }
 
-/** Creates what the operators need, and closes the source if one throws. */
-function orCloseSource<T>(source: unknown, create: () => T): T {
+function closeIterableSource(source: IYieldedSource) {
+  // Nothing is opened yet, but a source that is an iterator was given open.
+  if (isIterator(source)) {
+    new Promise((settled) => settled(source.return?.())).catch(ignoreError);
+  }
+}
+
+type Success<T> = readonly [data: T, error: undefined];
+type Failure<E> = readonly [data: undefined, error: E];
+type Result<T, E extends Error = Error> = Success<T> | Failure<E>;
+
+const toError = (e: unknown): Error =>
+  e instanceof Error ? e : new Error(String(e), { cause: e });
+
+function tryCatch(fn: () => never): Failure<Error>;
+function tryCatch<T>(fn: () => Promise<T>): Promise<Result<T>>;
+function tryCatch<T>(fn: () => T): Result<T>;
+function tryCatch<T>(fn: () => T | Promise<T>): Result<T> | Promise<Result<T>> {
   try {
-    return create();
-  } catch (error) {
-    // Nothing is opened yet, but a source that is an iterator was given open.
-    // `error` is what is thrown, also if closing it throws or rejects.
-    if (isIterator(source)) {
-      new Promise((settled) => settled(source.return?.())).catch(ignoreError);
+    const value = fn();
+    if (value instanceof Promise) {
+      return value.then(
+        (data): Success<T> => [data, undefined],
+        (e): Failure<Error> => [undefined, toError(e)],
+      );
     }
-    throw error;
+    return [value, undefined];
+  } catch (e) {
+    return [undefined, toError(e)];
   }
 }

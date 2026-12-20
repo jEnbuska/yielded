@@ -8,7 +8,7 @@ import type {
 } from "../types.ts";
 import { toConcurrentCount } from "../utils/count.ts";
 import { describe } from "../utils/describe.ts";
-import type { ICreateOperator, IRunOperator } from "./protocol.ts";
+import type { ICreateOperator } from "./protocol.ts";
 import { assertIsAbortSignal, isIterator } from "./source.ts";
 
 /**
@@ -22,7 +22,9 @@ import { assertIsAbortSignal, isIterator } from "./source.ts";
  * The options are the last argument, when it isn't an operator. A generator
  * isn't either: it's an operator that was started, which can't be started.
  */
-export function splitOptions(rest: unknown[]): {
+export function splitOptions(
+  rest: (ICreateOperator<any> | IYieldedOptions)[],
+): {
   operators: ICreateOperator<any>[];
   concurrent: number;
   order: IYieldedOrder;
@@ -42,25 +44,6 @@ export function splitOptions(rest: unknown[]): {
   const { signal = new AbortController().signal } = options;
   assertIsAbortSignal(signal);
   return { operators, concurrent, order, signal };
-}
-
-/**
- * Calls each operator with the options of what it is in. What it returns
- * starts a copy of it, and anything but a function throws a `TypeError` here,
- * when `Yielded(…)` is called: its generator is started only at the first
- * read.
- */
-export function createOperators(
-  operators: ICreateOperator<any>[],
-  options: Parameters<ICreateOperator<any>>[0],
-): IRunOperator<any>[] {
-  return operators.map((operator) => {
-    const run: unknown = operator(options);
-    if (typeof run === "function") return run as IRunOperator<any>;
-    throw new TypeError(
-      `An operator must return a function that starts its generator, but got ${describe(run)}`,
-    );
-  });
 }
 
 const orders: IYieldedOrder[] = ["many-per-step", "one-per-step", "unordered"];
