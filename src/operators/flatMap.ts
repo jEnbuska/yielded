@@ -30,7 +30,7 @@ export function flatMap<TIn, TOut>(
   ) => IFlatMapResult<TOut> | PromiseLike<IFlatMapResult<TOut>>,
 ): ICreateOperator<TIn, TOut> {
   assertIsCallback("flatMap", "mapper", mapper);
-  return function createFlatMap() {
+  return function initFlatMap() {
     let index = 0;
     return async function* runFlatMap() {
       while (true) {

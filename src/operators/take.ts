@@ -7,7 +7,7 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  */
 export function take<T>(count: number): ICreateOperator<T> {
   const size = toCount("take", count);
-  return function createTake() {
+  return function initTake() {
     let left = size;
     return async function* runTake() {
       while (left > 0) {

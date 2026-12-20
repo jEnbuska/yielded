@@ -7,7 +7,7 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  */
 export function dropLast<T>(count: number): ICreateOperator<T> {
   const size = toCount("dropLast", count);
-  return function createDropLast() {
+  return function initDropLast() {
     const held: T[] = [];
     return async function* runDropLast() {
       while (true) {

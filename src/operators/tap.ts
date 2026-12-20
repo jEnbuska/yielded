@@ -9,7 +9,7 @@ export function tap<T>(
   callback: (next: T, index: number) => unknown,
 ): ICreateOperator<T> {
   assertIsCallback("tap", "callback", callback);
-  return function createTap() {
+  return function initTap() {
     let index = 0;
     return async function* runTap() {
       while (true) {

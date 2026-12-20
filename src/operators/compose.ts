@@ -25,13 +25,13 @@ export function compose<TIn, TOut>(
   for (const operator of operators) {
     assertIsCallback("compose", "operator", operator);
   }
-  const createCompose: ICreateOperator<TIn, TOut> = () => {
+  const initCompose: ICreateOperator<TIn, TOut> = () => {
     throw new TypeError(
       "A composed operator is run by the pipeline it is in, as the operators it is made of: it can't be created by itself",
     );
   };
-  parts.set(createCompose, operators);
-  return createCompose;
+  parts.set(initCompose, operators);
+  return initCompose;
 }
 
 /**

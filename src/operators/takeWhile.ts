@@ -20,7 +20,7 @@ export function takeWhile(
   predicate: (next: any, index: number) => boolean,
 ): ICreateOperator<any> {
   assertIsCallback("takeWhile", "predicate", predicate);
-  return function createTakeWhile({ order }) {
+  return function initTakeWhile({ order }) {
     // It stops at the first item to fail, which has to be the first of the
     // source that does.
     assertIsOnePerStep("takeWhile", order);

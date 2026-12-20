@@ -16,7 +16,7 @@ export function flat<T, const Depth extends number = 1>(
   depth?: Depth,
 ): ICreateOperator<T, FlatArray<T[], Depth>> {
   const flatDepth = toFlatDepth(depth);
-  return function createFlat() {
+  return function initFlat() {
     return async function* runFlat() {
       while (true) {
         const next = yield { type: "READ" };

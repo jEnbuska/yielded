@@ -16,7 +16,7 @@ export function batch<T>(
   predicate: (acc: [T, ...T[]], next: T, index: number) => boolean,
 ): ICreateOperator<T, [T, ...T[]]> {
   assertIsCallback("batch", "predicate", predicate);
-  return function createBatch({ order }) {
+  return function initBatch({ order }) {
     // The predicate is asked about the group, so an item can't get to it
     // before the one ahead of it is in its group.
     assertIsOnePerStep("batch", order);

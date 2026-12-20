@@ -10,7 +10,7 @@ export function mapPairwise<T, TOut>(
   mapper: (previous: T, next: T) => TOut,
 ): ICreateOperator<T, TOut> {
   assertIsCallback("mapPairwise", "mapper", mapper);
-  return function createMapPairwise() {
+  return function initMapPairwise() {
     /** In an object, because an item can be `undefined`. */
     let previous: { data: T } | undefined;
     return async function* runMapPairwise() {

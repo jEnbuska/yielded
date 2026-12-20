@@ -9,7 +9,7 @@ export function map<TIn, TOut>(
   mapper: (next: TIn, index: number) => TOut,
 ): ICreateOperator<TIn, TOut> {
   assertIsCallback("map", "mapper", mapper);
-  return function createMap() {
+  return function initMap() {
     let index = 0;
     return async function* runMap() {
       while (true) {
