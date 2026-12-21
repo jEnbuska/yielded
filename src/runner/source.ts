@@ -2,7 +2,6 @@
 import { describe, ignoreError } from "../utils/error.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import type { IYieldedSource } from "../types.ts";
-import type { IPipeline } from "./lines/state.ts";
 
 function isObject(value: unknown): value is object {
   return (
@@ -60,12 +59,21 @@ export function asOpenSource(
   return source;
 }
 
+/** A source that was opened, with where it is (`sourceToOperator`). */
+type IOpenSource = {
+  openSource: Iterator<unknown> | AsyncIterator<unknown>;
+  /** It hasn't ended, failed or been closed. */
+  isSourceOpen: boolean;
+  /** Its `next()` hasn't answered. */
+  isSourceReading: boolean;
+};
+
 /**
  * Reads the next item of the pipeline's source. An item that is a `Promise`
  * is awaited, as one an operator gives is.
  */
 export async function readSource(
-  pipeline: Pick<IPipeline, "openSource" | "isSourceOpen" | "isSourceReading">,
+  pipeline: IOpenSource,
 ): Promise<IteratorResult<unknown, undefined>> {
   let item: IteratorResult<unknown, undefined>;
   try {
@@ -97,7 +105,7 @@ export async function readSource(
  * something to wait for.
  */
 export function closeSource(
-  pipeline: Pick<IPipeline, "openSource" | "isSourceOpen" | "isSourceReading">,
+  pipeline: IOpenSource,
 ): Promise<unknown> | undefined {
   if (!pipeline.isSourceOpen) return undefined;
   pipeline.isSourceOpen = false;

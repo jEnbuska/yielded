@@ -492,31 +492,15 @@ describe("batch and takeWhile need their items one at a time", () => {
     ["batch", inPairs],
     ["takeWhile", upToFive],
   ] as [string, () => ICreateOperator<any>][])("%s", (_name, create) => {
-    test.each([2, [2, "many-per-step"]] as IYieldedConcurrent[])(
-      "throws at once with %j",
-      (concurrent) => {
-        let closed = 0;
-        // Not a generator: one that hasn't started has nothing to close.
-        const source: Iterator<number> = {
-          next: () => ({ done: true, value: undefined }),
-          return: () => ({ done: true, value: closed++ }),
-        };
-        const start = () => Yielded(source, create(), { concurrent });
-        expect(start).toThrow(TypeError);
-        expect(start).toThrow("needs its items one at a time");
-        expect(closed).toBe(2);
-        expect(() => Yielded.compose(create())).not.toThrow();
-        expect(() =>
-          Yielded([], Yielded.compose(create()), { concurrent: concurrent }),
-        ).toThrow(TypeError);
-      },
-    );
-
     test.each([
       undefined,
       1,
       [1, "one-per-step"],
       [3, "one-per-step"],
+      // A count alone is "many-per-step".
+      2,
+      [2, "many-per-step"],
+      [4, "many-per-step"],
     ] as IYieldedConcurrent[])("runs with %j", async (concurrent) => {
       const operators = () => [uneven(), create(), uneven()] as const;
       const expected = await Yielded(source, ...operators()).toArray();
@@ -524,12 +508,14 @@ describe("batch and takeWhile need their items one at a time", () => {
       expect(await result.toArray()).toEqual(expected);
     });
 
-    test("throws in a `compose` as outside one, where the items are many per step", () => {
-      expect(() =>
-        Yielded([], Yielded.compose(create()), {
-          concurrent: [3, "many-per-step"],
-        }),
-      ).toThrow('it runs in the order "many-per-step"');
+    test("runs in a `compose` as outside one, where the items are many per step", async () => {
+      const options = { concurrent: [3, "many-per-step"] } as const;
+      const inside = Yielded.compose(Yielded.compose(create()));
+      const expected = await Yielded(source, uneven(), create()).toArray();
+      for (const operator of [create(), inside]) {
+        const result = Yielded(source, uneven(), operator, options);
+        expect(await result.toArray()).toEqual(expected);
+      }
     });
 
     test("runs in an unordered one, in a `compose` too, on the items as they arrive", async () => {
@@ -545,6 +531,38 @@ describe("batch and takeWhile need their items one at a time", () => {
       }
     });
   });
+
+  test.each(["batch", "takeWhile"] as const)(
+    "%s asks its predicate about one item at a time where the items are many per step",
+    async (name) => {
+      const counted = () => {
+        const running = { now: 0, most: 0 };
+        const call = async <T>(answer: T) => {
+          running.most = Math.max(running.most, ++running.now);
+          await later(undefined, 4);
+          running.now--;
+          return answer;
+        };
+        return { running, call };
+      };
+      const before = counted();
+      const asked = counted();
+      const predicate = () => asked.call(true);
+      const operator: ICreateOperator<any> =
+        name === "batch"
+          ? Yielded.batch(predicate)
+          : Yielded.takeWhile(predicate);
+      await Yielded(
+        source,
+        Yielded.map((n: number) => before.call(n)),
+        operator,
+        { concurrent: [3, "many-per-step"] },
+      ).consume();
+      // The operator before it has three items at once, and it has one.
+      expect(before.running.most).toBe(3);
+      expect(asked.running.most).toBe(1);
+    },
+  );
 
   test("batch gives every item in an unordered one, in groups of the items that arrived together", async () => {
     const result = Yielded(source, uneven(), inPairs(), {

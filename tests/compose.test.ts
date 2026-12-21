@@ -193,16 +193,27 @@ describe("a composed operator", () => {
     );
   });
 
-  test("gives its operators the pipeline's order, however deep it is", () => {
-    const deep = Yielded.compose(
-      Yielded.compose(Yielded.batch((group: number[]) => group.length < 2)),
-    );
-    expect(() => Yielded([], deep, { concurrent: 2 })).toThrow(
-      'it runs in the order "many-per-step"',
-    );
-    expect(() =>
-      Yielded([], deep, { concurrent: [2, "one-per-step"] }),
-    ).not.toThrow();
+  test("gives its operators the pipeline's order, however deep it is", async () => {
+    const orders: string[] = [];
+    const noted: ICreateOperator<number> = {
+      init: ({ order }) => {
+        orders.push(order);
+        return async function* () {
+          while (true) yield { type: "WRITE", data: yield { type: "READ" } };
+        };
+      },
+    };
+    const deep = Yielded.compose(Yielded.compose(noted));
+    await Yielded([1], deep).consume();
+    await Yielded([1], deep, { concurrent: 2 }).consume();
+    await Yielded([1], deep, { concurrent: [2, "one-per-step"] }).consume();
+    await Yielded([1], deep, { concurrent: [2, "unordered"] }).consume();
+    expect(orders).toEqual([
+      "one-per-step",
+      "many-per-step",
+      "one-per-step",
+      "unordered",
+    ]);
   });
 
   test("takes arguments from a function around it", async () => {
@@ -596,7 +607,7 @@ describe("a composed operator among a pipeline's own operators", () => {
 
   describe("flat and flatMap, which give more items than they get, in a block that one runner runs", () => {
     // The block has the second item while the first still needs a call after
-    // it, which the lone runner makes (`runner/lines/line.ts`).
+    // it, which the lone runner makes (`startWork` in `runner/works/`).
     const twice = () => Yielded.flatMap((n: number) => [n, n * 10]);
     const flat = () => Yielded.flat<number[]>();
     const slowly = () => Yielded.map((n: number) => later(n, 2));

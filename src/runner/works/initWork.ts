@@ -9,8 +9,9 @@ import { sourceToOperator } from "./sourceToOperator.ts";
  * item. If an operator has returned at once, as `take(0)` does, or has
  * failed, nothing is read: the runners close what is above it.
  *
- * In "unordered" an operator has `concurrent` generators, or fewer when it
- * says so itself (its own `concurrent`); in "one-per-step" it has one
+ * In "many-per-step" and "unordered" an operator has `concurrent`
+ * generators, or fewer when it says so itself (its own `concurrent`); in
+ * "one-per-step" it has one
  * (`getOperatorWorkCopiesCount`).
  */
 export async function initWork(
@@ -55,6 +56,6 @@ function getOperatorWorkCopiesCount(
   options: SplitYieldedOptions,
   opConcurrent: number | undefined,
 ) {
-  if (options.order !== "unordered") return 1;
+  if (options.order === "one-per-step") return 1;
   return Math.min(opConcurrent ?? options.concurrent, options.concurrent);
 }

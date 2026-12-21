@@ -24,6 +24,7 @@ export class PipelineWork {
   #promise?: Promise<void>;
   #generator: IYieldedOperator<any>;
   #closed = false;
+  #given?: () => void;
 
   constructor(
     index: number,
@@ -41,7 +42,24 @@ export class PipelineWork {
   }
 
   /** Lets it go on, with an item if it asked for one. */
+  /**
+   * Its item is on the way to the reader. Until it is called again it
+   * counts as in a call, so a runner with nothing else to do waits for it
+   * (`startWork2`).
+   */
+  give(): void {
+    const given = Promise.withResolvers<void>();
+    this.#given = given.resolve;
+    this.#promise = given.promise;
+  }
+
+  get isGiving(): boolean {
+    return !!this.#given;
+  }
+
   next(data?: unknown): Promise<void> {
+    this.#given?.();
+    this.#given = undefined;
     return (this.#promise = this.#call(this.#generator.next(data)));
   }
 

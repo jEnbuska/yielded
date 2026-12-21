@@ -1,5 +1,4 @@
 import { assertIsCallback } from "../utils/callback.ts";
-import { assertIsOneCopy } from "../utils/order.ts";
 import type { ICreateOperator } from "../runner/protocol.ts";
 import { notEmptyArray } from "../utils/array.ts";
 
@@ -9,9 +8,9 @@ import { notEmptyArray } from "../utils/array.ts";
  * that item. A `Promise` it returns is awaited. The last group is given
  * when the source ends. A group is never empty, and its type says so.
  *
- * It needs its items one at a time, so it runs as one copy: in the source's
- * order in "one-per-step", and in the order they arrive in "unordered".
- * `Yielded(…)` throws a `TypeError` when it runs in "many-per-step".
+ * It needs its items one at a time, so it runs as one copy in every order:
+ * in the source's order in "many-per-step" and "one-per-step", and in the
+ * order they arrive in "unordered".
  */
 export function batch<T>(
   predicate: (
@@ -22,12 +21,11 @@ export function batch<T>(
 ): ICreateOperator<T, [T, ...T[]]> {
   assertIsCallback("batch", "predicate", predicate);
   return {
-    // It holds the group, which one copy does alone.
+    // It holds the group, which one copy does alone: the predicate is asked
+    // about the group, so an item can't get to it before the one ahead of
+    // it is in its group.
     concurrent: 1,
-    init: function initBatch({ order }) {
-      // The predicate is asked about the group, so an item can't get to it
-      // before the one ahead of it is in its group.
-      assertIsOneCopy("batch", order);
+    init: function initBatch() {
       return async function* runBatch() {
         // In the generator: there is one copy of it.
         let nextIndex = 0;

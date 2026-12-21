@@ -101,7 +101,7 @@ export async function* startWork(
       const read = flatWork(
         readWork,
         0,
-        thrownWork ? thrownWork.index : works.length - 1,
+        thrownWork?.index ?? works.length - 1,
       ).find((work) => {
         if (!isReadResult(work.result)) return false;
         const writeGroup = getAt(writeWork, work.index + 1);

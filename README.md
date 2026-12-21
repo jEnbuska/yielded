@@ -202,14 +202,14 @@ await Yielded(
 // => ["0: 30", "1: 10", "2: 5"]
 ```
 
-`batch` and `takeWhile` need more than that: their items one at a time. `batch` asks its predicate about the group so far, and `takeWhile` stops at the first item to fail, so an item can't get to them before the one ahead of it is done. So only one of each runs, whatever the count. They run with one item at a time and with the orders `"one-per-step"` and `"unordered"` (below). With a count alone, which is `"many-per-step"`, `Yielded(…)` throws a `TypeError` at once, in a composed operator too:
+`batch` and `takeWhile` need more than that: their items one at a time. `batch` asks its predicate about the group so far, and `takeWhile` stops at the first item to fail, so an item can't get to them before the one ahead of it is done. So only one of each runs, whatever the count and the order (below), in a composed operator too, while the operators around them work on several items:
 
 ```ts
 await Yielded(
   [30, 10, 20, 5],
   Yielded.map(wait),
   Yielded.batch((group) => group.length < 2),
-  { concurrent: [4, "one-per-step"] },
+  { concurrent: 4 },
 ).toArray();
 // => [[30, 10], [20, 5]]
 ```
@@ -236,8 +236,8 @@ await Yielded([30, 10, 20], Yielded.map(wait), {
 // => [10, 20, 30]
 ```
 
-- **`"many-per-step"`** gives every operator the items in the source's order. `batch` and `takeWhile` don't run in it.
-- **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, and each of them one at a time, so `batch` and `takeWhile` run in it. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
+- **`"many-per-step"`** gives every operator the items in the source's order.
+- **`"one-per-step"`** gives every operator the items in order, as `"many-per-step"` does, and each of them one at a time. It works on as many items as there are operators that wait for something, so one slow operator alone gets no faster, and a count above the number of operators changes nothing. A lower one makes it fewer.
 - **`"unordered"`** gives each item on as soon as it's ready, so no item waits for another. An error comes after the items that were ready before it. An operator then sees the items in the order they get to it. What it remembers is still shared, so a `take(2)` gives 2 items, the first two to get to it, and a callback's `index` counts all of them. So one that depends on the order, such as `dropLast` or `mapPairwise`, works on the items as they get to it. So do `batch` and `takeWhile`: a group has the items that arrived one after another, and `takeWhile` stops at the first item to fail that gets to it.
 - An options object kept in a variable needs `as const`, so that TypeScript reads `[3, "unordered"]` as a count and an order: `const options = { concurrent: [3, "unordered"] } as const`.
 
@@ -393,33 +393,35 @@ await Yielded(["f", "g", "h"], everyOther).toArray();
 // => ["f", "h"]
 ```
 
-- **`init`** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets `{ signal, order }`: the pipeline's `signal`, which is always there, and the `order` it runs in, which is `"one-per-step"` with one item at a time. One that can't work in an order throws there, as `batch` does.
-- **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`: one of each operator is started before the first item is read, the rest of the `count` right after it, and in `"unordered"` one more for each runner as it is needed. Those copies share what `init` declares, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
+- **`init`** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets `{ signal, order }`: the pipeline's `signal`, which is always there, and the `order` it runs in, which is `"one-per-step"` with one item at a time. It runs when the pipeline is first read, so what it throws rejects that read.
+- **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`, except in `"one-per-step"`, where it runs once. They are all started when the pipeline is first read, before the first item is. Those copies share what `init` declares, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
 - **When a copy returns, the operator is finished**, as it is with one item at a time: none of its copies gets another item, and those that still have one go on. So count an item when it comes, not when you ask for it, as `take` does: a copy that returns then never leaves another one waiting for an item it needs.
 
-When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds. When the source or a later operator fails, the error is thrown at its `yield` instead:
+When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds:
 
 ```ts
-const withTotal = () => {
-  let total = 0;
-  return async function* () {
-    try {
-      while (true) {
-        const data = yield { type: "READ" };
-        total += data;
-        yield { type: "WRITE", data };
+const withTotal = {
+  init() {
+    let total = 0;
+    return async function* () {
+      try {
+        while (true) {
+          const data = yield { type: "READ" };
+          total += data;
+          yield { type: "WRITE", data };
+        }
+      } finally {
+        yield { type: "WRITE", data: total };
       }
-    } finally {
-      yield { type: "WRITE", data: total };
-    }
-  };
+    };
+  },
 };
 
 await Yielded([1, 2, 3], withTotal).toArray();
 // => [1, 2, 3, 6]
 ```
 
-That `finally` block runs when the operator's own code throws, too, for example a callback it calls. What it yields then goes on before the error, so clear what it holds in a `catch` if that shouldn't happen.
+That `finally` block runs when the operator's own code throws, too, for example a callback it calls. What it yields then goes on before the error, so clear what it holds in a `catch` if that shouldn't happen. When the source or another operator fails, or the pipeline is aborted, the generator is returned as well, and what it yields then is dropped: nothing is thrown at it.
 
 ## Migrating from the method chain
 

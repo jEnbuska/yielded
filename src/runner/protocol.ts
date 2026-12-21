@@ -1,5 +1,5 @@
 // What an operator says to the runner, and what it gets back for it.
-import { describe, ignoreError } from "../utils/error.ts";
+import { describe } from "../utils/error.ts";
 import type { IYieldedOrder } from "../types.ts";
 
 export type IYieldedRead = { type: "READ"; data?: undefined };
@@ -33,7 +33,7 @@ export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
 >;
 
 /** Starts one copy of an operator. */
-export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
+type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
 
 /**
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns:
@@ -45,13 +45,12 @@ export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
  *   starts from the beginning every time. What it returns starts a copy of
  *   the operator: one for each item an operator has at once, which share
  *   what is declared outside the generator. It gets two of the options of
- *   the pipeline it is in: its signal, and the order it runs in, so that one
- *   that can't work in an order can refuse it (`assertIsOneCopy`). One
- *   item at a time is "one-per-step".
+ *   the pipeline it is in: its signal, and the order it runs in. One item
+ *   at a time is "one-per-step".
  * - `concurrent`: the most copies of it that may run at once, whatever the
  *   pipeline's `concurrent` is. `take` says 1: it counts its items, which
- *   one copy does alone. Without it, as many as the pipeline has. Only
- *   "many-per-step" doesn't limit by it yet.
+ *   one copy does alone. Without it, as many as the pipeline has. In
+ *   "one-per-step" every operator has one copy.
  */
 export type ICreateOperator<TIn = unknown, TOut = TIn> = {
   init: (options: {
@@ -75,34 +74,6 @@ export function assertIsOperator(
   throw new TypeError(
     `${method}: an operator must be an object with an init function, as Yielded.map(…) returns, but got ${describe(value)}`,
   );
-}
-
-/**
- * Stops an operator, and drops what it still has to give. One that is in the
- * middle of a callback stops once that has answered.
- */
-export async function close(operator: IYieldedOperator<any>) {
-  try {
-    // One that yields in a `finally` block takes more than one return.
-    for (;;) {
-      const answer = await operator.return();
-      if (answer.done) return;
-    }
-  } catch (error) {
-    // It is closed because nobody needs what it has, its error included.
-    ignoreError(error);
-  }
-}
-
-/** Stops an operator because the pipeline failed. */
-export async function fail(operator: IYieldedOperator<any>, error: unknown) {
-  try {
-    await operator.throw(error);
-  } catch (closeError) {
-    // Most rethrow `error`, which is being reported already.
-    ignoreError(closeError);
-  }
-  await close(operator);
 }
 
 /** For a message that isn't one of the protocol's, or a bare `yield`. */

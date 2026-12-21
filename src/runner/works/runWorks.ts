@@ -16,6 +16,7 @@ import type { SplitYieldedOptions } from "../options.ts";
 import { initWork } from "./initWork.ts";
 import { PipelineWork } from "./PipelineWork.ts";
 import { startWork } from "./startWork.ts";
+import { startWork2 } from "./startWork2.ts";
 
 /**
  * The pipeline of a "one-per-step" or an "unordered" order: `concurrent`
@@ -48,7 +49,11 @@ export async function* runWorks(
     starting = initWork(source, options);
     const works = await Promise.race([starting, aborted.promise]);
     for (let i = 0; i < options.concurrent; i++) {
-      generators.push(startWork(works));
+      generators.push(
+        options.order === "many-per-step"
+          ? startWork2(works)
+          : startWork(works),
+      );
     }
 
     let resolved: unknown[] = [];

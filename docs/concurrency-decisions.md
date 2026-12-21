@@ -493,7 +493,7 @@ export function map<TIn, TOut>(
 
 - **The runner awaits nothing an operator writes** (`#call`), and `ICreateOperator<TIn, TOut>` reads `TIn`, not `Awaited<TIn>`. `map`, `mapPairwise`, `flatMap` (each item of what its mapper returns) and `flat` (each item of an array) await before they write, and are typed `Awaited`. An operator written by hand that writes a `Promise` gives the next one that `Promise`, and its type says so. The reader still gets no `Promise`: the pipeline is an async generator, whose `yield` awaits.
 - **`takeWhile` and `batch` await their predicate**, typed `=> boolean | Promise<boolean>`. With `concurrent: 1` there is one generator of each, which is in a call while it waits, so no other item gets to it.
-- **They run in `"unordered"` too**, on the items in the order they get to them: `takeWhile` stops at the first item to fail that arrives. They still refuse `"many-per-step"` (`assertIsOneCopy`, which was `assertIsOnePerStep`), because that order doesn't limit by `concurrent: 1` yet.
+- **They run in `"unordered"` too**, on the items in the order they get to them: `takeWhile` stops at the first item to fail that arrives. They still refuse `"many-per-step"` (`assertIsOneCopy`, which was `assertIsOnePerStep`), because that order doesn't limit by `concurrent: 1` yet. **Since decision 21 they run in it.**
 - **What they remember is inside the generator**, and `batch` no longer counts its copies. `take`, `drop` and `dropLast` keep theirs in `init` until `"many-per-step"` limits by `concurrent: 1` as well: it still starts `concurrent` copies of them.
 - `"many-per-step"` still awaits a written `Promise` itself (`call` in `runner/line.ts`). That changes nothing for the library's operators, which no longer write one.
 - **`flatMap` reads async results too** (asked the same day: "Make sure flatMap works also with async iterators async generators etc and they are deeply awaited in practice and in typing"). Its mapper may return an iterable or an iterator, sync or async, or a `Promise` of one, and every `Promise` on the way is awaited: `ICreateOperator<TIn, Awaited<TOut>>`. Before, an async generator made it loop without end.
@@ -570,8 +570,53 @@ Measured on the way to it: a wait of its own per round (`new Promise` with that 
 
 - The slow reader, in the table above.
 
+### 21. "many-per-step" runs on the works too, with a runner of its own, and `batch` and `takeWhile` run in it
+
+Decided 2026-12-21. The maintainer asked for a try first: "let's play around with the idea can we with small changes or by generalizing startWork make it work for also for many-per-step", then "Alternatively could we maybe write and other startWork with same argument's (matrix) and it could take care of it's work". The try was one `startWork(works, order)`. The decision: "Please apply the changes to new function startWork2", and for `batch` and `takeWhile`, "Allow them".
+
+`createPipeline` gives every order to `runWorks`, which starts `startWork2(works)` for "many-per-step" and `startWork(works)` for the other two. `initWork` gives an operator `concurrent` copies in "many-per-step" as in "unordered", or as many as it says itself, so `concurrent: 1` holds in every order.
+
+`startWork2` is `startWork` with five differences. The first three are what the order is:
+
+- **Only a step's oldest item goes on.** A copy is moved behind the others of its step when it gets an item (`toEnd`), so the oldest is the first copy that doesn't wait for one. While that one is still in its call, nothing of its step goes on.
+
+  ```ts
+  // src/runner/works/startWork2.ts
+  function oldestWrite(): PipelineWork[][] {
+    return works.map((group) => {
+      const oldest = group.find((work) => !PipelineWork.isRead(work));
+      return oldest && PipelineWork.isWrite(oldest) ? [oldest] : [];
+    });
+  }
+  ```
+
+- **A runner whose item waits for an older one stays with it** (`isHeldBack`): the source isn't read meanwhile, so the pipeline holds `concurrent` items, as the lines did. Without it, with `concurrent` 3 and 6 items through a `check` of 20 ms, a `fetch` of 60 and a `save` of 20 (`tests/traces.test.ts`), item 4 was checked at 80 ms and the last item was done at 220 ms; with it at 100 and 200, as before.
+- **After a failure, an earlier item of the failed step comes out before the error**, as the items further down do.
+
+The other two would do for every order, and are only in `startWork2` so far:
+
+- **An item on its way to the reader counts as a call** (`PipelineWork.give()`). The other runners then wait for it. Without it they found nothing to do and no call to wait for, and ended for good: in the same trace one runner was left after 100 ms, and the last item was done at 400 ms.
+- **A copy that is done ends its step**: what is above it is closed, and its copies that still wait for an item are now last and are told the end. Before, a copy that waited was given item 4 after another copy had returned at item 2 (`tests/orders.test.ts`, "its copies that wait for an item get none").
+
+**Measured** (6 items, three steps of 20 ms; a reader that takes its items at once, and one that takes 50 ms an item):
+
+| `concurrent` | lines, at once | `startWork2`, at once | lines, slow reader | `startWork2`, slow reader |
+| ------------ | -------------- | --------------------- | ------------------ | ------------------------- |
+| 1            | 390 ms         | 390 ms                | 690 ms             | 690 ms                    |
+| 2            | 200 ms         | 200 ms                | 400 ms             | 400 ms                    |
+| 3            | 130 ms         | 130 ms                | 370 ms             | 390 ms                    |
+
+The most callbacks at once is 1, 2 and 3 in both. 700 random pipelines with `concurrent` 2 and 4 in "many-per-step" among the orders gave the right items in the right order, with no unhandled rejection. The three abort tests that failed on the lines (decision 20's commit) pass.
+
+**`batch` and `takeWhile` run in "many-per-step"**: "Allow them". They say `concurrent: 1`, which now gives them one copy there, so `assertIsOneCopy` and `utils/order.ts` are gone, and `Yielded(…)` no longer throws for them. Over 1 to 9 behind a `map` that takes `(n % 3) * 7` ms, with `concurrent` 2, 3 and 4: `batch` in pairs gives `[1,2] [3,4] [5,6] [7,8] [9]`, and `takeWhile(async n < 6)` gives 1 to 5. Before, with more than one copy, `batch` gave `[1,4] [2,5] [3,6] [7] [8] [9]` (measured for decision 19). Their predicates run one call at a time while the `map` before them has three items at once (`tests/orders.test.ts`).
+
+**The lines are deleted** ("Delete and push"): `runner/lines/`, 979 lines, with what only they used: the half of `createPipeline` that started them, `close` and `fail` in `runner/protocol.ts`, and `tryCatch`. No operator is thrown at any more: one is closed with `return()` whatever ended the pipeline.
+
+**What the try showed about one function for all orders**: `startWork(works, order)` passed the same tests, with the three order rules behind `order === "unordered"`. With `give()` in it, a reader that takes 50 ms an item was faster in "one-per-step": 480 ms where it is 630 ms now, with `concurrent` 2 and 3.
+
 ## Open
 
+- From decision 21: `startWork` hasn't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.
 - From decision 20: the slow reader, which the loop of decision 20 serves slower than the one of decision 18.
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
 - "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.
