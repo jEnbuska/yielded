@@ -1,4 +1,4 @@
-import { describe } from "./describe.ts";
+import { describe } from "./error.ts";
 
 /** Throws a `TypeError` that names the method when its callback isn't a function. */
 export function assertIsCallback(

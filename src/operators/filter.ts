@@ -15,15 +15,17 @@ export function filter<T>(
   predicate: (next: T, index: number) => unknown,
 ): ICreateOperator<T> {
   assertIsCallback("filter", "predicate", predicate);
-  return function initFilter() {
-    let index = 0;
-    return async function* runFilter() {
-      while (true) {
-        const data = yield { type: "READ" };
-        if (await predicate(data, index++)) {
-          yield { type: "WRITE", data };
+  return {
+    init: function initFilter() {
+      let index = 0;
+      return async function* runFilter() {
+        while (true) {
+          const data = yield { type: "READ" };
+          if (await predicate(data, index++)) {
+            yield { type: "WRITE", data };
+          }
         }
-      }
-    };
+      };
+    },
   };
 }

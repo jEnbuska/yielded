@@ -14,16 +14,15 @@
 //
 // What the generators of an operator share, such as what `take` has left, is
 // used in the order of the items, so it works as with one item at a time.
-import { isPromiseLike } from "../utils/isPromiseLike.ts";
+import { isPromiseLike } from "../../utils/isPromiseLike.ts";
 import {
   close,
   fail,
-  ignoreWritten,
   unexpectedMessage,
-  type IYieldedHandleNext,
+  type IYieldedResult,
   type IYieldedOperator,
-} from "./protocol.ts";
-import { closeSource } from "./source.ts";
+} from "../protocol.ts";
+import { closeSource } from "../source.ts";
 import { failGenerators, type ILine, type IStation } from "./state.ts";
 
 type IResult = { data: unknown } | { error: unknown };
@@ -107,7 +106,7 @@ async function call(
   line: ILine,
   index: number,
   op: IYieldedOperator<any>,
-  next: () => Promise<IteratorResult<IYieldedHandleNext<unknown>, void>>,
+  next: () => Promise<IteratorResult<IYieldedResult<unknown>, void>>,
 ) {
   const station = line.stations[index]!;
   const isDropped = () => line.isOver || !station.work.includes(op);
@@ -115,7 +114,7 @@ async function call(
   line.calls++;
   try {
     const answer = await next();
-    if (isDropped()) return ignoreWritten(answer);
+    if (isDropped()) return;
     // Optional, for a bare `yield`.
     const message = answer.value;
     if (answer.done) wants = "nothing more";

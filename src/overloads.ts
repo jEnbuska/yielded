@@ -2,10 +2,10 @@
 // `Yielded.compose(…operators)`, for up to 30 operators.
 //
 // Every line follows one pattern. Operator `n` writes `T<n>`, and is given
-// what operator `n - 1` wrote, `T<n-1>`, which `ICreateOperator` has it read
-// awaited: a `Promise` an operator writes is awaited before the next one
-// reads it. The pipeline gives what the last one wrote, awaited too:
-// `Awaited<T<n>>`. TypeScript infers them left to right,
+// what operator `n - 1` wrote, `T<n-1>`, as it is: an operator awaits what
+// it writes itself, so `map` writes `Awaited` of what its mapper returns.
+// The pipeline gives what the last one wrote, awaited: `Awaited<T<n>>`.
+// TypeScript infers them left to right,
 // which is what lets a callback's argument go without an annotation. A
 // variadic signature can't do that: all its operators are inferred at once.
 //
@@ -21,7 +21,10 @@ import type {
 } from "./types.ts";
 
 type Src = IYieldedSource;
-type Opt = IYieldedOptions;
+// An operator is an object too, and has a `concurrent` as the options do.
+// Without `init?: never` a shorter overload would take a last operator of
+// the wrong type for the options, and its error would be lost.
+type Opt = IYieldedOptions & { init?: never };
 type T0<S extends Src> = ISourceItem<S>;
 type Op<TIn, TOut> = ICreateOperator<TIn, TOut>;
 

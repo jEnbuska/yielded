@@ -14,18 +14,20 @@ function toFlatDepth(depth: number | undefined): number {
  */
 export function flat<T, const Depth extends number = 1>(
   depth?: Depth,
-): ICreateOperator<T, FlatArray<T[], Depth>> {
+): ICreateOperator<T, Awaited<FlatArray<T[], Depth>>> {
   const flatDepth = toFlatDepth(depth);
-  return function initFlat() {
-    return async function* runFlat() {
-      while (true) {
-        const next = yield { type: "READ" };
-        const items: FlatArray<T[], Depth>[] =
-          Array.isArray(next) && flatDepth > 0
-            ? next.flat(flatDepth - 1)
-            : [next as FlatArray<T[], Depth>];
-        for (const data of items) yield { type: "WRITE", data };
-      }
-    };
+  return {
+    init: function initFlat() {
+      return async function* runFlat() {
+        while (true) {
+          const next = yield { type: "READ" };
+          const items: FlatArray<T[], Depth>[] =
+            Array.isArray(next) && flatDepth > 0
+              ? next.flat(flatDepth - 1)
+              : [next as FlatArray<T[], Depth>];
+          for (const data of items) yield { type: "WRITE", data: await data };
+        }
+      };
+    },
   };
 }

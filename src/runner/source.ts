@@ -1,9 +1,8 @@
 // What Yielded takes as its source and as its `signal` option.
-import { describe } from "../utils/describe.ts";
-import { ignoreError } from "../utils/ignoreError.ts";
+import { describe, ignoreError } from "../utils/error.ts";
 import { isPromiseLike } from "../utils/isPromiseLike.ts";
 import type { IYieldedSource } from "../types.ts";
-import type { IPipeline } from "./state.ts";
+import type { IPipeline } from "./lines/state.ts";
 
 function isObject(value: unknown): value is object {
   return (
@@ -18,7 +17,9 @@ export function isIterable(value: unknown): value is Iterable<unknown> {
   );
 }
 
-function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
+export function isAsyncIterable(
+  value: unknown,
+): value is AsyncIterable<unknown> {
   return (
     value != null &&
     typeof (value as AsyncIterable<unknown>)[Symbol.asyncIterator] ===
@@ -51,7 +52,7 @@ export function assertIsSource(
  * Opens a source: its sync iterator if it has one, else its async one, and an
  * iterator as it is.
  */
-export function openSource(
+export function asOpenSource(
   source: IYieldedSource,
 ): Iterator<unknown> | AsyncIterator<unknown> {
   if (isIterable(source)) return source[Symbol.iterator]();
@@ -64,12 +65,12 @@ export function openSource(
  * is awaited, as one an operator gives is.
  */
 export async function readSource(
-  pipeline: Pick<IPipeline, "source" | "isSourceOpen" | "isSourceReading">,
+  pipeline: Pick<IPipeline, "openSource" | "isSourceOpen" | "isSourceReading">,
 ): Promise<IteratorResult<unknown, undefined>> {
   let item: IteratorResult<unknown, undefined>;
   try {
     pipeline.isSourceReading = true;
-    item = await pipeline.source.next();
+    item = await pipeline.openSource.next();
     pipeline.isSourceReading = false;
   } catch (error) {
     // Closed in the meantime, so nobody waits for this read any more.
@@ -96,11 +97,13 @@ export async function readSource(
  * something to wait for.
  */
 export function closeSource(
-  pipeline: Pick<IPipeline, "source" | "isSourceOpen" | "isSourceReading">,
+  pipeline: Pick<IPipeline, "openSource" | "isSourceOpen" | "isSourceReading">,
 ): Promise<unknown> | undefined {
   if (!pipeline.isSourceOpen) return undefined;
   pipeline.isSourceOpen = false;
-  const closing = new Promise((settle) => settle(pipeline.source.return?.()));
+  const closing = new Promise((settle) =>
+    settle(pipeline.openSource.return?.()),
+  );
   if (!pipeline.isSourceReading) return closing;
   // One in the middle of a read closes after that, if ever.
   closing.catch(ignoreError);
@@ -118,4 +121,11 @@ export function assertIsAbortSignal(
   throw new TypeError(
     `Yielded(source, { signal }): signal must be an AbortSignal or undefined, but got ${describe(signal)}`,
   );
+}
+
+export function closeIterableSource(source: IYieldedSource) {
+  // Nothing is opened yet, but a source that is an iterator was given open.
+  if (isIterator(source)) {
+    new Promise((settled) => settled(source.return?.())).catch(ignoreError);
+  }
 }

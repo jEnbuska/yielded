@@ -19,7 +19,7 @@ import {
 import { every, find, first, last, some } from "../resolvers/pick.ts";
 import { consume, forEach } from "../resolvers/run.ts";
 import type { IYieldedPipeline } from "../types.ts";
-import { ignoreError } from "../utils/ignoreError.ts";
+import { ignoreError } from "../utils/error.ts";
 
 const resolvers = {
   toArray,

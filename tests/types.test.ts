@@ -94,6 +94,33 @@ describe("operators", () => {
     expectTypeOf(flat).toEqualTypeOf<IYieldedPipeline<number>>();
   });
 
+  test("flatMap gives T for async iterables and iterators, with every Promise awaited", () => {
+    const generated = Yielded(
+      [1, 2],
+      Yielded.flatMap(async function* (n) {
+        yield String(n);
+      }),
+    );
+    expectTypeOf(generated).toEqualTypeOf<IYieldedPipeline<string>>();
+    const promised = Yielded(
+      [1, 2],
+      Yielded.flatMap(async (n) =>
+        (async function* () {
+          yield n;
+        })(),
+      ),
+    );
+    expectTypeOf(promised).toEqualTypeOf<IYieldedPipeline<number>>();
+    const iterable = {} as AsyncIterable<Promise<Promise<string>>>;
+    expectTypeOf(Yielded.flatMap((_n: number) => iterable)).toEqualTypeOf<
+      ICreateOperator<number, string>
+    >();
+    const iterator = {} as AsyncIterator<Promise<boolean>>;
+    expectTypeOf(Yielded.flatMap(async (_n: number) => iterator)).toEqualTypeOf<
+      ICreateOperator<number, boolean>
+    >();
+  });
+
   test("the operator after a Promise<T> gets T, and its callback needs no annotation", () => {
     const result = Yielded(
       [1, 2],
@@ -172,11 +199,9 @@ describe("operators", () => {
     >();
   });
 
-  test("an operator's type has what it writes, and the next one reads that awaited", () => {
+  test("map's type has what its mapper resolves to, which the next one reads", () => {
     const load = Yielded.map(async (n: number) => String(n));
-    expectTypeOf(load).toEqualTypeOf<
-      ICreateOperator<number, Promise<string>>
-    >();
+    expectTypeOf(load).toEqualTypeOf<ICreateOperator<number, string>>();
     const result = Yielded(
       [1],
       load,
@@ -186,9 +211,7 @@ describe("operators", () => {
     // The last one's too, for the pipeline's items and for a composed one.
     expectTypeOf(Yielded([1], load)).toEqualTypeOf<IYieldedPipeline<string>>();
     const block = Yielded.compose(load);
-    expectTypeOf(block).toEqualTypeOf<
-      ICreateOperator<number, Promise<string>>
-    >();
+    expectTypeOf(block).toEqualTypeOf<ICreateOperator<number, string>>();
     expectTypeOf(Yielded([1], block, { concurrent: 2 })).toEqualTypeOf<
       IYieldedPipeline<string>
     >();
@@ -455,11 +478,10 @@ describe("resolvers", () => {
       [1, 2],
       Yielded.batch((group, next) => group.length < 2 && next > 0),
     );
-    // @ts-expect-error an async predicate
+    // An async predicate is awaited.
     Yielded.takeWhile(async (n: number) => n < 2);
     // @ts-expect-error a predicate that doesn't return a boolean
     Yielded.takeWhile((n: number) => n);
-    // @ts-expect-error an async predicate
     Yielded.batch(async (group: number[]) => group.length < 2);
     // @ts-expect-error a predicate that doesn't return a boolean
     Yielded.batch((group: number[]) => group.length);

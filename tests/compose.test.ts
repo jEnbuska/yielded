@@ -188,7 +188,7 @@ describe("a composed operator", () => {
   test("is run by a pipeline, and can't be created by itself", () => {
     const composed = Yielded.compose(Yielded.map((n: number) => n * 2));
     const { signal } = new AbortController();
-    expect(() => composed({ signal, order: "one-per-step" })).toThrow(
+    expect(() => composed.init({ signal, order: "one-per-step" })).toThrow(
       "is run by the pipeline it is in",
     );
   });
@@ -596,7 +596,7 @@ describe("a composed operator among a pipeline's own operators", () => {
 
   describe("flat and flatMap, which give more items than they get, in a block that one runner runs", () => {
     // The block has the second item while the first still needs a call after
-    // it, which the lone runner makes (`runner/line.ts`).
+    // it, which the lone runner makes (`runner/lines/line.ts`).
     const twice = () => Yielded.flatMap((n: number) => [n, n * 10]);
     const flat = () => Yielded.flat<number[]>();
     const slowly = () => Yielded.map((n: number) => later(n, 2));

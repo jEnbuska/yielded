@@ -1,16 +1,25 @@
-// The options of `Yielded(source, …operators, options?)`.
-import { unpack } from "../operators/compose.ts";
+import { composedParts } from "../operators/compose.ts";
 import { map } from "../operators/map.ts";
-import type {
-  IYieldedConcurrent,
-  IYieldedOptions,
-  IYieldedOrder,
+import {
+  type IYieldedConcurrent,
+  type IYieldedOptions,
+  type IYieldedOrder,
+  YIELDED_ORDERS,
 } from "../types.ts";
-import { toConcurrentCount } from "../utils/count.ts";
-import { describe } from "../utils/describe.ts";
-import type { ICreateOperator } from "./protocol.ts";
+import { describe } from "../utils/error.ts";
+import {
+  assertIsOperator,
+  isOperator,
+  type ICreateOperator,
+} from "./protocol.ts";
 import { assertIsAbortSignal, isIterator } from "./source.ts";
 
+export type SplitYieldedOptions = {
+  operators: ICreateOperator<any>[];
+  concurrent: number;
+  order: IYieldedOrder;
+  signal: AbortSignal;
+};
 /**
  * Splits what comes after the source into the
  * operators and the options, with what an option is when it isn't given:
@@ -22,59 +31,91 @@ import { assertIsAbortSignal, isIterator } from "./source.ts";
  * The options are the last argument, when it isn't an operator. A generator
  * isn't either: it's an operator that was started, which can't be started.
  */
-export function splitOptions(
+export function splitYieldedArgs(
   rest: (ICreateOperator<any> | IYieldedOptions)[],
-): {
-  operators: ICreateOperator<any>[];
-  concurrent: number;
-  order: IYieldedOrder;
-  signal: AbortSignal;
-} {
+): SplitYieldedOptions {
   const last = rest.at(-1);
-  const hasOptions =
-    rest.length > 0 && typeof last !== "function" && !isIterator(last);
-  // A composed operator is those it is made of, written out.
-  const operators = unpack(
-    (hasOptions ? rest.slice(0, -1) : rest) as ICreateOperator<any>[],
-  );
-  // A line needs an operator to start at.
-  if (operators.length === 0) operators.push(map((item) => item));
-  const options = ((hasOptions ? last : undefined) ?? {}) as IYieldedOptions;
-  const [concurrent, order] = toCountAndOrder(options.concurrent);
-  const { signal = new AbortController().signal } = options;
-  assertIsAbortSignal(signal);
-  return { operators, concurrent, order, signal };
+  const options = getYieldedOptions(last);
+  // Everything else is an operator, and so is the last argument when it
+  // isn't the options.
+  const given = isYieldedOptions(last) ? rest.slice(0, -1) : rest;
+  const operators = given.flatMap(unpackComposed);
+  if (!operators.length) {
+    operators.push(map((item: unknown) => item));
+  }
+  return { ...options, operators };
 }
 
-const orders: IYieldedOrder[] = ["many-per-step", "one-per-step", "unordered"];
+function getYieldedOptions(
+  arg: ICreateOperator<any> | IYieldedOptions | undefined,
+): { signal: AbortSignal; concurrent: number; order: IYieldedOrder } {
+  const { signal = new AbortController().signal, concurrent } =
+    (isYieldedOptions(arg) ? arg : undefined) ?? {};
+  assertIsAbortSignal(signal);
+  return { signal, ...toCountAndOrder(concurrent) };
+}
 
 /**
- * Reads the `concurrent` option into a count and an order:
- *
- * - without it, or with a count of 1, one item at a time, which is
- *   "one-per-step": each operator has one item. Another order with a count of
- *   1 is refused, because it would say something that isn't so;
- * - a higher count alone has the order "many-per-step".
+ * The last argument is the options when it is an object that isn't an
+ * operator. A generator isn't either: it's an operator that was started.
  */
-function toCountAndOrder(
-  concurrent: IYieldedConcurrent = 1,
-): [count: number, order: IYieldedOrder] {
-  const pair: readonly unknown[] = Array.isArray(concurrent)
-    ? concurrent
-    : [concurrent];
+function isYieldedOptions(
+  arg: unknown,
+): arg is IYieldedOptions | undefined | null {
+  if (arg == null) return true;
+  return typeof arg === "object" && !isOperator(arg) && !isIterator(arg);
+}
+
+/**
+ * Reads the `concurrent` option into a concurrent and an order:
+ *
+ * - without it, or with a concurrent of 1, one item at a time, which is
+ *   "one-per-step": each operator has one item. Another order with a concurrent of
+ *   1 is refused, because it would say something that isn't so;
+ * - a higher concurrent alone has the order "many-per-step".
+ */
+function toCountAndOrder(arg: IYieldedConcurrent = 1): {
+  concurrent: number;
+  order: IYieldedOrder;
+} {
+  const pair: readonly unknown[] = Array.isArray(arg) ? arg : [arg];
   const [given, order] = pair as [number, IYieldedOrder?];
-  if (order !== undefined && !orders.includes(order)) {
-    const names = orders.map((name) => `"${name}"`);
+  if (order !== undefined && !YIELDED_ORDERS.includes(order)) {
+    const names = YIELDED_ORDERS.map((name) => `"${name}"`);
     throw new RangeError(
       `{ concurrent: [count, order] }: order must be one of ${names.join(", ")}, but got ${describe(order)}`,
     );
   }
-  const count = toConcurrentCount(given);
-  if (count > 1) return [count, order ?? "many-per-step"];
+  const concurrent = toConcurrentCount(given);
+  if (concurrent > 1) return { concurrent, order: order ?? "many-per-step" };
   if (order === undefined || order === "one-per-step") {
-    return [count, "one-per-step"];
+    return { concurrent, order: "one-per-step" };
   }
   throw new RangeError(
     `{ concurrent: [1, "${order}"] }: with a count of 1 the order can only be "one-per-step"`,
   );
+}
+
+const MAX_CONCURRENT = 50;
+
+/**
+ * Validates the count of the `concurrent` option: an integer from 1 to
+ * 50. Anything else, a fraction or a string included, throws a `RangeError`.
+ */
+function toConcurrentCount(count: number): number {
+  if (!Number.isInteger(count) || count < 1 || count > MAX_CONCURRENT) {
+    throw new RangeError(
+      `{ concurrent }: the count must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
+    );
+  }
+  return count;
+}
+
+function unpackComposed(
+  operator: ICreateOperator<any> | IYieldedOptions,
+): ICreateOperator<any>[] {
+  assertIsOperator("Yielded(source, …operators, options?)", operator);
+  const packed = composedParts.get(operator);
+  if (packed) return packed.flatMap(unpackComposed);
+  return [operator];
 }

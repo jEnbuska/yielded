@@ -119,6 +119,67 @@ describe.each(sources)("operators over a $kind source", ({ pipe }) => {
     expect(await result.toArray()).toEqual([1, 1, 2]);
   });
 
+  test("flatMap reads an async generator its mapper returns, and a Promise of one", async () => {
+    const twice = async function* (n: number) {
+      yield n;
+      await later(undefined, 1);
+      yield n * 10;
+    };
+    const direct = Yielded([1, 2], Yielded.flatMap(twice));
+    expect(await direct.toArray()).toEqual([1, 10, 2, 20]);
+    const promised = Yielded(
+      [1, 2],
+      Yielded.flatMap(async (n: number) => twice(n)),
+    );
+    expect(await promised.toArray()).toEqual([1, 10, 2, 20]);
+  });
+
+  test("flatMap reads an async iterable and an async iterator that aren't generators", async () => {
+    // Gives `n` and `2 * n`.
+    const iterator = (n: number): AsyncIterator<number> => {
+      let given = 0;
+      return {
+        next: async () =>
+          given++ < 2
+            ? { done: false, value: n * given }
+            : { done: true, value: undefined },
+      };
+    };
+    const bare = Yielded([1, 2], Yielded.flatMap(iterator));
+    expect(await bare.toArray()).toEqual([1, 2, 2, 4]);
+    const iterable = Yielded(
+      [1, 2],
+      Yielded.flatMap((n: number) => ({
+        [Symbol.asyncIterator]: () => iterator(n),
+      })),
+    );
+    expect(await iterable.toArray()).toEqual([1, 2, 2, 4]);
+  });
+
+  test("flatMap awaits every Promise on the way, so the next operator reads none", async () => {
+    // An async iterator made by hand can give a Promise as an item, which an
+    // async generator can't.
+    const promises = (n: number): AsyncIterator<Promise<number>> => {
+      let given = 0;
+      return {
+        next: async () =>
+          given++ < 2
+            ? { done: false, value: later(n * given) }
+            : { done: true, value: undefined },
+      };
+    };
+    const seen: unknown[] = [];
+    const result = Yielded(
+      [1, 2],
+      Yielded.flatMap(async (n: number) => promises(n)),
+      Yielded.flatMap((n) => [later(later(n)), n * 100]),
+      Yielded.tap((n) => seen.push(n)),
+    );
+    const expected = [1, 100, 2, 200, 2, 200, 4, 400];
+    expect(await result.toArray()).toEqual(expected);
+    expect(seen).toEqual(expected);
+  });
+
   test("mapPairwise gives its mapper each item and the one before it", async () => {
     const result = pipe(
       [1, 2, 4, 8],
@@ -260,20 +321,45 @@ describe("a Promise an operator's callback gives is awaited", () => {
     expect(await even.toArray()).toEqual([2, 4]);
   });
 
-  test("takeWhile and batch answer at once: a Promise from their predicate is not awaited", async () => {
-    const all = Yielded(
+  test("takeWhile and batch await their predicate", async () => {
+    const small = Yielded(
       [1, 2, 3],
-      // @ts-expect-error a predicate that returns a Promise
       Yielded.takeWhile((n) => later(n < 2)),
     );
-    // The Promise itself is truthy.
-    expect(await all.toArray()).toEqual([1, 2, 3]);
+    expect(await small.toArray()).toEqual([1]);
     const groups = Yielded(
       [1, 2, 3],
-      // @ts-expect-error a predicate that returns a Promise
       Yielded.batch((group) => later(group.length < 2)),
     );
-    expect(await groups.toArray()).toEqual([[1, 2, 3]]);
+    expect(await groups.toArray()).toEqual([[1, 2], [3]]);
+  });
+
+  test("takeWhile and batch ask about one item at a time, whatever the concurrent", async () => {
+    for (const order of ["one-per-step", "unordered"] as const) {
+      // How many of a predicate's calls run at once.
+      const counted = () => {
+        const calls = { now: 0, most: 0 };
+        const asked = async (answer: boolean) => {
+          calls.most = Math.max(calls.most, ++calls.now);
+          await later(undefined, 3);
+          calls.now--;
+          return answer;
+        };
+        return { calls, asked };
+      };
+      const grouping = counted();
+      const taking = counted();
+      const result = Yielded(
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        Yielded.map((n) => later(n, 8 - n)),
+        Yielded.batch((group) => grouping.asked(group.length < 2)),
+        Yielded.takeWhile((group) => taking.asked(group.length === 2)),
+        { concurrent: [3, order] },
+      );
+      expect(await result.toArray()).toHaveLength(4);
+      expect(grouping.calls.most).toBe(1);
+      expect(taking.calls.most).toBe(1);
+    }
   });
 
   test("tap: its callback, before the item is given on", async () => {
@@ -335,11 +421,13 @@ describe("an operator's arguments", () => {
   const refuse = () => {
     throw new RangeError("refused");
   };
-  const refusing = () =>
-    async function* (): IYieldedOperator<number> {
-      refuse();
-      yield { type: "READ" };
-    };
+  const refusing = {
+    init: () =>
+      async function* (): IYieldedOperator<number> {
+        refuse();
+        yield { type: "READ" };
+      },
+  };
   // An async generator can't throw when `Yielded(…)` is called: what it
   // throws before its first `yield` comes with the first read.
   test.each([

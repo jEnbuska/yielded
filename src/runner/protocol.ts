@@ -1,9 +1,9 @@
 // What an operator says to the runner, and what it gets back for it.
-import { describe } from "../utils/describe.ts";
-import { ignoreError } from "../utils/ignoreError.ts";
-import { isPromiseLike } from "../utils/isPromiseLike.ts";
+import { describe, ignoreError } from "../utils/error.ts";
 import type { IYieldedOrder } from "../types.ts";
 
+export type IYieldedRead = { type: "READ"; data?: undefined };
+export type IYieldedWrite<TOut = unknown> = { type: "WRITE"; data: TOut };
 /**
  * What an operator yields to the runner:
  *
@@ -12,15 +12,14 @@ import type { IYieldedOrder } from "../types.ts";
  *   A `Promise` is awaited first, so the next operator reads what it
  *   resolves to: `Awaited<TOut>`.
  */
-export type IYieldedHandleNext<TOut> =
-  | { type: "READ" }
-  | { type: "WRITE"; data: TOut };
+export type IYieldedResult<TOut> = IYieldedRead | IYieldedWrite<TOut>;
 
 /**
  * One step of a pipeline, running: an async generator that yields what it
- * needs next. It reads `TIn` and writes `TOut`, which may be a `Promise`: an
- * answer it needs itself, such as a predicate's, it awaits. Everything it
- * gives, it yields. It is finished when it returns, which gives nothing, and
+ * needs next. It reads `TIn` and writes `TOut`. What it needs awaited it
+ * awaits itself, an answer of its callback and an item it writes alike:
+ * the pipeline gives the next operator what was written, as it is.
+ * Everything it gives, it yields. It is finished when it returns, which gives nothing, and
  * only then: a bare `yield` is an error.
  *
  * When the source ends, the generator is returned at its `READ`, so a
@@ -28,7 +27,7 @@ export type IYieldedHandleNext<TOut> =
  * fails, the error is thrown at its `yield` instead.
  */
 export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
-  IYieldedHandleNext<TOut>,
+  IYieldedResult<TOut>,
   void,
   TIn
 >;
@@ -37,34 +36,45 @@ export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
 export type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
 
 /**
- * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns.
- * `TIn` is what the operator before it writes, which its generator reads
- * awaited, and `TOut` what it writes itself, which may be a `Promise`.
- * Each `Yielded(…)` calls it once, so what an operator remembers starts from
- * the beginning every time. What it returns starts a copy of the operator:
- * one for each item an operator has at once, which share what is declared
- * outside the generator.
+ * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns:
+ * the function that starts it, with the limits it has. `TIn` is what the
+ * operator before it writes, and `TOut` what it writes itself. `map` awaits
+ * what its mapper returns, so it writes `Awaited` of that.
  *
- * It gets two of the options of the pipeline it is in: its signal, and the
- * order it runs in, so that one that can't work in an order can refuse it
- * (`assertIsOnePerStep`). One item at a time is "one-per-step".
+ * - `init`: each `Yielded(…)` calls it once, so what an operator remembers
+ *   starts from the beginning every time. What it returns starts a copy of
+ *   the operator: one for each item an operator has at once, which share
+ *   what is declared outside the generator. It gets two of the options of
+ *   the pipeline it is in: its signal, and the order it runs in, so that one
+ *   that can't work in an order can refuse it (`assertIsOneCopy`). One
+ *   item at a time is "one-per-step".
+ * - `concurrent`: the most copies of it that may run at once, whatever the
+ *   pipeline's `concurrent` is. `take` says 1: it counts its items, which
+ *   one copy does alone. Without it, as many as the pipeline has. Only
+ *   "many-per-step" doesn't limit by it yet.
  */
-export type ICreateOperator<TIn, TOut = TIn> = (options: {
-  signal: AbortSignal;
-  order: IYieldedOrder;
-}) => IRunOperator<Awaited<TIn>, TOut>;
+export type ICreateOperator<TIn = unknown, TOut = TIn> = {
+  init: (options: {
+    signal: AbortSignal;
+    order: IYieldedOrder;
+  }) => IRunOperator<TIn, TOut>;
+  concurrent?: number;
+};
 
-/**
- * For what a generator that was dropped has answered. A `Promise` it wrote
- * is nobody's, and so is its rejection: without this it would be unhandled.
- */
-export function ignoreWritten(
-  answer: IteratorResult<IYieldedHandleNext<unknown>, void>,
-) {
-  // Optional, for a bare `yield`.
-  const message = answer.done ? undefined : answer.value;
-  const data = message?.type === "WRITE" ? message.data : undefined;
-  if (isPromiseLike(data)) Promise.resolve(data).catch(ignoreError);
+/** An operator has an `init` function, which the pipeline's options don't. */
+export function isOperator(value: unknown): value is ICreateOperator<any> {
+  if (typeof value !== "object" || value === null) return false;
+  return typeof (value as ICreateOperator<any>).init === "function";
+}
+
+export function assertIsOperator(
+  method: string,
+  value: unknown,
+): asserts value is ICreateOperator<any> {
+  if (isOperator(value)) return;
+  throw new TypeError(
+    `${method}: an operator must be an object with an init function, as Yielded.map(…) returns, but got ${describe(value)}`,
+  );
 }
 
 /**
@@ -77,7 +87,6 @@ export async function close(operator: IYieldedOperator<any>) {
     for (;;) {
       const answer = await operator.return();
       if (answer.done) return;
-      ignoreWritten(answer);
     }
   } catch (error) {
     // It is closed because nobody needs what it has, its error included.

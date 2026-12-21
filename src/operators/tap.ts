@@ -9,14 +9,16 @@ export function tap<T>(
   callback: (next: T, index: number) => unknown,
 ): ICreateOperator<T> {
   assertIsCallback("tap", "callback", callback);
-  return function initTap() {
-    let index = 0;
-    return async function* runTap() {
-      while (true) {
-        const data = yield { type: "READ" };
-        await callback(data, index++);
-        yield { type: "WRITE", data };
-      }
-    };
+  return {
+    init: function initTap() {
+      let index = 0;
+      return async function* runTap() {
+        while (true) {
+          const data = yield { type: "READ" };
+          await callback(data, index++);
+          yield { type: "WRITE", data };
+        }
+      };
+    },
   };
 }

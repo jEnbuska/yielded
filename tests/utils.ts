@@ -82,17 +82,20 @@ export function traced<TIn, TOut>(
   name: string,
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, TOut> {
-  return (options) => {
-    const run = operator(options);
-    return async function* () {
-      const generator = run();
-      let result = await generator.next();
-      while (!result.done) {
-        trace.push(`${name} ${result.value.type}`);
-        result = await generator.next(yield result.value);
-      }
-      trace.push(`${name} DONE`);
-    };
+  return {
+    ...operator,
+    init: (options) => {
+      const run = operator.init(options);
+      return async function* () {
+        const generator = run();
+        let result = await generator.next();
+        while (!result.done) {
+          trace.push(`${name} ${result.value.type}`);
+          result = await generator.next(yield result.value);
+        }
+        trace.push(`${name} DONE`);
+      };
+    },
   };
 }
 
@@ -102,18 +105,20 @@ export function traced<TIn, TOut>(
  * them together, and the last one to end gives them.
  */
 export function gathered<T>(): ICreateOperator<T, T[]> {
-  return function createGathered() {
-    const held: T[] = [];
-    let copies = 0;
-    return async function* runGathered() {
-      copies++;
-      try {
-        while (true) held.push(yield { type: "READ" });
-      } finally {
-        if (--copies === 0 && held.length > 0) {
-          yield { type: "WRITE", data: held };
+  return {
+    init: function initGathered() {
+      const held: T[] = [];
+      let copies = 0;
+      return async function* runGathered() {
+        copies++;
+        try {
+          while (true) held.push(yield { type: "READ" });
+        } finally {
+          if (--copies === 0 && held.length > 0) {
+            yield { type: "WRITE", data: held };
+          }
         }
-      }
-    };
+      };
+    },
   };
 }

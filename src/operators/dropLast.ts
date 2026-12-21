@@ -7,13 +7,17 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  */
 export function dropLast<T>(count: number): ICreateOperator<T> {
   const size = toCount("dropLast", count);
-  return function initDropLast() {
-    const held: T[] = [];
-    return async function* runDropLast() {
-      while (true) {
-        held.push(yield { type: "READ" });
-        if (held.length > size) yield { type: "WRITE", data: held.shift()! };
-      }
-    };
+  return {
+    // It holds the last items, which one copy does alone.
+    concurrent: 1,
+    init: function initDropLast() {
+      const held: T[] = [];
+      return async function* runDropLast() {
+        while (true) {
+          held.push(yield { type: "READ" });
+          if (held.length > size) yield { type: "WRITE", data: held.shift()! };
+        }
+      };
+    },
   };
 }

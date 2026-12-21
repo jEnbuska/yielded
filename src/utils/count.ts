@@ -1,6 +1,4 @@
-import { describe } from "./describe.ts";
-
-const MAX_CONCURRENT = 50;
+import { describe } from "./error.ts";
 
 /**
  * Validates and normalises the `count` argument of `take`, `drop`,
@@ -50,17 +48,4 @@ export function toCount(method: string, count: number): number {
   }
   // `+ 0` turns -0 (from -0 or -0.5) into 0.
   return integer + 0;
-}
-
-/**
- * Validates the count of the `concurrent` option: an integer from 1 to
- * 50. Anything else, a fraction or a string included, throws a `RangeError`.
- */
-export function toConcurrentCount(count: number): number {
-  if (!Number.isInteger(count) || count < 1 || count > MAX_CONCURRENT) {
-    throw new RangeError(
-      `{ concurrent }: the count must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
-    );
-  }
-  return count;
 }

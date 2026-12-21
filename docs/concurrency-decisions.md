@@ -313,7 +313,7 @@ Measured, 6 items, `check` and `save` of 20 ms and a `fetch` of 60 (`tests/trace
 
 With one runner, 3 items: `check`, `fetch` and `save` of item 1 from 0, 20 and 80 ms, item 2 from 100, item 3 from 200, done at 300 ms.
 
-- `Yielded` puts a composed operator's operators in its place before anything is created (`unpack` in `src/operators/compose.ts`, called by `splitOptions`), however deep it is. The runners never see one.
+- `Yielded` puts a composed operator's operators in its place before anything is created (`unpack` in `src/operators/compose.ts`, called by `splitYieldedArgs`), however deep it is. The runners never see one.
 - So there is one count, the pipeline's: its calls at once, the items it holds, and how far it reads ahead. That answers "What `concurrent` limits" below: there is nothing left to choose between.
 - Decision 7 holds everywhere: an operator in a composed one gets its items as it would written out.
 - Tests: `tests/traces.test.ts` has the times above, and that a composed operator changes none of them, with `concurrent` 1 to 4. `tests/stress/random-orders.test.ts` builds its random pipelines with composed operators anywhere and inside each other, and compares them with the same operators written out.
@@ -408,11 +408,174 @@ With one runner, 2 ids and a `load` of 20 ms, timed once with a script, not by a
 
 - Tests: `tests/runner.test.ts`, "a Promise of a source is not a source: it throws a TypeError when Yielded is called", and `tests/types.test.ts` for its type.
 
+### 17. An operator is an object that says its limits
+
+Decided 2026-12-20: "We should return some kind of of object with function init and the limitations this operator has for-example concurrency: 1 etc." It came from the runner prototype, where every operator had `concurrent` copies in `"unordered"`: "some work's should not be duplicated such as take and takeWhile".
+
+```ts
+export function take<T>(count: number): ICreateOperator<T> {
+  const size = toCount("take", count);
+  return {
+    // It counts its items, which one copy does alone.
+    concurrent: 1,
+    init: function initTake() {
+      let left = size;
+      return async function* runTake() {
+        /* … */
+      };
+    },
+  };
+}
+```
+
+- `ICreateOperator` is `{ init, concurrent? }`. `init` is what the operator's second level was, with the same `({ signal, order })`. `concurrent` is the most copies of the operator that may run at once, named after the pipeline's option.
+- `take`, `takeWhile`, `drop`, `dropLast` and `batch` say `concurrent: 1`. `mapPairwise` doesn't: it has a callback, and decision 3 accepted its loose pairs in `"unordered"`.
+- **Nothing limits by it yet.** The shared path (`runner/pipeline.ts`, `runner/line.ts`) still copies every operator, so the five keep what makes them safe with copies: what they share, `take` counting on arrival, `batch` counting its copies, and `assertIsOnePerStep`. The runner prototype reads it: `initWorks` takes each operator's limit and starts no more copies of it, so `map, drop(1), take(4), map` in `"unordered"` with 3 copies started 3, 1, 1 and 3 generators and gave 4 items.
+- The pipeline's options are an object too. `isOperator` tells an operator by its `init`, and `Opt` in `overloads.ts` has `init?: never`: without it a shorter overload took a last operator of the wrong type for the options, since both have `concurrent`, and the type error was lost.
+- An argument that isn't an operator throws a `TypeError` that says so, where it was "operator is not a function".
+
+**It touches decision 2**: once a pipeline starts one copy of `batch` and `takeWhile`, they see their items one at a time in every order, and in source order in the ordered ones, so they would not have to refuse "many-per-step". That is not changed here.
+
+### 18. "one-per-step" and "unordered" run on runners over one array of work
+
+Decided 2026-12-21: "we should use initWork and start work for one-per-step and unordered. Let's consider later how we could also use this for many-per-step". Decision 20, of the same day, replaces two things below: the count in the rule for reading the source, and the runners that are started again at each read. The files it names are now in `runner/works/` and `runner/lines/`. `createPipeline` gives both orders to `runWorks` (`runner/runner-prototype.ts`), which starts the works (`initWorks`) at the first read and runs `concurrent` runners (`startWork`) over them. "many-per-step" keeps the lines of `runner/pipeline.ts`.
+
+`works[step][copy]`: the last operator's copies first, the source's one work last. In "one-per-step" an operator has one copy; in "unordered" it has `concurrent`, or as many as it says itself (decision 17).
+
+What the tests asked of the runner, beyond moving items:
+
+- **The source is read only when its item has a place**: an operator right after it waits for one, and fewer than `concurrent` operators have an item. So `take(2)` reads two items.
+- **An error comes after the items that are further down than it**, as with one item at a time, and after a failure nothing new is begun: no read of the source, and only operators after the failed one are given items.
+- **A message that isn't `READ` or `WRITE`** is the operator's failure, a `TypeError`.
+- **An abort** rejects the read that is running at once. The works are closed without waiting for them, also ones that only then finish starting.
+- **A pipeline that was never read** has no works: its `return()` closes the source itself.
+
+A runner ends when it finds nothing to do and no call to wait for, as when the reader holds an item, and `runWorks` starts runners again at the next read. That makes a slow reader slower than before in "one-per-step": 6 items, three steps of 20 ms, a reader that takes 50 ms an item.
+
+| `concurrent`          | before | runners |
+| --------------------- | ------ | ------- |
+| 1                     | 690 ms | 700 ms  |
+| `[2, "one-per-step"]` | 470 ms | 560 ms  |
+| `[3, "one-per-step"]` | 480 ms | 520 ms  |
+| `[2, "unordered"]`    | 400 ms | 400 ms  |
+| `[3, "unordered"]`    | 370 ms | 380 ms  |
+
+With a reader that takes its items at once the times are the same as before, and so is the most callbacks at once (1, 2, 3).
+
+### 19. An operator awaits what it writes, and `takeWhile` and `batch` are one copy
+
+Decided 2026-12-21. It replaces decision 8, the part of decision 10 about `takeWhile` and `batch`, and for `"unordered"` decision 2.
+
+> We can just change the type of CreateOperator? From: `IRunOperator<Awaited<TIn>, TOut>` To `IRunOperator<TIn, TOut>`
+>
+> Can we now accept promises as takeWhile and batch callback? Do we still need to keep track of copies++; insider batch?
+>
+> I would assume that anywhere where concurrent is 1 we don't need to hold variables scoped outside of run<operator>?
+
+```ts
+// map awaits what its mapper returns, and its type says so.
+export function map<TIn, TOut>(
+  mapper: (next: TIn, index: number) => TOut,
+): ICreateOperator<TIn, Awaited<TOut>> {
+  return {
+    init: function initMap() {
+      let index = 0;
+      return async function* runMap() {
+        while (true) {
+          const next = yield { type: "READ" };
+          yield { type: "WRITE", data: await mapper(next, index++) };
+        }
+      };
+    },
+  };
+}
+```
+
+- **The runner awaits nothing an operator writes** (`#call`), and `ICreateOperator<TIn, TOut>` reads `TIn`, not `Awaited<TIn>`. `map`, `mapPairwise`, `flatMap` (each item of what its mapper returns) and `flat` (each item of an array) await before they write, and are typed `Awaited`. An operator written by hand that writes a `Promise` gives the next one that `Promise`, and its type says so. The reader still gets no `Promise`: the pipeline is an async generator, whose `yield` awaits.
+- **`takeWhile` and `batch` await their predicate**, typed `=> boolean | Promise<boolean>`. With `concurrent: 1` there is one generator of each, which is in a call while it waits, so no other item gets to it.
+- **They run in `"unordered"` too**, on the items in the order they get to them: `takeWhile` stops at the first item to fail that arrives. They still refuse `"many-per-step"` (`assertIsOneCopy`, which was `assertIsOnePerStep`), because that order doesn't limit by `concurrent: 1` yet.
+- **What they remember is inside the generator**, and `batch` no longer counts its copies. `take`, `drop` and `dropLast` keep theirs in `init` until `"many-per-step"` limits by `concurrent: 1` as well: it still starts `concurrent` copies of them.
+- `"many-per-step"` still awaits a written `Promise` itself (`call` in `runner/line.ts`). That changes nothing for the library's operators, which no longer write one.
+- **`flatMap` reads async results too** (asked the same day: "Make sure flatMap works also with async iterators async generators etc and they are deeply awaited in practice and in typing"). Its mapper may return an iterable or an iterator, sync or async, or a `Promise` of one, and every `Promise` on the way is awaited: `ICreateOperator<TIn, Awaited<TOut>>`. Before, an async generator made it loop without end.
+
+Measured with a slow `map` before them and 12 items: the predicate of each runs one call at a time with `concurrent` 1, `[3, "one-per-step"]` and `[3, "unordered"]`. `takeWhile(async n < 6)` gives 1 to 5 in the first two and `2, 1, 3, 5, 4` in `"unordered"`; `batch` in groups of 3 gives `[1,2,3] [4,5,6] [7,8,9] [10,11,12]` and, in `"unordered"`, `[2,3,1] [4,5,6] [7,10,8] [11,12,9]`.
+
+### 20. A runner takes no count, and the runners' loop waits on their pending calls
+
+Decided 2026-12-21, by the maintainer's own edits to the runner and these words: "startWork should not be needing concurrent parameter", and of the loop that drove the runners in decision 18, "To my understanding we should not need this code", "Should be something simple as this". It replaces two things decision 18 says: the count in the rule for reading the source, and the runners that are started again at each read.
+
+**A runner takes no count.** The source was read one item too far because the last operator was called again without waiting for its answer: `take(2)` had not said it was done when the runner looked at the source. Waiting for that answer is the limit, since a runner that waits does nothing else:
+
+```ts
+// src/runner/works/startWork.ts
+        yield data;
+        await write.next(); // was: void write.next()
+        continue;
+// …
+        const isWanted = notEmptyArray(getAt(readWork, source.index - 1));
+        if (isWanted) { // was: isWanted && busy.length < concurrent
+          void source.next();
+```
+
+**The loop** calls every runner that has no call pending, and waits for the first pending call to answer. A call stays in `pending` until it answers, so no runner is called twice, a runner's error is found in whichever round it comes, and an abort ends the wait:
+
+```ts
+// src/runner/works/runWorks.ts
+while (generators.length) {
+  for (const generator of generators) {
+    if (pending.has(generator)) continue;
+    pending.set(
+      generator,
+      generator.next().then((result) => {
+        pending.delete(generator);
+        if (result.done) removeAt(generators, generators.indexOf(generator));
+        else resolved.push(result.value);
+        return result;
+      }),
+    );
+  }
+  await Promise.race([...pending.values(), aborted.promise]);
+  signal.throwIfAborted();
+  const results = resolved;
+  resolved = [];
+  yield * results;
+}
+```
+
+Measured on the way to it: a wait of its own per round (`new Promise` with that round's `resolve`) hung when a runner returned while the others still had a call pending, and lost an error that came in a later round; racing the runners themselves instead of their calls never let a timer fire.
+
+**What changed, measured** (6 items, three steps of 20 ms):
+
+- A reader that takes its items at once: the same as before, 380, 210 and 170 ms with `concurrent` 1, 2 and 3 in "one-per-step", and 190 and 130 ms with 2 and 3 in "unordered". The most callbacks at once is still 1, 2 and 3.
+- The source is read as far ahead of a slow reader as before: 20 reads for 20 items in "one-per-step", and 24 with `[3, "unordered"]` (22 before).
+- A reader that takes 50 ms an item is slower with this loop than with the one of decision 18. Taking the count out of the runner changes nothing in it.
+
+| `concurrent`          | decision 18 | this loop |
+| --------------------- | ----------- | --------- |
+| 1                     | 690 ms      | 700 ms    |
+| `[2, "one-per-step"]` | 570 ms      | 630 ms    |
+| `[3, "one-per-step"]` | 530 ms      | 620 ms    |
+| `[2, "unordered"]`    | 400 ms      | 500 ms    |
+| `[3, "unordered"]`    | 380 ms      | 430 ms    |
+
+**Decided the same day:**
+
+- A check of what the types already forbid stays in the operators and on `Yielded`'s own arguments, and goes from `createPipeline`: "The type error on operators are ok", "but not in createPipeline". The check that an operator's `init` returns a function is removed. `assertIsSource`, `assertIsOperator` and `assertIsAbortSignal` stay: "Keep them".
+- `PipelineWork` keeps what its generator answers as it is ("I simplified \"#call\" method"), once it is checked: `this.result = asYieldedResult(await answering)`. An answer that isn't done, a `READ` or a `WRITE` is the operator's failure, the `TypeError` of decision 18 (`unexpectedMessage`). Without the check, a bare `yield` over `[1, 2, 3]` gave `[]`.
+- `ignoreWritten` is removed, from both ways a pipeline runs: "Let's remove ignoreWritten". It took a `Promise` that a generator wrote while or after it was dropped, so that its rejection wasn't unhandled. No operator of the library writes a `Promise` any more (decision 19), and no test fails without it. What it still caught, measured: a user-written operator that writes a rejecting `Promise` from a `finally` block while it is closed now leaves an unhandled rejection, one with `concurrent` 1 and two with `[2, "unordered"]` (one for each copy).
+- An abort while the works are starting closed nothing: `works` was still empty when `runWorks` ended. `runWorks` now keeps the start as a `Promise` (`starting`) and closes what it gives once it is there. Measured with a first read of 20 ms and an abort at 5 ms: the read rejects at 6 ms, and the operator's copies and the source are closed afterwards, with `concurrent` 1, `[3, "one-per-step"]` and `[3, "unordered"]`.
+- The code is in two folders, one for each way a pipeline runs: `runner/works/` for "one-per-step" and "unordered", `runner/lines/` for "many-per-step". `PipelineWork` has its own file, with what the runners ask about a work as its static methods, and what they ask about a result is in `utils/iteratorResult.ts`.
+
+**Not done, and not decided** (they are in "Open" too):
+
+- The slow reader, in the table above.
+
 ## Open
 
+- From decision 20: the slow reader, which the loop of decision 20 serves slower than the one of decision 18.
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
 - "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.
-- A pipeline of its own for `"one-per-step"`, asked for by the maintainer on 2026-12-20: "create a completely separate start pipeline for one-per-step and see how much simple if can be". Three prototypes so far. The first (`src/runner/onePerStep.ts` of `6c6e5d2`, 308 lines of code) kept the source apart from the steps, and the maintainer found its `takeTurns` "way too complex for one per step what it needs to be". The second (`src/runner/oneAtATime.ts` of `e62ff5a`, 160 lines) ran a count of 1 only, with one runner that walks the generators, and started them the way the maintainer wrote it: "const generators = initOperators.map(init => init()); const work = await Promise.all(generators.map(generator => generator.next()))". The maintainer then sketched a shape of their own (`src/runner/runner-prototype.ts`, not committed): one array of work, the source as one of them, each with its last result and its call in flight. **Built as a prototype in that shape:** `src/runner/onePerStep.ts`, 288 lines of code, which every `"one-per-step"` pipeline runs through, a count of 1 included; `oneAtATime.ts` is removed. `steps` has the source first and then each operator's generator, and a step has what it said last (`READ`, `WRITE` or done). `goOn` is all the loop does: move items between steps, the furthest down first, give the reader the last step's item, and read the source when its item has a place. It is data with functions over it, not a class, and the source is read by `readSource`, not through a generator around it: a generator would close a source that failed and couldn't close one in the middle of a read (measured). It keeps the `changed` deferred instead of a `Promise.race` over the calls: a read and an abort have to wake the loop too, and a race adds a reaction to a call that never answers on every pass. Every test passes, with the two that `spawn` changed in `e62ff5a` (an operator before a `take(0)` is started too, and the generators start first to last), and an assembly line of three slow steps gives its items at the same times as the shared path with a count of 1, 2 and 3. The shared path is unchanged and runs the other two orders. **Not decided:** whether to keep it, and how it extends to the other orders.
+- A pipeline of its own for `"one-per-step"`, asked for by the maintainer on 2026-12-20: "create a completely separate start pipeline for one-per-step and see how much simple if can be". Three prototypes so far. The first (`src/runner/onePerStep.ts` of `6c6e5d2`, 308 lines of code) kept the source apart from the steps, and the maintainer found its `takeTurns` "way too complex for one per step what it needs to be". The second (`src/runner/oneAtATime.ts` of `e62ff5a`, 160 lines) ran a count of 1 only, with one runner that walks the generators, and started them the way the maintainer wrote it: "const generators = initOperators.map(init => init()); const work = await Promise.all(generators.map(generator => generator.next()))". The maintainer then sketched a shape of their own (`src/runner/runner-prototype.ts`, not committed): one array of work, the source as one of them, each with its last result and its call in flight. **Built as a prototype in that shape:** `src/runner/onePerStep.ts`, 288 lines of code, which every `"one-per-step"` pipeline runs through, a count of 1 included; `oneAtATime.ts` is removed. `steps` has the source first and then each operator's generator, and a step has what it said last (`READ`, `WRITE` or done). `goOn` is all the loop does: move items between steps, the furthest down first, give the reader the last step's item, and read the source when its item has a place. It is data with functions over it, not a class, and the source is read by `readSource`, not through a generator around it: a generator would close a source that failed and couldn't close one in the middle of a read (measured). It keeps the `changed` deferred instead of a `Promise.race` over the calls: a read and an abort have to wake the loop too, and a race adds a reaction to a call that never answers on every pass. Every test passes, with the two that `spawn` changed in `e62ff5a` (an operator before a `take(0)` is started too, and the generators start first to last), and an assembly line of three slow steps gives its items at the same times as the shared path with a count of 1, 2 and 3. The shared path is unchanged and runs the other two orders. **Replaced on 2026-12-21** by the maintainer's own `runner-prototype.ts` (decision 18), which also runs `"unordered"`; `onePerStep.ts` is deleted. **Not decided:** how it extends to `"many-per-step"`.
 - What decision 14 took away (above) is to be looked at again: "let's try get back to them and see deeper what we want to do since we might have other changes".
 
 ## Before decision 14: a composed operator with a count of its own

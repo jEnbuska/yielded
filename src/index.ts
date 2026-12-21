@@ -10,6 +10,6 @@ export type {
 } from "./types.ts";
 export type {
   ICreateOperator,
-  IYieldedHandleNext,
+  IYieldedResult,
   IYieldedOperator,
 } from "./runner/protocol.ts";

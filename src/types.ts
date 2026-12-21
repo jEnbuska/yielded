@@ -12,8 +12,12 @@
  * - `"unordered"`: any can, and they come out as they're ready. `batch` and
  *   `takeWhile` don't run in it.
  */
-export type IYieldedOrder = "many-per-step" | "one-per-step" | "unordered";
-
+export type IYieldedOrder = (typeof YIELDED_ORDERS)[number];
+export const YIELDED_ORDERS = [
+  "many-per-step",
+  "one-per-step",
+  "unordered",
+] as const;
 /**
  * How many items are in work at once: an integer from 1 to 50. Or that count
  * with an order, `[count, order]`, which says which of them may overtake which.
@@ -21,7 +25,9 @@ export type IYieldedOrder = "many-per-step" | "one-per-step" | "unordered";
  */
 export type IYieldedConcurrent =
   | number
-  | readonly [count: number, order: IYieldedOrder];
+  | readonly [count: number, order: IYieldedOrder]
+  | [count: number, order: undefined]
+  | [count: number];
 
 export type IYieldedOptions = {
   /** How many items are in work at once, 1 by default, and in which order. */

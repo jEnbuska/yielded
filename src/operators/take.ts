@@ -7,16 +7,20 @@ import type { ICreateOperator } from "../runner/protocol.ts";
  */
 export function take<T>(count: number): ICreateOperator<T> {
   const size = toCount("take", count);
-  return function initTake() {
-    let left = size;
-    return async function* runTake() {
-      while (left > 0) {
-        const data = yield { type: "READ" };
-        // Counted when the item comes, not when it's asked for: a copy that
-        // returns then never leaves another one waiting for an item it needs.
-        if (left-- <= 0) return;
-        yield { type: "WRITE", data };
-      }
-    };
+  return {
+    // It counts its items, which one copy does alone.
+    concurrent: 1,
+    init: function initTake() {
+      let left = size;
+      return async function* runTake() {
+        while (left > 0) {
+          const data = yield { type: "READ" };
+          // Counted when the item comes, not when it's asked for: a copy that
+          // returns then never leaves another one waiting for an item it needs.
+          if (left-- <= 0) return;
+          yield { type: "WRITE", data };
+        }
+      };
+    },
   };
 }

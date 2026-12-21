@@ -1,12 +1,12 @@
 // The data of a running pipeline. Everything that runs it is a function over
 // this: nothing here has methods or logic of its own.
-import type { IYieldedOrder } from "../types.ts";
+import type { IYieldedOrder } from "../../types.ts";
 import {
   fail,
   type IRunOperator,
-  type IYieldedHandleNext,
+  type IYieldedResult,
   type IYieldedOperator,
-} from "./protocol.ts";
+} from "../protocol.ts";
 
 /** What a line has at one operator. `stations[index]` is operator `index`'s. */
 export type IStation = {
@@ -29,7 +29,7 @@ export type IStation = {
    * What its first generator answered when it was started, unless it asked
    * for an item: it is still in `work`, until the line places the answer.
    */
-  first?: Promise<IteratorResult<IYieldedHandleNext<unknown>, void>>;
+  first?: Promise<IteratorResult<IYieldedResult<unknown>, void>>;
 };
 
 /**
@@ -51,9 +51,8 @@ export const createStation = (run: IRunOperator<any>): IStation => ({
   isClosed: false,
 });
 
-const asksForItem = (
-  answer: IteratorResult<IYieldedHandleNext<unknown>, void>,
-) => !answer.done && answer.value?.type === "READ";
+const asksForItem = (answer: IteratorResult<IYieldedResult<unknown>, void>) =>
+  !answer.done && answer.value?.type === "READ";
 
 /**
  * Starts one generator of each operator, the last operator's first, each up
@@ -155,7 +154,7 @@ export type IPipeline = {
   /** The first line's. In "unordered" each later line has its own. */
   stations: IStation[];
   /** The source's iterator, which was opened before the pipeline was made. */
-  source: Iterator<unknown> | AsyncIterator<unknown>;
+  openSource: Iterator<unknown> | AsyncIterator<unknown>;
   /** It hasn't ended, failed or been closed. */
   isSourceOpen: boolean;
   /** Its `next()` hasn't answered. */

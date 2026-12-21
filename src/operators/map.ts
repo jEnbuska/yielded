@@ -3,19 +3,21 @@ import type { ICreateOperator } from "../runner/protocol.ts";
 
 /**
  * Gives what `mapper` returns for each item. A `Promise` it returns is
- * awaited before the next operator reads it, which gets what it resolves to.
+ * awaited, and the next operator gets what it resolves to.
  */
 export function map<TIn, TOut>(
   mapper: (next: TIn, index: number) => TOut,
-): ICreateOperator<TIn, TOut> {
+): ICreateOperator<TIn, Awaited<TOut>> {
   assertIsCallback("map", "mapper", mapper);
-  return function initMap() {
-    let index = 0;
-    return async function* runMap() {
-      while (true) {
-        const next = yield { type: "READ" };
-        yield { type: "WRITE", data: mapper(next, index++) };
-      }
-    };
+  return {
+    init: function initMap() {
+      let index = 0;
+      return async function* runMap() {
+        while (true) {
+          const next = yield { type: "READ" };
+          yield { type: "WRITE", data: await mapper(next, index++) };
+        }
+      };
+    },
   };
 }
