@@ -24,6 +24,35 @@ describe("the source", () => {
     expect(await Yielded(iterator).toArray()).toEqual([1, 2]);
   });
 
+  test("a next() that doesn't answer with an object is a TypeError, as natively", async () => {
+    const broken = () => {
+      const answers: unknown[] = [5, { done: true }];
+      return { next: () => answers.shift() as IteratorResult<number> };
+    };
+    expect(() => Iterator.from(broken()).toArray()).toThrow(TypeError);
+    await expect(Yielded(broken()).toArray()).rejects.toThrow(TypeError);
+  });
+
+  test("an async next() that doesn't answer with an object is a TypeError", async () => {
+    const answers: unknown[] = [5, { done: true }];
+    const broken = {
+      next: async () => answers.shift() as IteratorResult<number>,
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+    };
+    await expect(Yielded(broken).toArray()).rejects.toThrow(TypeError);
+  });
+
+  test("any object is an answer of next(): one with no value or no done too, as natively", async () => {
+    const bare = () => {
+      const answers = [{ value: 1 }, {}, { done: true }];
+      return { next: () => answers.shift() as IteratorResult<number> };
+    };
+    expect(Iterator.from(bare()).toArray()).toEqual([1, undefined]);
+    expect(await Yielded(bare()).toArray()).toEqual([1, undefined]);
+  });
+
   test("an async iterable is read as it is", async () => {
     const { source } = trackedAsync([1, 2]);
     const result = Yielded(

@@ -19,6 +19,7 @@ import { PipelineWork } from "../runners/PipelineWork.ts";
 import { createManyPerStepRunner } from "../runners/createManyPerStepRunner.ts";
 import { createOnePerStepRunner } from "../runners/createOnePerStepRunner.ts";
 import { createUnorderedRunner } from "../runners/createUnorderedRunner.ts";
+import { assertIsIteratorResult } from "../utils/iterable.ts";
 
 /**
  * The pipeline of every order: `concurrent` runners (the order's own) over
@@ -181,11 +182,13 @@ async function* sourceToOperator(
   let isOpen = false; // not while it reads: one that ends or fails by itself isn't closed, as `for…of` doesn't close it
   try {
     let next = await iterator.next();
+    assertIsIteratorResult(next);
     while (!next.done) {
       isOpen = true;
       yield { type: "WRITE", data: await next.value };
       isOpen = false;
       next = await iterator.next();
+      assertIsIteratorResult(next);
     }
   } finally {
     if (isOpen) await iterator.return?.();

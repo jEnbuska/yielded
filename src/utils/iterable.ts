@@ -32,3 +32,17 @@ export function isIterator(value: unknown): value is Iterator<unknown> {
 export function isDoneResult(result: IteratorResult<unknown> | undefined) {
   return !!result?.done;
 }
+
+function isIteratorResult(result: unknown): result is IteratorResult<unknown> {
+  return (
+    (typeof result === "object" && result !== null) ||
+    typeof result === "function"
+  ); // any object, as the language asks: `{ done: true }` and `{}` have no `value`
+}
+
+export function assertIsIteratorResult(
+  result: unknown,
+): asserts result is IteratorResult<unknown> {
+  if (isIteratorResult(result)) return;
+  throw new TypeError(`Iterator result ${String(result)} is not an object`);
+}
