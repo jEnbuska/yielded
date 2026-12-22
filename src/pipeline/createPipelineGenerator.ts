@@ -138,12 +138,16 @@ async function createWorkLanes(
     true,
   );
   matrix.push([sourceWork]);
-  const wantsItems = !operators.some(
-    (work) => PipelineWork.isDone(work) || PipelineWork.isThrown(work),
-  );
+  const failed = operators.some(PipelineWork.isThrown);
+  const wantsItems = !failed && !operators.some(PipelineWork.isDone);
   if (wantsItems) await sourceWork.next();
+  else if (failed) await closeSource(source).catch(ignoreError); // the operator's error is the caller's: not the one of closing after it
   else await source.return?.(); // its generator never starts, so it closes nothing
   return matrix;
+}
+
+async function closeSource(source: AnyIterator) {
+  await source.return?.();
 }
 
 function createPipelineWorkMatrix(

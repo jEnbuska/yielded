@@ -517,6 +517,32 @@ describe("errors reach the caller, and the source is closed", () => {
       await expect(pipeline.toArray()).rejects.toBe(error);
     });
 
+    test.each([
+      [{}],
+      [{ concurrent: [3, "one-per-step"] }],
+      [{ concurrent: 3 }],
+      [{ concurrent: [3, "unordered"] }],
+    ] as const)(
+      "after an operator has thrown at its start, the operator's error stays, with %j",
+      async (options) => {
+        const refusing = () => ({
+          run: async function* (): IYieldedOperator<number> {
+            fail();
+            yield { type: "READ" };
+          },
+        });
+        const pipeline = Yielded(failing(), refusing, options);
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      },
+    );
+
+    test("when an operator needs no item at all, that error is the caller's", async () => {
+      const native = () => Iterator.from(failing()).take(0).toArray();
+      expect(native).toThrow(closeError);
+      const pipeline = Yielded(failing(), Yielded.take(0));
+      await expect(pipeline.toArray()).rejects.toBe(closeError);
+    });
+
     test("when the pipeline ends by itself, that error is the caller's", async () => {
       const native = () => Iterator.from(failing()).take(1).toArray();
       expect(native).toThrow(closeError);
