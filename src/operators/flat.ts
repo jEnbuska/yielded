@@ -1,4 +1,4 @@
-import type { ICreateOperator } from "../runner/protocol.ts";
+import type { ICreateOperator } from "../protocol.ts";
 
 /** `depth` as `Array.prototype.flat` reads it: 1 by default, `NaN` as 0. */
 function toFlatDepth(depth: number | undefined): number {
@@ -16,9 +16,9 @@ export function flat<T, const Depth extends number = 1>(
   depth?: Depth,
 ): ICreateOperator<T, Awaited<FlatArray<T[], Depth>>> {
   const flatDepth = toFlatDepth(depth);
-  return {
-    init: function initFlat() {
-      return async function* runFlat() {
+  return function initFlat() {
+    return {
+      run: async function* runFlat() {
         while (true) {
           const next = yield { type: "READ" };
           const items: FlatArray<T[], Depth>[] =
@@ -27,7 +27,7 @@ export function flat<T, const Depth extends number = 1>(
               : [next as FlatArray<T[], Depth>];
           for (const data of items) yield { type: "WRITE", data: await data };
         }
-      };
-    },
+      },
+    };
   };
 }

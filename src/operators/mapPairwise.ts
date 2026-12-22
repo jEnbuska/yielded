@@ -1,5 +1,5 @@
-import { assertIsCallback } from "../utils/callback.ts";
-import type { ICreateOperator } from "../runner/protocol.ts";
+import { assertIsCallback } from "./utils.ts";
+import type { ICreateOperator } from "../protocol.ts";
 
 /**
  * Gives what `mapper` returns for each item and the one before it, so a
@@ -10,11 +10,11 @@ export function mapPairwise<T, TOut>(
   mapper: (previous: T, next: T) => TOut,
 ): ICreateOperator<T, Awaited<TOut>> {
   assertIsCallback("mapPairwise", "mapper", mapper);
-  return {
-    init: function initMapPairwise() {
-      /** In an object, because an item can be `undefined`. */
-      let previous: { data: T } | undefined;
-      return async function* runMapPairwise() {
+  return function initMapPairwise() {
+    /** In an object, because an item can be `undefined`. */
+    let previous: { data: T } | undefined;
+    return {
+      run: async function* runMapPairwise() {
         while (true) {
           const next = yield { type: "READ" };
           const before = previous;
@@ -22,7 +22,7 @@ export function mapPairwise<T, TOut>(
           if (!before) continue;
           yield { type: "WRITE", data: await mapper(before.data, next) };
         }
-      };
-    },
+      },
+    };
   };
 }

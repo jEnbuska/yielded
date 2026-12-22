@@ -1,5 +1,5 @@
 // The resolvers that run the pipeline for what it does, not for a value.
-import { assertIsCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../operators/utils.ts";
 
 export async function forEach<T>(
   pipeline: AsyncIterable<T>,

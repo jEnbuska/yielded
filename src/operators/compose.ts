@@ -1,8 +1,4 @@
-import {
-  assertIsOperator,
-  isOperator,
-  type ICreateOperator,
-} from "../runner/protocol.ts";
+import { assertIsOperator, type ICreateOperator } from "../protocol.ts";
 import { describe } from "../utils/error.ts";
 
 /** The operators each composed operator is made of. */
@@ -22,9 +18,8 @@ export const composedParts = new WeakMap<
 export function compose<TIn, TOut>(
   ...operators: ICreateOperator<any>[]
 ): ICreateOperator<TIn, TOut> {
-  const last = operators.at(-1);
-  // The options are an object too, but not an operator.
-  if (last !== null && typeof last === "object" && !isOperator(last)) {
+  const last = operators.at(-1); // an object is the options: an operator is a function
+  if (last !== null && typeof last === "object") {
     throw new TypeError(
       `compose: it takes only operators, but its last argument is ${describe(last)}. { concurrent } is an option of the pipeline: Yielded(source, …operators, { concurrent })`,
     );
@@ -32,12 +27,10 @@ export function compose<TIn, TOut>(
   for (const operator of operators) {
     assertIsOperator("compose(…operators)", operator);
   }
-  const composed: ICreateOperator<TIn, TOut> = {
-    init: function initCompose() {
-      throw new TypeError(
-        "A composed operator is run by the pipeline it is in, as the operators it is made of: it can't be created by itself",
-      );
-    },
+  const composed: ICreateOperator<TIn, TOut> = function initCompose() {
+    throw new TypeError(
+      "A composed operator is run by the pipeline it is in, as the operators it is made of: it can't be created by itself",
+    );
   };
   composedParts.set(composed, operators);
   return composed;

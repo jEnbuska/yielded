@@ -360,7 +360,7 @@ An operator awaits what it needs awaited itself, as any async function does: an 
 
 Everything it gives, it yields. It is finished when it returns, and the source is closed then; a value it returns is ignored. Anything else it yields, or a bare `yield`, rejects the pipeline with a `TypeError`.
 
-An operator is an object with an `init` function, which returns the generator function. Around it is the function you call to make the operator, so there are three levels. Each level is there for something:
+An operator is a function that returns `{ run }`, with the generator function. Around it is the function you call to make the operator, so there are three levels. Each level is there for something:
 
 ```ts
 import { Yielded, type ICreateOperator } from "@jenbuska/yielded";
@@ -370,19 +370,19 @@ function every<T>(step: number): ICreateOperator<T> {
   // 1. When you write `every(2)`: check the arguments.
   if (!(step >= 1)) throw new RangeError(`every(step): got ${step}`);
 
-  return {
-    init() {
-      // 2. Once for each `Yielded(…)`: what the operator remembers.
-      let index = 0;
+  return () => {
+    // 2. Once for each `Yielded(…)`: what the operator remembers.
+    let index = 0;
 
-      return async function* () {
+    return {
+      run: async function* () {
         // 3. The work.
         while (true) {
           const data = yield { type: "READ" };
           if (index++ % step === 0) yield { type: "WRITE", data };
         }
-      };
-    },
+      },
+    };
   };
 }
 
@@ -393,17 +393,17 @@ await Yielded(["f", "g", "h"], everyOther).toArray();
 // => ["f", "h"]
 ```
 
-- **`init`** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It gets `{ signal, order }`: the pipeline's `signal`, which is always there, and the `order` it runs in, which is `"one-per-step"` with one item at a time. It runs when the pipeline is first read, so what it throws rejects that read.
-- **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`, except in `"one-per-step"`, where it runs once. They are all started when the pipeline is first read, before the first item is. Those copies share what `init` declares, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
+- **The function you return** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It runs when the pipeline is first read, so what it throws rejects that read.
+- **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`, except in `"one-per-step"`, where it runs once. They are all started when the pipeline is first read, before the first item is. Those copies share what the function declares, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
 - **When a copy returns, the operator is finished**, as it is with one item at a time: none of its copies gets another item, and those that still have one go on. So count an item when it comes, not when you ask for it, as `take` does: a copy that returns then never leaves another one waiting for an item it needs.
 
 When the source ends, the generator is returned at its `READ`, so a `finally` block is where it gives what it still holds:
 
 ```ts
-const withTotal = {
-  init() {
-    let total = 0;
-    return async function* () {
+const withTotal = () => {
+  let total = 0;
+  return {
+    run: async function* () {
       try {
         while (true) {
           const data = yield { type: "READ" };
@@ -413,8 +413,8 @@ const withTotal = {
       } finally {
         yield { type: "WRITE", data: total };
       }
-    };
-  },
+    },
+  };
 };
 
 await Yielded([1, 2, 3], withTotal).toArray();

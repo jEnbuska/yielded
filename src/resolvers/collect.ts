@@ -1,5 +1,5 @@
 // The resolvers that gather the items into a collection.
-import { toCount } from "../utils/count.ts";
+import { asCount } from "../operators/utils.ts";
 
 export async function toArray<T>(pipeline: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -58,7 +58,7 @@ export async function toLast<T>(
   pipeline: AsyncIterable<T>,
   count: number,
 ): Promise<T[]> {
-  const size = toCount("toLast", count);
+  const size = asCount("toLast", count);
   const items: T[] = [];
   let start = 0;
   for await (const next of pipeline) {

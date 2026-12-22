@@ -578,7 +578,7 @@ Decided 2026-12-21. The maintainer asked for a try first: "let's play around wit
 
 `startWork2` is `startWork` with five differences. The first three are what the order is:
 
-- **Only a step's oldest item goes on.** A copy is moved behind the others of its step when it gets an item (`toEnd`), so the oldest is the first copy that doesn't wait for one. While that one is still in its call, nothing of its step goes on.
+- **Only a step's oldest item goes on.** A copy is moved behind the others of its step when it gets an item (`moveToEnd`, at first `toEnd`), so the oldest is the first copy that doesn't wait for one. While that one is still in its call, nothing of its step goes on.
 
   ```ts
   // src/runner/works/startWork2.ts
@@ -614,9 +614,220 @@ The most callbacks at once is 1, 2 and 3 in both. 700 random pipelines with `con
 
 **What the try showed about one function for all orders**: `startWork(works, order)` passed the same tests, with the three order rules behind `order === "unordered"`. With `give()` in it, a reader that takes 50 ms an item was faster in "one-per-step": 480 ms where it is 630 ms now, with `concurrent` 2 and 3.
 
+### 22. Each order has a runner of its own, named after it
+
+Decided 2026-12-22. "one-per-step" got its own runner from the maintainer: "I created a separate logic for startOnePerStep". Then: "Let's rename startWork to startUnordered" and "Let's rename startWork2 to startManyPerStep". Decisions 18, 20 and 21 above say `startWork` and `startWork2`, the names of their day.
+
+```ts
+// src/runner/works/runWorks.ts
+generators.push(
+  options.order === "many-per-step"
+    ? startManyPerStep(works)
+    : options.order === "one-per-step"
+      ? startOnePerStep(works)
+      : startUnordered(works),
+);
+```
+
+- `startOnePerStep`: each step has one copy, so a runner reads `works` as a flat list of its own, one work a step, and asks that list directly.
+- `startUnordered`: what a runner looks for each time round (a work that is done, one that failed, those that wait for an item, those that hold one, the calls) is found by one pass over the works, `groupWork` in `utils.ts`. It is a generator behind getters, so the pass goes only as far as what is asked. The maintainer keeps it so: "Dont change the generator implementation to non generator".
+- `startManyPerStep`: as decision 21 has it.
+
+Thousands of items a second, 20,000 items through five plain `map` steps, the best of five runs:
+
+| `concurrent`          | one runner for both orders (decision 20) | a runner for each (this decision) |
+| --------------------- | ---------------------------------------- | --------------------------------- |
+| 1                     | 117                                      | 202                               |
+| `[2, "one-per-step"]` | 109                                      | 184                               |
+| `[4, "one-per-step"]` | 64                                       | 94                                |
+| `[2, "unordered"]`    | 96                                       | 40                                |
+| `[4, "unordered"]`    | 69                                       | 32                                |
+
+"unordered" got slower with `groupWork`: as one plain loop with no generator it measured 115 and 90.
+
+### 23. An operator's own limit is `copies`
+
+Decided 2026-12-22: "Let's rename this option's name", "'concurrent' to 'copies'". `concurrent` is the pipeline's option only. Decisions 17 to 21 above say `concurrent: 1` of `take`, `takeWhile`, `drop`, `dropLast` and `batch`, the name of their day.
+
+```ts
+// src/operators/take.ts
+return {
+  // It counts its items, which one copy does alone.
+  copies: 1,
+  init: function initTake() {
+    /* … */
+  },
+};
+```
+
+### 24. `startUnordered` asks the works directly, as `startManyPerStep` does
+
+Decided 2026-12-22. This replaces `groupWork` of decision 22. The maintainer, shown the file without it: "Otherwise the looks good to me: findWork should be moved to utils."
+
+`groupWork` made one lazy pass over the works, a generator behind getters. Its laziness saved nothing in a normal round: the first thing a round asks for is the done work, and when no copy is done that getter walks every work to the end. `startUnordered` now has the shape of `startManyPerStep`, with one entry per step:
+
+```ts
+// src/runner/works/startUnordered.ts
+const doneWork = findWork(works, PipelineWork.isDone); // a copy that is done leaves its step
+const output = findWrite(works[0]); // any item of the last operator goes to the reader
+const thrownWork = findWork(works, PipelineWork.isThrown); // a failure is thrown once no item is ahead of it
+const writes = works.map(findWrite); // of each step, an item that is ready
+const reads = works.map(findRead); // of each step, a copy that waits for an item
+```
+
+- `findWork` and `findRead` are in `runner/works/utils.ts`, for both runners.
+- `findWrite` is `startUnordered`'s own, below the function: any copy of the step whose item is ready. It is the one line that differs from "many-per-step", which takes only the item its step got first (`findNotRead`, then `asMaybeWrite`).
+
+Thousands of items a second, 20,000 items through five plain `map` steps:
+
+| `concurrent`       | with `groupWork` | asking the works directly |
+| ------------------ | ---------------- | ------------------------- |
+| `[2, "unordered"]` | 40               | 124                       |
+| `[4, "unordered"]` | 28               | 70                        |
+
+The file went from 203 lines to 86.
+
+### 25. A pipeline's methods close over it: no `this`
+
+Decided 2026-12-22: "I don't like that we use 'this'", and, shown the version below, "Apply it". The pipeline was an object with `next` and `return` of its own on a shared prototype, `pipelineMethods`, whose methods reached the pipeline through `this`. Decision 15's code block shows that line as it was.
+
+```ts
+// src/runner/pipeline.ts, below `createPipeline`
+function toPipeline(iterator): IYieldedPipeline<unknown> {
+  const pipeline = {
+    ...iterator,
+    [Symbol.asyncIterator]: () => pipeline,
+    [Symbol.asyncDispose]: async () => void (await iterator.return()),
+    ...Object.fromEntries(
+      resolvers.map(([name, resolver]) => [
+        name,
+        async (...args: unknown[]) => {
+          try {
+            return await resolver(pipeline, ...args);
+          } catch (error) {
+            await iterator.return().catch(ignoreError);
+            throw error;
+          }
+        },
+      ]),
+    ),
+  };
+  return pipeline as unknown as IYieldedPipeline<unknown>;
+}
+```
+
+- **A method works apart from its pipeline.** `const { toArray } = Yielded(…)` resolves; before, it rejected with a `TypeError`, because `this` was lost.
+- **The resolvers are the pipeline's own properties**, so `Object.keys(pipeline)` lists them.
+- **Each `Yielded(…)` call makes its own 21 functions.** Measured over 200,000 calls, the best of five runs:
+
+| What                                | on the prototype | closing over it |
+| ----------------------------------- | ---------------- | --------------- |
+| `Yielded([1, 2, 3], map)`, not read | 0.45 µs          | 2.1 µs          |
+| `Yielded([1, 2, 3], map).toArray()` | 10.1 µs          | 12.1 µs         |
+
+Nothing is added per item. The cost shows only where very many tiny pipelines are made, such as one per item in a `flatMap` callback.
+
+### 26. A function that makes something is named `create…`
+
+Decided 2026-12-22: "I think startManyPerStep etc should be named something like createManyPerStepRunners", "`runWorks` should be rename to something like createPipelineGenerator", "`initWork` should be named as createWorkLanes", "Choose the method to call before the if loop" and "Probably initWork should be all in same place where we have the current runWorks". The decisions above keep the names of their day:
+
+| Before             | Now                       | In                           |
+| ------------------ | ------------------------- | ---------------------------- |
+| `startOnePerStep`  | `createOnePerStepRunner`  | `createOnePerStepRunner.ts`  |
+| `startUnordered`   | `createUnorderedRunner`   | `createUnorderedRunner.ts`   |
+| `startManyPerStep` | `createManyPerStepRunner` | `createManyPerStepRunner.ts` |
+| `runWorks`         | `createPipelineGenerator` | `createPipelineGenerator.ts` |
+| `initWork`         | `createWorkLanes`         | `createPipelineGenerator.ts` |
+
+- **The runners are named in the singular**: one call makes one runner, and `createPipelineGenerator` calls it `concurrent` times.
+- **`initWork.ts` is gone.** `createWorkLanes` and what it uses (`createPipelineWorkMatrix`, `getOperatorWorkCopiesCount`, `sourceToOperator`) are below `createPipelineGenerator`, its one caller.
+- **The order's runner is chosen once**, before the loop:
+
+```ts
+// src/runner/works/createPipelineGenerator.ts
+const createRunner =
+  options.order === "many-per-step"
+    ? createManyPerStepRunner
+    : options.order === "one-per-step"
+      ? createOnePerStepRunner
+      : createUnorderedRunner; // the order's own
+for (let i = 0; i < options.concurrent; i++) {
+  generators.push(createRunner(works));
+}
+```
+
+### 27. The folders: `pipeline/`, `runners/` and `protocol.ts`
+
+Decided 2026-12-22: "the runner folder is actually about the pipeline and the runners are inside works", "Maybe move the runners to top folder under runners", "Also the utils are a bit of a mess", "`assertIsCallback` … maybe muve that util to there as 'utils'" "toCount is badly named asCount would be better. I would also propose we move it to operators/utils.ts" and "I think findRead and findWork should be in a file under runners as runnerUtils.ts". The decisions above keep the paths of their day:
+
+| Before                                                 | Now                                                |
+| ------------------------------------------------------ | -------------------------------------------------- |
+| `runner/pipeline.ts`                                   | `pipeline/createPipeline.ts`                       |
+| `runner/works/createPipelineGenerator.ts`              | `pipeline/createPipelineGenerator.ts`              |
+| `runner/options.ts`, `runner/source.ts`                | `pipeline/options.ts`, `pipeline/source.ts`        |
+| `runner/protocol.ts`                                   | `protocol.ts`                                      |
+| `runner/works/PipelineWork.ts`                         | `runners/PipelineWork.ts`                          |
+| `runner/works/create…Runner.ts`                        | `runners/create…Runner.ts`                         |
+| `runner/works/utils.ts`                                | `runners/runnerUtils.ts`, with `isNotNil`          |
+| `utils/iteratorResult.ts`                              | `runners/result.ts`                                |
+| `utils/callback.ts`, `utils/count.ts`                  | `operators/utils.ts`, where `toCount` is `asCount` |
+| `isIterable`, `isAsyncIterable`, `isIterator` (source) | `utils/iterable.ts`                                |
+
+- **A folder's own helpers are in the folder**: `operators/utils.ts` and `runners/runnerUtils.ts`. The top `utils/` has only what more than one folder uses: `array.ts`, `error.ts` and `iterable.ts`.
+- **The folders use each other one way**: `pipeline/` starts the runners, and `runners/` knows nothing of `pipeline/`. So `PipelineWork.ts` and the checks of what a generator said (`result.ts`) are with the runners, and `protocol.ts` is beside `types.ts`, since the operators, the runners and the pipeline all read it.
+- **The resolvers take their argument checks from `operators/utils.ts`**: `assertIsCallback` is also called by `find`, `reduce`, `forEach` and the others, and `asCount` by `toLast`.
+- **Each to its one caller**: `assertIsAbortSignal` to `options.ts` and `doneResult` to `flatMap.ts`. `isNot` is gone: its one use was `PipelineWork.isNotRead`.
+- **`asCount`**, as `asConcurrentCount` and `asCountAndOrder` in `options.ts`: it checks a number and gives it back.
+
+### 28. An operator is a function: `() => ({ run, copies? })`
+
+Decided 2026-12-22: "Move the object return to init", with `dropLast` written out, and "Note held probably does not need to be defined at init scope since run will only be called once". The maintainer then took the options away from it too: `ICreateOperator` is `() => { run; copies? }`, where `init` got `({ signal, order })`.
+
+```ts
+// before: src/operators/dropLast.ts
+return {
+  copies: 1,
+  init: function initDropLast() {
+    const held: T[] = [];
+    return async function* runDropLast() {
+      while (true) {
+        held.push(yield { type: "READ" });
+        if (held.length > size) yield { type: "WRITE", data: held.shift()! };
+      }
+    };
+  },
+};
+
+// now
+return function initDropLast() {
+  return {
+    copies: 1,
+    run: async function* runDropLast() {
+      const held: T[] = [];
+      while (true) {
+        held.push(yield { type: "READ" });
+        if (held.length > size) yield { type: "WRITE", data: held.shift()! };
+      }
+    },
+  };
+};
+```
+
+- **What an operator with `copies: 1` remembers is inside `run`**: `take`, `drop` and `dropLast` now, as `batch` and `takeWhile` already. The others keep it in the function, where their copies share it.
+- **An operator is a function and the options are an object**, so `isOptions` and `compose` no longer ask `isOperator` about an object.
+- **An operator isn't told the signal or the order.** No operator of the library read them. The test "gives its operators the pipeline's order, however deep it is" is removed with them.
+- **A function that is no operator is found later.** Any function passes `assertIsOperator`:
+
+| `Yielded([1, 2], (n) => n * 2)` | With `{ init }`                                                  | Now                                |
+| ------------------------------- | ---------------------------------------------------------------- | ---------------------------------- |
+| when called                     | `TypeError: an operator must be an object with an init function` | accepted                           |
+| at the first read               |                                                                  | `TypeError: run is not a function` |
+
+A string, a number or an object that isn't the last argument still throws when `Yielded(…)` is called.
+
 ## Open
 
-- From decision 21: `startWork` hasn't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.
+- From decision 21: `createOnePerStepRunner` and `createUnorderedRunner` (`startOnePerStep` and `startUnordered` then) haven't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.
 - From decision 20: the slow reader, which the loop of decision 20 serves slower than the one of decision 18.
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
 - "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.

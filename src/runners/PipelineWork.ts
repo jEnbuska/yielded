@@ -1,11 +1,7 @@
 // One generator of a running pipeline: an operator's, or the source's.
-import { ignoreError } from "../../utils/error.ts";
-import {
-  asYieldedResult,
-  isDoneResult,
-  isReadResult,
-  isWriteResult,
-} from "../../utils/iteratorResult.ts";
+import { ignoreError } from "../utils/error.ts";
+import { isDoneResult } from "../utils/iterable.ts";
+import { asYieldedResult, isReadResult, isWriteResult } from "./result.ts";
 import { type IYieldedResult, type IYieldedOperator } from "../protocol.ts";
 
 /** One generator, with what it said last and its call that hasn't answered. */
@@ -24,7 +20,6 @@ export class PipelineWork {
   #promise?: Promise<void>;
   #generator: IYieldedOperator<any>;
   #closed = false;
-  #given?: () => void;
 
   constructor(
     index: number,
@@ -42,24 +37,7 @@ export class PipelineWork {
   }
 
   /** Lets it go on, with an item if it asked for one. */
-  /**
-   * Its item is on the way to the reader. Until it is called again it
-   * counts as in a call, so a runner with nothing else to do waits for it
-   * (`startWork2`).
-   */
-  give(): void {
-    const given = Promise.withResolvers<void>();
-    this.#given = given.resolve;
-    this.#promise = given.promise;
-  }
-
-  get isGiving(): boolean {
-    return !!this.#given;
-  }
-
   next(data?: unknown): Promise<void> {
-    this.#given?.();
-    this.#given = undefined;
     return (this.#promise = this.#call(this.#generator.next(data)));
   }
 
@@ -72,7 +50,12 @@ export class PipelineWork {
   close(): Promise<unknown> | undefined {
     if (this.#closed) return undefined;
     this.#closed = true;
-    if (this.isSource) return this.#generator.return();
+    if (this.isSource) {
+      const closing = this.#generator.return();
+      if (!this.#promise) return closing;
+      closing.catch(ignoreError); // in the middle of a read it closes after that, if ever: not waited for
+      return undefined;
+    }
     // Not waited for: one in the middle of a callback closes once that
     // has answered.
     void this.#closeOperator();
@@ -125,10 +108,13 @@ export class PipelineWork {
   static isRead(work: PipelineWork): boolean {
     return isReadResult(work.result);
   }
+  static isNotRead(work: PipelineWork): boolean {
+    return !PipelineWork.isRead(work);
+  }
+  static isIdle(work: PipelineWork): boolean {
+    return !work.result && !work.promise && !work.error; // its item is on the way to the reader, or it is the source waiting to be read
+  }
   static closeWork(work: PipelineWork) {
     return work.close();
-  }
-  static getPromise(work: PipelineWork) {
-    return work.promise;
   }
 }

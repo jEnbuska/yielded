@@ -421,13 +421,12 @@ describe("an operator's arguments", () => {
   const refuse = () => {
     throw new RangeError("refused");
   };
-  const refusing = {
-    init: () =>
-      async function* (): IYieldedOperator<number> {
-        refuse();
-        yield { type: "READ" };
-      },
-  };
+  const refusing = () => ({
+    run: async function* (): IYieldedOperator<number> {
+      refuse();
+      yield { type: "READ" };
+    },
+  });
   // An async generator can't throw when `Yielded(…)` is called: what it
   // throws before its first `yield` comes with the first read.
   test.each([

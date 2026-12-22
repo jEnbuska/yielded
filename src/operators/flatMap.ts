@@ -1,13 +1,8 @@
-import { assertIsCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "./utils.ts";
 import { describe } from "../utils/error.ts";
-import { doneResult } from "../utils/iteratorResult.ts";
-import type { ICreateOperator } from "../runner/protocol.ts";
-import {
-  asOpenSource,
-  isAsyncIterable,
-  isIterable,
-  isIterator,
-} from "../runner/source.ts";
+import type { ICreateOperator } from "../protocol.ts";
+import { type AnyIterator, asOpenSource } from "../pipeline/source.ts";
+import { isAsyncIterable, isIterable, isIterator } from "../utils/iterable.ts";
 
 /**
  * What a `flatMap` mapper returns: an iterable or an iterator, sync or async,
@@ -37,7 +32,7 @@ function toAsyncIterable<T>(value: IFlatMapResult<T>): AsyncIterable<T> {
       `flatMap(mapper): mapper must return an iterable or an iterator, sync or async, but got ${describe(value)}`,
     );
   }
-  const iterator = asOpenSource(value) as Iterator<T> | AsyncIterator<T>;
+  const iterator = asOpenSource(value) as AnyIterator<T>;
   return {
     [Symbol.asyncIterator]: () => ({
       next: async () => iterator.next(),
@@ -61,10 +56,10 @@ export function flatMap<TIn, TOut>(
   ) => IFlatMapResult<TOut> | PromiseLike<IFlatMapResult<TOut>>,
 ): ICreateOperator<TIn, Awaited<TOut>> {
   assertIsCallback("flatMap", "mapper", mapper);
-  return {
-    init: function initFlatMap() {
-      let index = 0;
-      return async function* runFlatMap() {
+  return function initFlatMap() {
+    let index = 0;
+    return {
+      run: async function* runFlatMap() {
         while (true) {
           const next = yield { type: "READ" };
           const answer = await mapper(next, index++);
@@ -74,7 +69,12 @@ export function flatMap<TIn, TOut>(
             yield { type: "WRITE", data: await data };
           }
         }
-      };
-    },
+      },
+    };
   };
+}
+
+/** What an iterator answers once it is done. */
+function doneResult() {
+  return { done: true as const, value: undefined };
 }

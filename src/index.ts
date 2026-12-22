@@ -12,4 +12,4 @@ export type {
   ICreateOperator,
   IYieldedResult,
   IYieldedOperator,
-} from "./runner/protocol.ts";
+} from "./protocol.ts";

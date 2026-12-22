@@ -1,18 +1,18 @@
-import { toCount } from "../utils/count.ts";
-import type { ICreateOperator } from "../runner/protocol.ts";
+import { asCount } from "./utils.ts";
+import type { ICreateOperator } from "../protocol.ts";
 
 /**
  * Gives the first `count` items, then finishes without reading another, and
  * the source is closed. `take(0)` reads nothing.
  */
 export function take<T>(count: number): ICreateOperator<T> {
-  const size = toCount("take", count);
-  return {
-    // It counts its items, which one copy does alone.
-    concurrent: 1,
-    init: function initTake() {
-      let left = size;
-      return async function* runTake() {
+  const size = asCount("take", count);
+  return function initTake() {
+    return {
+      // It counts its items, which one copy does alone.
+      copies: 1,
+      run: async function* runTake() {
+        let left = size;
         while (left > 0) {
           const data = yield { type: "READ" };
           // Counted when the item comes, not when it's asked for: a copy that
@@ -20,7 +20,7 @@ export function take<T>(count: number): ICreateOperator<T> {
           if (left-- <= 0) return;
           yield { type: "WRITE", data };
         }
-      };
-    },
+      },
+    };
   };
 }

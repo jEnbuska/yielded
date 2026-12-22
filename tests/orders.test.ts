@@ -236,10 +236,10 @@ describe.each(noOvertaking)("order: %j, when an operator returns", (order) => {
 
   test("its copies that wait for an item get none", async () => {
     const taken: number[] = [];
-    const once: ICreateOperator<number> = {
-      init: () => {
-        let isDone = false;
-        return async function* () {
+    const once: ICreateOperator<number> = () => {
+      let isDone = false;
+      return {
+        run: async function* () {
           while (!isDone) {
             const data = yield { type: "READ" };
             taken.push(data);
@@ -247,8 +247,8 @@ describe.each(noOvertaking)("order: %j, when an operator returns", (order) => {
             isDone = true;
             yield { type: "WRITE", data };
           }
-        };
-      },
+        },
+      };
     };
     const { source, log } = tracked();
     const result = Yielded(
@@ -323,13 +323,12 @@ describe('order: "many-per-step"', () => {
 
   test("an operator has a copy for each of its concurrent, whatever it gets", async () => {
     let copies = 0;
-    const counted: ICreateOperator<number> = {
-      init: () =>
-        async function* () {
-          copies++;
-          while (true) yield { type: "WRITE", data: yield { type: "READ" } };
-        },
-    };
+    const counted: ICreateOperator<number> = () => ({
+      run: async function* () {
+        copies++;
+        while (true) yield { type: "WRITE", data: yield { type: "READ" } };
+      },
+    });
     const source = [1, 2, 3, 4, 5, 6, 7, 8];
     await Yielded(source, counted, waiting(), {
       concurrent: [8, "many-per-step"],

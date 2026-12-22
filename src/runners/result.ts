@@ -5,18 +5,7 @@ import {
   type IYieldedResult,
   type IYieldedRead,
   type IYieldedWrite,
-} from "../runner/protocol.ts";
-
-/** What an iterator answers once it is done. */
-export function doneResult() {
-  return { done: true, value: undefined } as const;
-}
-
-export function isDoneResult(
-  result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
-) {
-  return !!result?.done;
-}
+} from "../protocol.ts";
 
 export function isWriteResult(
   result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
@@ -25,13 +14,20 @@ export function isWriteResult(
   return result.value?.type === "WRITE";
 }
 
-export function assertIsWriteResult(
+function assertIsWriteResult(
   result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
 ): asserts result is { value: IYieldedWrite } {
   if (isWriteResult(result)) return;
   throw new Error(
     `Expected result to be type: "WRITE" but was ${result ? (result?.done ? "Done" : result.value.type) : undefined} result instead`,
   );
+}
+
+export function asWriteResult(
+  result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
+): IteratorResult<IYieldedResult<unknown>> {
+  assertIsWriteResult(result);
+  return result;
 }
 
 export function isReadResult(
@@ -51,7 +47,7 @@ function assertIsYieldedResult(
   result: IteratorResult<unknown>,
 ): asserts result is IteratorResult<IYieldedResult<unknown>> {
   if (isYieldedResult(result)) return;
-  throw unexpectedMessage(result.value);
+  throw new TypeError(unexpectedMessage(result.value));
 }
 function isYieldedResult(result: IteratorResult<any>) {
   if (result.done) return true;

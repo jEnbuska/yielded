@@ -1,6 +1,5 @@
 // What an operator says to the runner, and what it gets back for it.
-import { describe } from "../utils/error.ts";
-import type { IYieldedOrder } from "../types.ts";
+import { describe } from "./utils/error.ts";
 
 export type IYieldedRead = { type: "READ"; data?: undefined };
 export type IYieldedWrite<TOut = unknown> = { type: "WRITE"; data: TOut };
@@ -37,33 +36,28 @@ type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
 
 /**
  * What `Yielded(…)` takes as an operator, and `Yielded.map(mapper)` returns:
- * the function that starts it, with the limits it has. `TIn` is what the
- * operator before it writes, and `TOut` what it writes itself. `map` awaits
- * what its mapper returns, so it writes `Awaited` of that.
+ * the function that starts it. `TIn` is what the operator before it writes,
+ * and `TOut` what it writes itself. `map` awaits what its mapper returns, so
+ * it writes `Awaited` of that.
  *
- * - `init`: each `Yielded(…)` calls it once, so what an operator remembers
- *   starts from the beginning every time. What it returns starts a copy of
- *   the operator: one for each item an operator has at once, which share
- *   what is declared outside the generator. It gets two of the options of
- *   the pipeline it is in: its signal, and the order it runs in. One item
- *   at a time is "one-per-step".
- * - `concurrent`: the most copies of it that may run at once, whatever the
+ * Each `Yielded(…)` calls it once, so what an operator remembers starts from
+ * the beginning every time. It returns:
+ *
+ * - `run`: starts a copy of the operator, one for each item the operator has
+ *   at once. The copies share what is declared outside the generator.
+ * - `copies`: the most copies of it that may run at once, whatever the
  *   pipeline's `concurrent` is. `take` says 1: it counts its items, which
  *   one copy does alone. Without it, as many as the pipeline has. In
  *   "one-per-step" every operator has one copy.
  */
-export type ICreateOperator<TIn = unknown, TOut = TIn> = {
-  init: (options: {
-    signal: AbortSignal;
-    order: IYieldedOrder;
-  }) => IRunOperator<TIn, TOut>;
-  concurrent?: number;
+export type ICreateOperator<TIn = unknown, TOut = TIn> = () => {
+  run: IRunOperator<TIn, TOut>;
+  copies?: number;
 };
 
-/** An operator has an `init` function, which the pipeline's options don't. */
-export function isOperator(value: unknown): value is ICreateOperator<any> {
-  if (typeof value !== "object" || value === null) return false;
-  return typeof (value as ICreateOperator<any>).init === "function";
+/** An operator is a function, which the pipeline's options aren't. */
+function isOperator(value: unknown): value is ICreateOperator<any> {
+  return typeof value === "function";
 }
 
 export function assertIsOperator(
@@ -72,16 +66,18 @@ export function assertIsOperator(
 ): asserts value is ICreateOperator<any> {
   if (isOperator(value)) return;
   throw new TypeError(
-    `${method}: an operator must be an object with an init function, as Yielded.map(…) returns, but got ${describe(value)}`,
+    `${method}: an operator must be a function, as Yielded.map(…) returns, but got ${describe(value)}`,
   );
 }
 
-/** For a message that isn't one of the protocol's, or a bare `yield`. */
-export function unexpectedMessage(message: unknown): TypeError {
+/**
+ * What to say of a message that isn't one of the protocol's, or of a bare
+ * `yield`. The text only: the error is made where it is thrown, so its
+ * stack starts there.
+ */
+export function unexpectedMessage(message: unknown): string {
   const got = message
     ? `${describe((message as { type?: unknown }).type)} as its type`
     : describe(message);
-  return new TypeError(
-    `An operator must yield a READ or WRITE message, but got ${got}`,
-  );
+  return `An operator must yield a READ or WRITE message, but got ${got}`;
 }

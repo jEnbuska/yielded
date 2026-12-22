@@ -11,7 +11,7 @@ import { take } from "./operators/take.ts";
 import { takeWhile } from "./operators/takeWhile.ts";
 import { tap } from "./operators/tap.ts";
 import type { IYieldedCompose, IYieldedSignatures } from "./overloads.ts";
-import { createPipeline } from "./runner/pipeline.ts";
+import { createPipeline } from "./pipeline/createPipeline.ts";
 
 const yieldedOperators = {
   /** Gives what `mapper(item, index)` returns for each item. */

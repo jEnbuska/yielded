@@ -1,4 +1,17 @@
-import { describe } from "./error.ts";
+// The checks of what an operator or a resolver is called with.
+import { describe } from "../utils/error.ts";
+
+/** Throws a `TypeError` that names the method when its callback isn't a function. */
+export function assertIsCallback(
+  method: string,
+  name: string,
+  callback: unknown,
+): asserts callback is (...args: any[]) => unknown {
+  if (typeof callback === "function") return;
+  throw new TypeError(
+    `${method}(${name}): ${name} must be a function, but got ${describe(callback)}`,
+  );
+}
 
 /**
  * Validates and normalises the `count` argument of `take`, `drop`,
@@ -20,7 +33,7 @@ import { describe } from "./error.ts";
  * The error messages are the library's own, the same in every engine, and
  * name the method and the value.
  */
-export function toCount(method: string, count: number): number {
+export function asCount(method: string, count: number): number {
   const value: unknown = count;
   // A symbol or a bigint can't be converted to a number, and the native
   // helpers throw a TypeError for it.

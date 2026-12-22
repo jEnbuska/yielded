@@ -82,11 +82,11 @@ export function traced<TIn, TOut>(
   name: string,
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, TOut> {
-  return {
-    ...operator,
-    init: (options) => {
-      const run = operator.init(options);
-      return async function* () {
+  return () => {
+    const { run, copies } = operator();
+    return {
+      copies,
+      run: async function* () {
         const generator = run();
         let result = await generator.next();
         while (!result.done) {
@@ -94,8 +94,8 @@ export function traced<TIn, TOut>(
           result = await generator.next(yield result.value);
         }
         trace.push(`${name} DONE`);
-      };
-    },
+      },
+    };
   };
 }
 
@@ -105,11 +105,11 @@ export function traced<TIn, TOut>(
  * them together, and the last one to end gives them.
  */
 export function gathered<T>(): ICreateOperator<T, T[]> {
-  return {
-    init: function initGathered() {
-      const held: T[] = [];
-      let copies = 0;
-      return async function* runGathered() {
+  return function initGathered() {
+    const held: T[] = [];
+    let copies = 0;
+    return {
+      run: async function* runGathered() {
         copies++;
         try {
           while (true) held.push(yield { type: "READ" });
@@ -118,7 +118,7 @@ export function gathered<T>(): ICreateOperator<T, T[]> {
             yield { type: "WRITE", data: held };
           }
         }
-      };
-    },
+      },
+    };
   };
 }

@@ -1,6 +1,6 @@
-import { assertIsCallback } from "../utils/callback.ts";
-import type { ICreateOperator } from "../runner/protocol.ts";
-import { notEmptyArray } from "../utils/array.ts";
+import { assertIsCallback } from "./utils.ts";
+import type { ICreateOperator } from "../protocol.ts";
+import { isNotEmptyArray } from "../utils/array.ts";
 
 /**
  * Groups items into arrays. `predicate` gets the group so far and the next
@@ -20,13 +20,13 @@ export function batch<T>(
   ) => boolean | Promise<boolean>,
 ): ICreateOperator<T, [T, ...T[]]> {
   assertIsCallback("batch", "predicate", predicate);
-  return {
-    // It holds the group, which one copy does alone: the predicate is asked
-    // about the group, so an item can't get to it before the one ahead of
-    // it is in its group.
-    concurrent: 1,
-    init: function initBatch() {
-      return async function* runBatch() {
+  return function initBatch() {
+    return {
+      // It holds the group, which one copy does alone: the predicate is asked
+      // about the group, so an item can't get to it before the one ahead of
+      // it is in its group.
+      copies: 1,
+      run: async function* runBatch() {
         // In the generator: there is one copy of it.
         let nextIndex = 0;
         let group: T[] = [];
@@ -34,7 +34,7 @@ export function batch<T>(
           while (true) {
             const next = yield { type: "READ" };
             const index = nextIndex++;
-            if (!notEmptyArray(group)) {
+            if (!isNotEmptyArray(group)) {
               group = [next];
               continue;
             }
@@ -52,11 +52,11 @@ export function batch<T>(
           throw error;
         } finally {
           // The source ended: it gives what it held.
-          if (notEmptyArray(group)) {
+          if (isNotEmptyArray(group)) {
             yield { type: "WRITE", data: group };
           }
         }
-      };
-    },
+      },
+    };
   };
 }

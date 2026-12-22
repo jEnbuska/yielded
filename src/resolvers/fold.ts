@@ -1,5 +1,5 @@
 // The resolvers that fold every item into one value.
-import { assertIsCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../operators/utils.ts";
 
 export async function count<T>(pipeline: AsyncIterable<T>): Promise<number> {
   let total = 0;

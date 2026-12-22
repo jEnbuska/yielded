@@ -1,6 +1,6 @@
 // The resolvers that answer with one item or a yes or no. Those that can
 // answer before the end return early, which closes the source.
-import { assertIsCallback } from "../utils/callback.ts";
+import { assertIsCallback } from "../operators/utils.ts";
 
 /** The first item, or `defaultValue` (`undefined` without one) if there is none. */
 export async function first<T, TDefault = undefined>(

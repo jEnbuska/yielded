@@ -1,5 +1,5 @@
-import { assertIsCallback } from "../utils/callback.ts";
-import type { ICreateOperator } from "../runner/protocol.ts";
+import { assertIsCallback } from "./utils.ts";
+import type { ICreateOperator } from "../protocol.ts";
 
 /**
  * Gives the items `predicate` returns a truthy value for. A `Promise` it
@@ -15,17 +15,17 @@ export function filter<T>(
   predicate: (next: T, index: number) => unknown,
 ): ICreateOperator<T> {
   assertIsCallback("filter", "predicate", predicate);
-  return {
-    init: function initFilter() {
-      let index = 0;
-      return async function* runFilter() {
+  return function initFilter() {
+    let index = 0;
+    return {
+      run: async function* runFilter() {
         while (true) {
           const data = yield { type: "READ" };
           if (await predicate(data, index++)) {
             yield { type: "WRITE", data };
           }
         }
-      };
-    },
+      },
+    };
   };
 }

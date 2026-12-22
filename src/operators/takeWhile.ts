@@ -1,5 +1,5 @@
-import { assertIsCallback } from "../utils/callback.ts";
-import type { ICreateOperator } from "../runner/protocol.ts";
+import { assertIsCallback } from "./utils.ts";
+import type { ICreateOperator } from "../protocol.ts";
 
 /**
  * Gives items until `predicate` returns `false` for one, then finishes, and
@@ -20,12 +20,12 @@ export function takeWhile(
   predicate: (next: any, index: number) => boolean | Promise<boolean>,
 ): ICreateOperator<any> {
   assertIsCallback("takeWhile", "predicate", predicate);
-  return {
-    // It stops at the first item to fail, which one copy sees alone: no
-    // other copy may get past that item.
-    concurrent: 1,
-    init: function initTakeWhile() {
-      return async function* runTakeWhile() {
+  return function initTakeWhile() {
+    return {
+      // It stops at the first item to fail, which one copy sees alone: no
+      // other copy may get past that item.
+      copies: 1,
+      run: async function* runTakeWhile() {
         // In the generator: there is one copy of it.
         let index = 0;
         while (true) {
@@ -33,7 +33,7 @@ export function takeWhile(
           if (!(await predicate(data, index++))) return;
           yield { type: "WRITE", data };
         }
-      };
-    },
+      },
+    };
   };
 }
