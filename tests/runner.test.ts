@@ -543,6 +543,66 @@ describe("errors reach the caller, and the source is closed", () => {
       await expect(pipeline.toArray()).rejects.toBe(closeError);
     });
 
+    describe.each([
+      [{}],
+      [{ concurrent: [3, "one-per-step"] }],
+      [{ concurrent: 3 }],
+      [{ concurrent: [3, "unordered"] }],
+    ] as const)("after a step has had enough, with %j", (options) => {
+      test("a callback that throws on its last item is the caller's error", async () => {
+        const native = () =>
+          Iterator.from(failing()).take(1).map(fail).toArray();
+        expect(native).toThrow(error);
+        const pipeline = Yielded(
+          failing(),
+          Yielded.take(1),
+          Yielded.map(fail),
+          options,
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+
+      test("a callback that rejects later on its last item is the caller's error", async () => {
+        const pipeline = Yielded(
+          failing(),
+          Yielded.take(1),
+          Yielded.map(() => later(undefined, 5).then(fail)),
+          options,
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+
+      test("the reader gets the last item before that error", async () => {
+        const pipeline = Yielded(
+          failing(),
+          Yielded.take(1),
+          Yielded.map((n) => later(n * 10, 5)),
+          options,
+        );
+        const seen: number[] = [];
+        const reading = (async () => {
+          for await (const item of pipeline) seen.push(item);
+        })();
+        await expect(reading).rejects.toBe(closeError);
+        expect(seen).toEqual([10]);
+      });
+
+      test("no end is told after it: an operator that holds items gives none", async () => {
+        const pipeline = Yielded(
+          failing(),
+          Yielded.take(2),
+          Yielded.batch(() => true),
+          options,
+        );
+        const seen: number[][] = [];
+        const reading = (async () => {
+          for await (const group of pipeline) seen.push(group);
+        })();
+        await expect(reading).rejects.toBe(closeError);
+        expect(seen).toEqual([]);
+      });
+    });
+
     test("when the pipeline ends by itself, that error is the caller's", async () => {
       const native = () => Iterator.from(failing()).take(1).toArray();
       expect(native).toThrow(closeError);

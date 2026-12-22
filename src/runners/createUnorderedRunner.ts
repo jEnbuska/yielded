@@ -16,11 +16,13 @@ export async function* createUnorderedRunner(
     if (doneWork) {
       const { index } = doneWork;
       const group = getAt(works, index);
-      group.splice(group.indexOf(doneWork), 1);
-      if (group.length === 0) {
-        const [, ...above] = works.splice(index); // no copy is left: what is above isn't needed
-        await Promise.all(above.flat().map(PipelineWork.closeWork)); // closing the source is waited for
+      if (group.length === 1 && works.length > index + 1) {
+        const above = works.splice(index + 1); // no other copy is left: what is above isn't needed
+        await doneWork.closeAbove(above.flat()); // it is done again once they are closed, or it has failed
+        continue;
       }
+      group.splice(group.indexOf(doneWork), 1);
+      if (group.length === 0) works.splice(index);
       continue;
     }
 

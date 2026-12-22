@@ -16,8 +16,12 @@ export async function* createOnePerStepRunner(
   while (works.length) {
     const done = works.find(PipelineWork.isDone);
     if (done) {
-      const [, ...above] = works.splice(done.index); // what is above a done step isn't needed
-      await Promise.all(above.map(PipelineWork.closeWork));
+      const above = works.splice(done.index + 1); // what is above a done step isn't needed
+      if (above.length) {
+        await done.closeAbove(above); // it is done again once they are closed, or it has failed
+        continue;
+      }
+      works.splice(done.index);
       continue;
     }
 

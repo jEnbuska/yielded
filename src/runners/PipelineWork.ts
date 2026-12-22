@@ -46,6 +46,12 @@ export class PipelineWork {
     return (this.#promise = this.#call(this.#generator.return()));
   }
 
+  closeAbove(above: PipelineWork[]): Promise<void> {
+    const closing = Promise.all(above.map(PipelineWork.closeWork)); // closing the source is waited for
+    const done = { done: true as const, value: undefined };
+    return (this.#promise = this.#call(closing.then(() => done))); // its own call: a close that fails is this work's failure, thrown once no item is ahead of it
+  }
+
   /** Nobody needs what it has. Closing the source is waited for. */
   close(): Promise<unknown> | undefined {
     if (this.#closed) return undefined;

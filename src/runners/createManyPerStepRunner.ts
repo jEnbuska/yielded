@@ -23,11 +23,14 @@ export async function* createManyPerStepRunner(
     const doneWork = findWork(works, PipelineWork.isDone); // a copy that is done ends its step
     if (doneWork) {
       const { index } = doneWork;
+      const above = works.splice(index + 1); // its step takes no more items: what is above isn't needed
+      if (above.length) {
+        await doneWork.closeAbove(above.flat()); // it is done again once they are closed, or it has failed
+        continue;
+      }
       const group = getAt(works, index);
       group.splice(group.indexOf(doneWork), 1); // it leaves its step
-      const above = works.splice(index + 1); // its step takes no more items: what is above isn't needed
       if (group.length === 0) works.splice(index); // it was the last copy: its step goes too
-      await Promise.all(above.flat().map(PipelineWork.closeWork)); // closing the source is waited for
       continue;
     }
 
