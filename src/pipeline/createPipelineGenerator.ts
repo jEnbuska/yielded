@@ -45,6 +45,7 @@ export async function* createPipelineGenerator(
   let generators: Array<AsyncGenerator<unknown, void, void>> = [];
   let pending = new Map<AsyncGenerator, Promise<IteratorResult<unknown>>>();
   let starting: Promise<NotEmptyArray<NotEmptyArray<PipelineWork>>> | undefined;
+  let failed = false;
   try {
     signal.throwIfAborted();
     starting = createWorkLanes(source, options);
@@ -92,6 +93,9 @@ export async function* createPipelineGenerator(
       resolved = [];
       yield* results;
     }
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     // Or a signal that lives on would keep the pipeline.
     signal.removeEventListener("abort", onAbort);
@@ -102,6 +106,7 @@ export async function* createPipelineGenerator(
     );
     // After an abort nothing waits for the source, which may never close.
     if (signal.aborted) closing?.catch(ignoreError);
+    else if (failed) await closing?.catch(ignoreError); // the first error is the caller's, as in `for…of`: not the one of closing after it
     else await closing;
   }
 }

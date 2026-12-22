@@ -444,6 +444,58 @@ describe("errors reach the caller, and the source is closed", () => {
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
+  describe("a source whose return() throws", () => {
+    const closeError = new Error("return");
+    const failing = () => ({
+      next: () => ({ done: false as const, value: 1 }),
+      return(): never {
+        throw closeError;
+      },
+      [Symbol.iterator]() {
+        return this;
+      },
+    });
+    const fail = () => {
+      throw error;
+    };
+
+    test.each([
+      [{}],
+      [{ concurrent: [3, "one-per-step"] }],
+      [{ concurrent: 3 }],
+      [{ concurrent: [3, "unordered"] }],
+    ] as const)(
+      "after a callback has thrown, the callback's error stays, with %j",
+      async (options) => {
+        const native = () => Iterator.from(failing()).map(fail).toArray();
+        expect(native).toThrow(error);
+        const pipeline = Yielded(failing(), Yielded.map(fail), options);
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      },
+    );
+
+    test("after a callback has thrown, over an async source", async () => {
+      const source = {
+        next: async () => ({ done: false as const, value: 1 }),
+        return: async (): Promise<never> => {
+          throw closeError;
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      };
+      const pipeline = Yielded(source, Yielded.map(fail));
+      await expect(pipeline.toArray()).rejects.toBe(error);
+    });
+
+    test("when the pipeline ends by itself, that error is the caller's", async () => {
+      const native = () => Iterator.from(failing()).take(1).toArray();
+      expect(native).toThrow(closeError);
+      const pipeline = Yielded(failing(), Yielded.take(1));
+      await expect(pipeline.toArray()).rejects.toBe(closeError);
+    });
+  });
+
   test("a Promise that rejects where an operator writes it", async () => {
     const { source, log } = tracked();
     const pipeline = Yielded(
