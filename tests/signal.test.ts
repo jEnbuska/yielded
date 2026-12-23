@@ -256,6 +256,137 @@ describe("async work", () => {
     expect(listeners()).toBe(0);
   });
 
+  test.each([
+    [{ concurrent: 2 }],
+    [{ concurrent: 3 }],
+    [{ concurrent: [2, "unordered"] }],
+    [{ concurrent: [3, "unordered"] }],
+  ] as const)(
+    "a callback's abort wins over an item that is ready, with %j",
+    async (options) => {
+      const controller = new AbortController();
+      const pipeline = Yielded(
+        [1, 2, 3, 4, 5],
+        Yielded.map(async (n) => {
+          await null; // item 1 is ready when item 2's callback aborts
+          if (n === 2) controller.abort("enough");
+          return n;
+        }),
+        { signal: controller.signal, ...options },
+      );
+      await expect(pipeline.first()).rejects.toBe("enough");
+    },
+  );
+
+  test("written out: an abort between two reads closes the source", async () => {
+    let closed = false;
+    function* numbers() {
+      try {
+        yield 1;
+        yield 2;
+        yield 3;
+      } finally {
+        closed = true;
+      }
+    }
+    const controller = new AbortController();
+    const pipeline = Yielded(
+      numbers(),
+      Yielded.map((n) => n * 2),
+      { signal: controller.signal },
+    );
+
+    const first = await pipeline.next();
+    expect(first).toEqual({ done: false, value: 2 });
+
+    controller.abort("enough"); // nothing is being read right now
+
+    await expect(pipeline.next()).rejects.toBe("enough");
+    expect(closed).toBe(true);
+  });
+
+  describe.each([
+    [{}],
+    [{ concurrent: [2, "one-per-step"] }],
+    [{ concurrent: 2 }],
+    [{ concurrent: [2, "unordered"] }],
+  ] as const)("an abort between two reads, with %j", (options) => {
+    const double = Yielded.map((n: number) => n * 2);
+
+    test("closes a sync source at the next read, which rejects", async () => {
+      const controller = new AbortController();
+      const { source, log } = tracked();
+      const pipeline = Yielded(source, double, {
+        signal: controller.signal,
+        ...options,
+      });
+      expect(await pipeline.next()).toEqual({ done: false, value: 2 });
+      controller.abort("enough");
+      await expect(pipeline.next()).rejects.toBe("enough");
+      await later(undefined, 5);
+      expect(log.closed).toBe(true);
+    });
+
+    test("closes an async source at the next read, which rejects", async () => {
+      const controller = new AbortController();
+      const { source, log } = trackedAsync();
+      const pipeline = Yielded(source, double, {
+        signal: controller.signal,
+        ...options,
+      });
+      expect(await pipeline.next()).toEqual({ done: false, value: 2 });
+      controller.abort("enough");
+      await expect(pipeline.next()).rejects.toBe("enough");
+      await later(undefined, 5);
+      expect(log.closed).toBe(true);
+    });
+
+    test("leaves nothing open after a `for await` loop that was busy", async () => {
+      const controller = new AbortController();
+      const { source, log } = trackedAsync();
+      const pipeline = Yielded(source, double, {
+        signal: controller.signal,
+        ...options,
+      });
+      const reading = (async () => {
+        for await (const item of pipeline) {
+          if (item === 4) controller.abort("enough");
+          await later(undefined, 5);
+        }
+      })();
+      await expect(reading).rejects.toBe("enough");
+      await later(undefined, 5);
+      expect(log.closed).toBe(true);
+    });
+
+    test("closes the source once, however many reads come after it", async () => {
+      const controller = new AbortController();
+      let reads = 0;
+      let closes = 0;
+      const source = {
+        next: () => ({ done: false as const, value: ++reads }),
+        return: () => {
+          closes++;
+          return { done: true as const, value: undefined };
+        },
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+      const pipeline = Yielded(source, double, {
+        signal: controller.signal,
+        ...options,
+      });
+      await pipeline.next();
+      controller.abort("enough");
+      await expect(pipeline.next()).rejects.toBe("enough");
+      await expect(pipeline.next()).rejects.toBe("enough");
+      await pipeline.return();
+      await later(undefined, 5);
+      expect(closes).toBe(1);
+    });
+  });
+
   test("stops a concurrent block", async () => {
     const controller = new AbortController();
     const { source, log } = tracked();

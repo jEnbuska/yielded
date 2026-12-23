@@ -55,16 +55,18 @@ export function createPipeline(
   // A generator that was never read has no `finally` block to run, so
   // the source is closed here.
   let isRead = false;
+  const close = async () => {
+    if (!isRead) closeIterableSource(source);
+    return generator.return(undefined);
+  };
   return toPipeline({
     next: async () => {
+      if (signal.aborted) await close(); // a reader doesn't return() what rejected its read, as `for await` doesn't
       signal.throwIfAborted();
       isRead = true;
       return generator.next();
     },
-    return: async () => {
-      if (!isRead) closeIterableSource(source);
-      return generator.return(undefined);
-    },
+    return: close,
   });
 }
 

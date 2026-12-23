@@ -47,8 +47,8 @@ export async function* createPipelineGenerator(
   let pending = new Map<AsyncGenerator, Promise<IteratorResult<unknown>>>();
   let starting: Promise<NotEmptyArray<NotEmptyArray<PipelineWork>>> | undefined;
   let failed = false;
+
   try {
-    signal.throwIfAborted();
     starting = createWorkLanes(source, options);
     const works = await Promise.race([starting, aborted.promise]);
     let createRunner: (
@@ -89,7 +89,7 @@ export async function* createPipelineGenerator(
         );
       }
       await Promise.race([...pending.values(), aborted.promise]);
-      signal.throwIfAborted();
+      signal.throwIfAborted(); // a callback in another runner may have aborted since that answer: its item isn't given
       while (resolved.length) yield resolved.shift(); // what comes while the reader holds an item goes to it too, before a runner is called again: that call may fail
     }
   } catch (error) {
