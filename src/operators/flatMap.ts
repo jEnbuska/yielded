@@ -1,8 +1,13 @@
 import { assertIsCallback } from "./utils.ts";
 import { describe } from "../utils/error.ts";
 import type { ICreateOperator } from "../protocol.ts";
-import { type AnyIterator, asOpenSource } from "../pipeline/source.ts";
-import { isAsyncIterable, isIterable, isIterator } from "../utils/iterable.ts";
+import { asOpenSource } from "../pipeline/source.ts";
+import {
+  doneResult,
+  isAsyncIterable,
+  isIterable,
+  isIterator,
+} from "../utils/iterable.ts";
 
 /**
  * What a `flatMap` mapper returns: an iterable or an iterator, sync or async,
@@ -32,7 +37,7 @@ function toAsyncIterable<T>(value: IFlatMapResult<T>): AsyncIterable<T> {
       `flatMap(mapper): mapper must return an iterable or an iterator, sync or async, but got ${describe(value)}`,
     );
   }
-  const iterator = asOpenSource(value) as AnyIterator<T>;
+  const iterator = asOpenSource(value);
   return {
     [Symbol.asyncIterator]: () => ({
       next: async () => iterator.next(),
@@ -72,9 +77,4 @@ export function flatMap<TIn, TOut>(
       },
     };
   };
-}
-
-/** What an iterator answers once it is done. */
-function doneResult() {
-  return { done: true as const, value: undefined };
 }

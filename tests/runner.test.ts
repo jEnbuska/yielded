@@ -503,6 +503,33 @@ describe("errors reach the caller, and the source is closed", () => {
     },
   );
 
+  test.each([
+    [{}],
+    [{ concurrent: [3, "one-per-step"] }],
+    [{ concurrent: 3 }],
+    [{ concurrent: [3, "unordered"] }],
+  ] as const)(
+    "a pipeline that has enough ends once its source is closed, with %j",
+    async (options) => {
+      const log: string[] = [];
+      const source = (async function* () {
+        try {
+          for (let n = 1; ; n++) yield await later(n, 5);
+        } finally {
+          log.push("closed");
+        }
+      })();
+      const pipeline = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(1),
+        options,
+      );
+      await expect(pipeline.toArray()).resolves.toEqual([1]);
+      expect(log).toEqual(["closed"]);
+    },
+  );
+
   describe("a source whose return() throws", () => {
     const closeError = new Error("return");
     const failing = () => ({
@@ -654,6 +681,105 @@ describe("errors reach the caller, and the source is closed", () => {
         })();
         await expect(reading).rejects.toBe(closeError);
         expect(seen.toSorted((a, b) => a - b)).toEqual([1, 1, 101, 101]);
+      },
+    );
+
+    describe.each([
+      [{}],
+      [{ concurrent: [3, "one-per-step"] }],
+      [{ concurrent: 3 }],
+      [{ concurrent: [3, "unordered"] }],
+    ] as const)("while the next item is being read, with %j", (options) => {
+      const counting = () => {
+        let count = 0;
+        return {
+          next: () => ({ done: false as const, value: ++count }),
+          return(): never {
+            throw closeError;
+          },
+          [Symbol.iterator]() {
+            return this;
+          },
+        };
+      };
+      const slow = () => {
+        let count = 0;
+        return {
+          next: () => later({ done: false as const, value: ++count }, 5),
+          return: (): Promise<never> => Promise.reject(closeError),
+          [Symbol.asyncIterator]() {
+            return this;
+          },
+        };
+      };
+
+      test("a step that has enough gives that error, as natively", async () => {
+        const native = () =>
+          Iterator.from(counting())
+            .map((n) => n)
+            .take(1)
+            .toArray();
+        expect(native).toThrow(closeError);
+        const pipeline = Yielded(
+          counting(),
+          Yielded.map((n) => n),
+          Yielded.take(1),
+          options,
+        );
+        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      });
+
+      test("a step that has enough gives that error, over an async source", async () => {
+        const pipeline = Yielded(
+          slow(),
+          Yielded.map((n) => n),
+          Yielded.take(1),
+          options,
+        );
+        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      });
+
+      test("a resolver that leaves early gives that error, as natively", async () => {
+        const native = () => Iterator.from(counting()).find((n) => n === 2);
+        expect(native).toThrow(closeError);
+        const found = Yielded(counting(), options).find((n) => n === 2);
+        await expect(found).rejects.toBe(closeError);
+      });
+
+      test("a resolver that leaves early gives that error, over an async source", async () => {
+        const found = Yielded(slow(), options).find((n) => n === 2);
+        await expect(found).rejects.toBe(closeError);
+      });
+
+      test("a callback's error stays, over an async source", async () => {
+        const pipeline = Yielded(
+          slow(),
+          Yielded.map((n) => (n === 2 ? fail() : n)),
+          options,
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+    });
+
+    test.each([
+      [{}],
+      [{ concurrent: [3, "one-per-step"] }],
+      [{ concurrent: 3 }],
+      [{ concurrent: [3, "unordered"] }],
+    ] as const)(
+      "a step further down that has enough too doesn't hide that error, with %j",
+      async (options) => {
+        const native = () =>
+          Iterator.from(failing()).take(5).drop(1).take(3).toArray();
+        expect(native).toThrow(closeError);
+        const pipeline = Yielded(
+          failing(),
+          Yielded.take(5),
+          Yielded.dropLast(1),
+          Yielded.take(3),
+          options,
+        );
+        await expect(pipeline.toArray()).rejects.toBe(closeError);
       },
     );
 

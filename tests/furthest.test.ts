@@ -88,21 +88,24 @@ describe.each(["unordered", "many-per-step"] as const)(
       expect(log).toEqual(before);
     });
 
-    test("a stop after the block doesn't wait for a read that is running", async () => {
+    test("a stop after the block waits for a read that is running: its source is closed by then", async () => {
       const log: string[] = [];
-      const started = performance.now();
       const source = slowly([1], 1, log);
-      const never = (async function* () {
-        yield* source;
-        await later(undefined, 300);
-        yield 2;
+      const slow = (async function* () {
+        try {
+          yield* source;
+          await later(undefined, 30);
+          yield 2;
+        } finally {
+          log.push("closed");
+        }
       })();
       expect(
-        await Yielded(never, Yielded.compose(take(5)), {
+        await Yielded(slow, Yielded.compose(take(5)), {
           concurrent: [2, order],
         }).first(),
       ).toBe(1);
-      expect(performance.now() - started).toBeLessThan(200);
+      expect(log).toEqual(["read 1", "closed"]);
     });
 
     test("a read that fails after the source was closed is nobody's error", async () => {

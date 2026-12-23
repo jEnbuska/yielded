@@ -1,6 +1,6 @@
 // One generator of a running pipeline: an operator's, or the source's.
 import { ignoreError } from "../utils/error.ts";
-import { isDoneResult } from "../utils/iterable.ts";
+import { doneResult, isDoneResult } from "../utils/iterable.ts";
 import { asYieldedResult, isReadResult, isWriteResult } from "./result.ts";
 import { type IYieldedResult, type IYieldedOperator } from "../protocol.ts";
 
@@ -20,6 +20,7 @@ export class PipelineWork {
   #promise?: Promise<void>;
   #generator: IYieldedOperator<any>;
   #closed = false;
+  #closingAbove?: Promise<unknown>;
 
   constructor(
     index: number,
@@ -48,24 +49,19 @@ export class PipelineWork {
 
   closeAbove(above: PipelineWork[]): Promise<void> {
     const closing = Promise.all(above.map(PipelineWork.closeWork)); // closing the source is waited for
-    const done = { done: true as const, value: undefined };
-    return (this.#promise = this.#call(closing.then(() => done))); // its own call: a close that fails is this work's failure, thrown once no item is ahead of it
+    this.#closingAbove = closing;
+    return (this.#promise = this.#call(closing.then(doneResult))); // its own call: a close that fails is this work's failure, thrown once no item is ahead of it
   }
 
-  /** Nobody needs what it has. Closing the source is waited for. */
+  /** Nobody needs what it has. Closing the source is waited for, also in the middle of a read. */
   close(): Promise<unknown> | undefined {
     if (this.#closed) return undefined;
     this.#closed = true;
-    if (this.isSource) {
-      const closing = this.#generator.return();
-      if (!this.#promise) return closing;
-      closing.catch(ignoreError); // in the middle of a read it closes after that, if ever: not waited for
-      return undefined;
-    }
+    if (this.isSource) return this.#generator.return(); // in the middle of a read it closes once that has answered: waited for too, so its error isn't lost
     // Not waited for: one in the middle of a callback closes once that
     // has answered.
     void this.#closeOperator();
-    return undefined;
+    return this.#closingAbove; // what it closed itself: a step further down that has enough too waits for that, and fails with it
   }
 
   async #closeOperator() {

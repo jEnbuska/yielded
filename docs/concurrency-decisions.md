@@ -825,6 +825,32 @@ return function initDropLast() {
 
 A string, a number or an object that isn't the last argument still throws when `Yielded(…)` is called.
 
+### 29. A pipeline that has enough waits for its source to close, also during a read
+
+Decided 2026-12-23: shown the fix and what it costs, "apply the fix I'll check how that looks after that and decide then", and then "Push the current changes". Before, a source in the middle of a read was closed in the background once that read had answered: the pipeline didn't wait for it, and an error of its `return()` was dropped.
+
+```ts
+// src/runners/PipelineWork.ts, in close()
+if (this.isSource) return this.#generator.return(); // in the middle of a read it closes once that has answered: waited for too, so its error isn't lost
+```
+
+Measured with an async source that takes 40 ms a read, `map`, `take(1)` and `concurrent: 3`, runners A and B:
+
+```text
+  0 ms   A reads item 1
+ 40 ms   item 1 answers and A takes it on; B reads item 2 ahead
+ 43 ms   take has its item and closes the source, which is in B's read
+         before: [1] is given here
+ 80 ms   B's read answers, and the source closes
+ 84 ms   now: [1] is given here
+```
+
+- **It contradicts** the test "a stop after the block doesn't wait for a read that is running" (`tests/furthest.test.ts`, 2026-12-17), which now reads "a stop after the block waits for a read that is running: its source is closed by then". The rule wasn't held everywhere: `"one-per-step"` and `"unordered"` waited for that read already when a `take` had enough; `"many-per-step"` and the resolvers that leave early (`first`, `find`) didn't.
+- **What it gives:** the error of a source's `return()` reaches the caller in every order, as it does with the native helpers over a sync source, and the source is closed by the time the result is given.
+- **What it costs:** where a pipeline read ahead, it ends one read later: 43 ms became 84 ms above, a `find` 84 ms became 124 ms, and a callback's error 43 ms became 85 ms. A source whose next read never answers keeps the pipeline from ending, in every concurrent order. An abort still ends it at once, and nothing waits for the source then.
+- **A step that closed the source keeps that close** (`#closingAbove` in `PipelineWork`): with `take(5), dropLast(1), take(3)` the second `take` threw the first one's failed close away, in all three concurrent orders.
+- **Not in it:** an operator's own close isn't waited for and its error is dropped, the inner iterator of a `flatMap` included (`#closeOperator`).
+
 ## Open
 
 - From decision 21: `createOnePerStepRunner` and `createUnorderedRunner` (`startOnePerStep` and `startUnordered` then) haven't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.

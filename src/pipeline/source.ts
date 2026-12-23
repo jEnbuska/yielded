@@ -24,7 +24,7 @@ export type AnyIterator<T = unknown> = Iterator<T> | AsyncIterator<T>;
  * Opens a source: its sync iterator if it has one, else its async one, and an
  * iterator as it is.
  */
-export function asOpenSource(source: IYieldedSource): AnyIterator {
+export function asOpenSource(source: IYieldedSource): AnyIterator<any> {
   if (isIterable(source)) return source[Symbol.iterator]();
   if (isAsyncIterable(source)) return source[Symbol.asyncIterator]();
   return source;

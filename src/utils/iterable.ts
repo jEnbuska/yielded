@@ -33,6 +33,11 @@ export function isDoneResult(result: IteratorResult<unknown> | undefined) {
   return !!result?.done;
 }
 
+/** What an iterator answers once it is done. */
+export function doneResult(): IteratorReturnResult<void> {
+  return { done: true, value: undefined };
+}
+
 function isIteratorResult(result: unknown): result is IteratorResult<unknown> {
   return (
     (typeof result === "object" && result !== null) ||
