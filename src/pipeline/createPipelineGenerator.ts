@@ -71,7 +71,7 @@ export async function* createPipelineGenerator(
       generators.push(createRunner(works));
     }
 
-    let resolved: unknown[] = [];
+    const resolved: unknown[] = [];
     while (generators.length) {
       for (const generator of generators) {
         if (pending.has(generator)) continue;
@@ -90,9 +90,7 @@ export async function* createPipelineGenerator(
       }
       await Promise.race([...pending.values(), aborted.promise]);
       signal.throwIfAborted();
-      const results = resolved;
-      resolved = [];
-      yield* results;
+      while (resolved.length) yield resolved.shift(); // what comes while the reader holds an item goes to it too, before a runner is called again: that call may fail
     }
   } catch (error) {
     failed = true;

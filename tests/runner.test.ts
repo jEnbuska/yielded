@@ -473,6 +473,36 @@ describe("errors reach the caller, and the source is closed", () => {
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
+  test.each([
+    [{ concurrent: [3, "one-per-step"] }],
+    [{ concurrent: 3 }],
+    [{ concurrent: [3, "unordered"] }],
+    [{ concurrent: [5, "unordered"] }],
+  ] as const)(
+    "the reader gets every item that is ready before a callback's error, with %j",
+    async (options) => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap((n) => [n, n + 100]),
+        Yielded.map((n) =>
+          n === 102
+            ? later(n, 5).then(() => {
+                throw error;
+              })
+            : n,
+        ),
+        Yielded.map((n) => n),
+        options,
+      );
+      const seen: number[] = [];
+      const reading = (async () => {
+        for await (const item of pipeline) seen.push(item);
+      })();
+      await expect(reading).rejects.toBe(error);
+      expect(seen.toSorted((a, b) => a - b)).toEqual([1, 2, 101]);
+    },
+  );
+
   describe("a source whose return() throws", () => {
     const closeError = new Error("return");
     const failing = () => ({
@@ -602,6 +632,30 @@ describe("errors reach the caller, and the source is closed", () => {
         expect(seen).toEqual([]);
       });
     });
+
+    test.each([
+      [{ concurrent: [2, "one-per-step"] }],
+      [{ concurrent: 2 }],
+      [{ concurrent: [2, "unordered"] }],
+      [{ concurrent: [5, "unordered"] }],
+    ] as const)(
+      "the reader gets every item that is ready before that error, with %j",
+      async (options) => {
+        const pipeline = Yielded(
+          failing(),
+          Yielded.take(2),
+          Yielded.flatMap((n) => [n, n + 100]),
+          Yielded.map((n) => n),
+          options,
+        );
+        const seen: number[] = [];
+        const reading = (async () => {
+          for await (const item of pipeline) seen.push(item);
+        })();
+        await expect(reading).rejects.toBe(closeError);
+        expect(seen.toSorted((a, b) => a - b)).toEqual([1, 1, 101, 101]);
+      },
+    );
 
     test("when the pipeline ends by itself, that error is the caller's", async () => {
       const native = () => Iterator.from(failing()).take(1).toArray();
