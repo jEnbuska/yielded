@@ -26,7 +26,7 @@ Yielded.compose(...operators, { concurrent: 2 }); // an operator with its own co
 ```
 
 - `"many-per-step"` and `"one-per-step"` give the items in the source's order. `"unordered"` gives each as it is ready.
-- `concurrent: 1` is `"one-per-step"`. `[1, "unordered"]` and `[1, "many-per-step"]` throw a `RangeError`: "Throw for both".
+- `concurrent: 1` is `"one-per-step"`. `[1, "unordered"]` and `[1, "many-per-step"]` throw a `RangeError`: "Throw for both". Decision 33 replaces the `RangeError`: a count of 1 is one item at a time, whatever the order.
 - `compose` replaced `Yielded.concurrent`, and takes other composed operators.
 
 ### 2. `batch` and `takeWhile` run only with one item per step
@@ -849,7 +849,193 @@ Measured with an async source that takes 40 ms a read, `map`, `take(1)` and `con
 - **What it gives:** the error of a source's `return()` reaches the caller in every order, as it does with the native helpers over a sync source, and the source is closed by the time the result is given.
 - **What it costs:** where a pipeline read ahead, it ends one read later: 43 ms became 84 ms above, a `find` 84 ms became 124 ms, and a callback's error 43 ms became 85 ms. A source whose next read never answers keeps the pipeline from ending, in every concurrent order. An abort still ends it at once, and nothing waits for the source then.
 - **A step that closed the source keeps that close** (`#closingAbove` in `PipelineWork`): with `take(5), dropLast(1), take(3)` the second `take` threw the first one's failed close away, in all three concurrent orders.
-- **Not in it:** an operator's own close isn't waited for and its error is dropped, the inner iterator of a `flatMap` included (`#closeOperator`).
+- **Not in it then:** an operator's own close wasn't waited for and its error was dropped, the inner iterator of a `flatMap` included. Decision 30 changes that.
+
+### 30. Closing behaves as `Iterator.from(…)` does: an operator's close is waited for, and its error is thrown
+
+Decided 2026-12-23. Shown that an operator's close wasn't waited for and what waiting costs, the maintainer: "It is more important that it behaves as Iterator.from(...)". On the `catch` that dropped the error: "Do we really want this catch or could we remove it?", and, shown it removed, "Looks good".
+
+```ts
+// tests/operators.test.ts: the native helpers throw, and so does Yielded now
+function* letters() {
+  try {
+    yield "a";
+    yield "b";
+  } finally {
+    throw closeFailed; // closing it fails
+  }
+}
+Iterator.from([1]).flatMap(letters).take(1).toArray(); // throws closeFailed
+await Yielded([1], Yielded.flatMap(letters), Yielded.take(1)).toArray(); // rejects with closeFailed; it gave ["a"]
+```
+
+```ts
+// src/runners/PipelineWork.ts
+close(): Promise<unknown> | undefined {
+  if (this.#closed) return undefined;
+  this.#closed = true;
+  return Promise.all([this.#closeOperator(), this.#closingAbove]);
+}
+
+async #closeOperator() {
+  for (;;) {
+    const answer = await this.#generator.return(); // one that yields in a `finally` block takes more than one return
+    if (answer.done) return;
+  }
+}
+```
+
+Before, `close()` returned the source's close and started an operator's with `void`, and `#closeOperator` caught every error: "Nobody needs what it has, its error included". The `catch` was there only because nothing waited for that call. The source and an operator are closed the same way now.
+
+What it costs, with `map` where item 1 takes 10 ms and the others 200 ms, `first()` and `concurrent: 3`, runners A, B and C:
+
+```text
+  0 ms   A, B and C each start a callback: items 1, 2 and 3
+ 10 ms   item 1 answers, and first() has its item
+         before: 1 is given here
+200 ms   the callbacks of items 2 and 3 answer, and their map closes
+201 ms   now: 1 is given here
+```
+
+- **The rule:** where the native helpers have an answer, it decides, before speed. A sync pipeline that ends early closes what is open, waits for it and throws what closing throws.
+- **It contradicts** the comment `close()` had, "Not waited for: one in the middle of a callback closes once that has answered", and what was left of the rule decision 29 reversed for the source.
+- **Who waits longer:** `first()`, `find()` and a callback's error in `"many-per-step"` and `"unordered"`: 12 ms became 201 ms above. One item at a time and `"one-per-step"` are unchanged, and `take(1)` waited for the running callbacks already (203 ms before and after).
+- **`#promise`, the work's call that hasn't answered, needs no wait of its own:** the language queues a `return()` behind a `next()` that is running, so waiting for the close waits for the call.
+- **An abort** still ends the pipeline at once, and nothing waits then.
+- **A pipeline that was never read** closes as the native helpers do too (`createPipeline.ts`): once, the iterator that was made of an iterable included, and `return()` throws what the source's `return()` throws.
+
+### 31. What is open is closed in the order `Iterator.from(…)` closes it: from the reader's end up to the source, one after another
+
+Decided 2026-12-23. The maintainer: "Another thing to consider also is to call the return of the operators in the same order it happen's in Iterator from? Is it source first and then operators or the other way around?", and, shown the fix, "You can apply it if that doesnt break anything".
+
+```ts
+// the native helpers, with a `flatMap` twice and `take(1)`
+// closed in this order: inner of the second flatMap > inner of the first flatMap > source
+// when more than one of them fails to close, the error is the first in that order, and the rest are closed too
+```
+
+```ts
+// src/runners/PipelineWork.ts
+static async closeInOrder(works: PipelineWork[]) {
+  const errors: unknown[] = [];
+  for (const work of works) {
+    await work.close()?.catch((error) => errors.push(error)); // the rest are closed too
+  }
+  if (errors.length) throw errors[0]; // the one nearest the reader is the caller's
+}
+```
+
+It is called from two places: `closeAbove`, when a step has enough and what is above it isn't needed, and the `finally` block of `createPipelineGenerator`, for every work that is left when the pipeline ends. Both gave their works to `Promise.all(…)` before, which told every one to close at once.
+
+With a source and an inner iterator that each take 20 ms to close, `flatMap`, `take(1)`, one item at a time:
+
+```text
+  0 ms   take has its item: flatMap is told to close, and closes its inner iterator
+         before: the source is told to close here too, and [1] is given at 22 ms
+ 20 ms   the inner iterator is closed: the source is told to close
+ 43 ms   the source is closed: [1] is given
+```
+
+- **Which error:** told at once, the close that failed first in time won, which was the source's: `Promise.all` rejects with the first rejection. Native throws the one nearest the reader.
+- **What it costs:** closes that take time add up. 22 ms became 43 ms above, and 84 ms in `"many-per-step"` and `"unordered"` with `concurrent: 3`, where the three copies of `flatMap` are closed one after another too. A pipeline whose closes take no time is unchanged.
+- **After an abort** every work is still told to close at once (`closeAtOnce`), and nothing is waited for: a callback that never answers would keep the source from being told otherwise.
+- **The "one-per-step" runners share their works now**, as the runners of the other orders do. Each had a list of its own, so while one runner closed what was above a step that had enough, another went on with those works: with `take(0)` and `concurrent: [3, "one-per-step"]` the source was read once and returned twice. Told at once, those calls reached generators that were closed already and did nothing.
+- **Not decided:** closing the copies of one step together and only the steps one after another, which would bring the 84 ms above to 43 ms.
+
+### 32. A generator of a running pipeline is a job: `PipelineJob`
+
+Decided 2026-12-23: "please rename PipelineWork to PipelineJob and all this work related variables ja functions to job". The decisions above keep the names of their day, so a "work" in them is a job:
+
+| Before                       | Now                         | In                                     |
+| ---------------------------- | --------------------------- | -------------------------------------- |
+| `PipelineWork`               | `PipelineJob`               | `runners/PipelineJob.ts`               |
+| `works`, `work`              | `jobs`, `job`               | the runners, `createPipelineGenerator` |
+| `workMatrix`                 | `jobMatrix`                 | `createOnePerStepRunner.ts`            |
+| `doneWork`, `thrownWork`     | `doneJob`, `thrownJob`      | the runners                            |
+| `findWork`                   | `findJob`                   | `runnerUtils.ts`                       |
+| `createWorkLanes`            | `createJobLanes`            | `createPipelineGenerator.ts`           |
+| `createPipelineWorkMatrix`   | `createPipelineJobMatrix`   | `createPipelineGenerator.ts`           |
+| `getOperatorWorkCopiesCount` | `getOperatorJobCopiesCount` | `createPipelineGenerator.ts`           |
+| `sourceWork`                 | `sourceJob`                 | `createPipelineGenerator.ts`           |
+
+Only the names changed. "Work" stays where it isn't a job: the items "in work at once", and a runner that "looks for other work".
+
+### 33. One item at a time has a runner of its own, where nothing goes on before it is asked
+
+Decided 2026-12-23. `flatMap` read its inner iterator one item further than `Iterator.from(…).flatMap(…)` does, also with one item at a time. The first fix shown was a flag in `createOnePerStepRunner`, and the maintainer: "I have to be honest I don't understand this fix. Are you sure that that is the fix or are we fixing the symptoms here?" Offered a runner of its own instead: "Build the runner", then "I think one at the time should be always used when concurrent is 1 no matter the order. Not sure if we should throw or just use the one at a time if the order given does not make sence", and, shown both, "Apply it".
+
+```ts
+// the native helpers read two letters, then close the inner iterator
+Iterator.from([1]).flatMap(letters).take(2).toArray(); // letters gives "a" and "b"
+// read 2, closed 1
+
+await Yielded([1], Yielded.flatMap(letters), Yielded.take(2)).toArray();
+// before: read 3, closed 0. The third read found the end, so nothing was left to close
+// now:    read 2, closed 1
+```
+
+The cause was one rule of the runners: an operator goes on as soon as its item is taken. For `map` that only means asking for its next item. For `flatMap` it means reading its inner iterator. The source had an exception ("read only when its item has a place"), an inner iterator had none.
+
+```ts
+// src/runners/createOneAtATimeRunner.ts
+let index = 0; // the step that is asked: the last operator first
+while (jobs.length) {
+  const job = getFirst(getAt(jobs, index)); // each step has one copy
+  if (job.error) throw job.error.reason; // nothing is ahead of it: every step after it waits for an item
+
+  if (PipelineJob.isDone(job)) {
+    const above = jobs.splice(index + 1).map(getFirst); // what is above a done step isn't needed
+    if (above.length) {
+      await job.closeAbove(above); // it is done again once they are closed, or it has failed
+      continue;
+    }
+    jobs.splice(index); // it leaves too
+    index--; // the step after it asked: it finds nothing above it now
+    continue;
+  }
+
+  if (PipelineJob.isRead(job)) {
+    if (index + 1 < jobs.length) index++; // it wants an item: the step above it is asked
+    else await job.return(); // nothing is above it anymore: it is told the end
+    continue;
+  }
+
+  if (PipelineJob.isWrite(job)) {
+    const { data } = asWriteResult(job.result).value;
+    job.result = undefined; // taken: it goes on only when it is asked again
+    if (index === 0) yield data; // the last operator's item is the reader's
+    else await getFirst(getAt(jobs, --index)).next(data); // the step after it asked for it
+    continue;
+  }
+
+  await job.next(); // its item was taken, and now it is asked for the next one
+}
+```
+
+```ts
+// src/pipeline/createPipelineGenerator.ts, after the order's runner is chosen
+if (options.concurrent === 1) createRunner = createOneAtATimeRunner; // whatever the order: nothing runs beside it, so nothing goes on before it is asked
+```
+
+`flatMap` over "a" and "b", then `take(2)`, with the one runner `A`:
+
+```text
+before, in createOnePerStepRunner            now, in createOneAtATimeRunner
+A  inner is read: a                          A  inner is read: a
+A  inner is read: b    <- nobody asked       A  take has a, the reader has a
+A  take has a, the reader has a              A  the reader asks, take asks: inner is read: b
+A  inner is read: the end   <- nobody asked  A  take has b, the reader has b
+A  take has b, the reader has b              A  the reader asks, take has enough: inner is closed
+A  take has enough: nothing is left to close
+```
+
+- **Why not in every order:** the first try made every operator wait to be asked, in every runner. "one-per-step" with four slow operators then ran 1 callback at once, not 4: an operator that goes on at once is what lets several runners work side by side. So with a count above 1 `flatMap` still reads one ahead, as the source does there.
+- **Why not the flag:** `isAlone` gave `createOnePerStepRunner` two rules, chosen by the count. The runner of its own has one rule and none of the others': it makes one call at a time and waits for it, so no job is in a call while another is looked at, no failure has an item ahead of it, and the source is no special case.
+- **A count of 1 takes any order.** This replaces "Throw for both" of decision 1: `[1, "unordered"]` and `[1, "many-per-step"]` threw a `RangeError`. With one item at a time every order gives the same, so the order says nothing that isn't so, and a count that comes from a setting can be 1. `asCountAndOrder` gives a count of 1 the order "one-per-step", whatever was given.
+- **It brings back a runner for a count of 1.** `oneAtATime.ts` of `e62ff5a` was one, 160 lines, and was removed on 2026-12-20 when "one-per-step" took a count of 1 too (the last item of "Open"). This one is 34 lines of code over the same jobs as the other runners, and exists because one item at a time has a rule the others can't have.
+- **What it costs:** nothing in time. 200,000 items through three operators, one at a time, took 516 ms and take 349 ms. The flag took 712 ms.
+- **Measured beside the native helpers,** one item at a time: 12 pipelines with `flatMap` read and close their inner iterators and the source as native does. 5 of them differed before, each with `flatMap` followed by another step.
+- **The tests:** "written out: flatMap reads its inner iterator only as far as needed" in `tests/operators.test.ts`. "one value goes down the pipeline at a time" in `tests/runner.test.ts` has the new order of the messages: no operator says `READ` again before the one after it asks.
 
 ## Open
 

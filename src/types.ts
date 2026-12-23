@@ -21,7 +21,7 @@ export const YIELDED_ORDERS = [
 /**
  * How many items are in work at once: an integer from 1 to 50. Or that count
  * with an order, `[count, order]`, which says which of them may overtake which.
- * A count of 1 is one item at a time, so it takes no order but "one-per-step".
+ * A count of 1 is one item at a time, whatever the order.
  */
 export type IYieldedConcurrent =
   | number

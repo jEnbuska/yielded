@@ -35,6 +35,29 @@ describe("a sync source", () => {
     await expect(pipeline.toArray()).rejects.toBe(reason);
     expect(log.reads).toBe(0);
   });
+
+  test("a signal that is aborted already closes the source once, and waits for nothing", async () => {
+    const reason = new Error("stop");
+    let closes = 0;
+    const source = {
+      next: async () => ({ done: false as const, value: 1 }),
+      return: async () => {
+        closes++;
+        await later(undefined, 30);
+        throw new Error("close failed"); // dropped: the reason is the caller's
+      },
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+    };
+    const pipeline = Yielded(source, { signal: AbortSignal.abort(reason) });
+    const started = performance.now();
+    await expect(pipeline.next()).rejects.toBe(reason);
+    await expect(pipeline.next()).rejects.toBe(reason);
+    expect(performance.now() - started).toBeLessThan(20);
+    await pipeline.return();
+    expect(closes).toBe(1);
+  });
 });
 
 describe("async work", () => {

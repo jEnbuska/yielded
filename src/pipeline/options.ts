@@ -77,8 +77,8 @@ function isOptions(arg: unknown): arg is IYieldedOptions | undefined | null {
  * Reads the `concurrent` option into a concurrent and an order:
  *
  * - without it, or with a concurrent of 1, one item at a time, which is
- *   "one-per-step": each operator has one item. Another order with a concurrent of
- *   1 is refused, because it would say something that isn't so;
+ *   "one-per-step": each operator has one item. Another order with a
+ *   concurrent of 1 is one item at a time too: nothing can overtake;
  * - a higher concurrent alone has the order "many-per-step".
  */
 function asCountAndOrder(arg: IYieldedConcurrent = 1): {
@@ -95,12 +95,7 @@ function asCountAndOrder(arg: IYieldedConcurrent = 1): {
   }
   const concurrent = asConcurrentCount(given);
   if (concurrent > 1) return { concurrent, order: order ?? "many-per-step" };
-  if (order === undefined || order === "one-per-step") {
-    return { concurrent, order: "one-per-step" };
-  }
-  throw new RangeError(
-    `{ concurrent: [1, "${order}"] }: with a count of 1 the order can only be "one-per-step"`,
-  );
+  return { concurrent, order: "one-per-step" }; // whatever order was given: with one item at a time every order gives the same
 }
 
 const MAX_CONCURRENT = 50;

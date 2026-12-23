@@ -1,9 +1,9 @@
 // `createPipeline` checks the arguments of `Yielded(…)` and starts the
-// pipeline: runners over the operators' work (runners/). What it returns is
+// pipeline: runners over the operators' jobs (runners/). What it returns is
 // an async iterator with the resolvers as its methods (`toPipeline`).
 import { splitYieldedArgs } from "./options.ts";
 import type { ICreateOperator } from "../protocol.ts";
-import { asOpenSource, assertIsSource, closeIterableSource } from "./source.ts";
+import { asOpenSource, assertIsSource } from "./source.ts";
 import { createPipelineGenerator } from "./createPipelineGenerator.ts";
 import {
   toArray,
@@ -36,7 +36,7 @@ import { ignoreError } from "../utils/error.ts";
  *
  * `createPipelineGenerator`, an async generator, is the pipeline, in every
  * order. Its first read calls every operator, starts their
- * generators and reads the source's first item (`createWorkLanes`).
+ * generators and reads the source's first item (`createJobLanes`).
  */
 export function createPipeline(
   source: IYieldedSource,
@@ -45,25 +45,27 @@ export function createPipeline(
   assertIsSource(source);
   const { operators, concurrent, order, signal } = splitYieldedArgs(rest);
 
-  // Runners over one array of work (createPipelineGenerator.ts).
-  const generator = createPipelineGenerator(asOpenSource(source), {
+  // Runners over one matrix of jobs (createPipelineGenerator.ts).
+  const opened = asOpenSource(source);
+  const generator = createPipelineGenerator(opened, {
     operators,
     concurrent,
     order,
     signal,
   });
-  // A generator that was never read has no `finally` block to run, so
-  // the source is closed here.
-  let isRead = false;
+  let isUnread = true;
   const close = async () => {
-    if (!isRead) closeIterableSource(source);
-    return generator.return(undefined);
+    const closeHere = isUnread; // a generator that was never read has no `finally` block to run
+    isUnread = false;
+    const done = await generator.return(undefined);
+    if (closeHere) await opened.return?.();
+    return done;
   };
   return toPipeline({
     next: async () => {
-      if (signal.aborted) await close(); // a reader doesn't return() what rejected its read, as `for await` doesn't
+      if (signal.aborted) void close().catch(ignoreError); // a reader doesn't return() what rejected its read, as `for await` doesn't
       signal.throwIfAborted();
-      isRead = true;
+      isUnread = false;
       return generator.next();
     },
     return: close,

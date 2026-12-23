@@ -1,4 +1,4 @@
-import { describe, ignoreError } from "../utils/error.ts";
+import { describe } from "../utils/error.ts";
 import type { IYieldedSource } from "../types.ts";
 import { isAsyncIterable, isIterable, isIterator } from "../utils/iterable.ts";
 
@@ -28,10 +28,4 @@ export function asOpenSource(source: IYieldedSource): AnyIterator<any> {
   if (isIterable(source)) return source[Symbol.iterator]();
   if (isAsyncIterable(source)) return source[Symbol.asyncIterator]();
   return source;
-}
-export function closeIterableSource(source: IYieldedSource) {
-  // Nothing is opened yet, but a source that is an iterator was given open.
-  if (isIterator(source)) {
-    new Promise((settled) => settled(source.return?.())).catch(ignoreError);
-  }
 }

@@ -124,7 +124,7 @@ function createPipelines(
     });
   return Array.from({ length: count }, () => {
     const concurrent = 1 + pick(5);
-    // A count of 1 takes no order but "one-per-step".
+    // A count of 1 is one item at a time, whatever the order: it is given none.
     const order = concurrent === 1 ? undefined : orders[pick(orders.length)];
     return {
       options: { concurrent, order },

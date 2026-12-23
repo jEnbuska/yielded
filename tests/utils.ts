@@ -15,25 +15,60 @@ type IPipe = (source: readonly unknown[], ...operators: unknown[]) => any;
 const pipeline = Yielded as unknown as (...args: unknown[]) => any;
 
 /**
- * The two kinds of source a pipeline can read. `sync` reads the items from an
- * array, and `async` from an async iterable that takes a while to give each.
+ * A setting for each runner (`src/runners/`), so that a test over `sources`
+ * goes through every one of them. Only "unordered" may give the items in
+ * another order than one item at a time does.
  */
-export const sources: { kind: "sync" | "async"; pipe: IPipe }[] = [
+const runners = [
+  { runner: "one at a time", options: {}, ordered: true },
+  {
+    runner: "one-per-step",
+    options: { concurrent: [3, "one-per-step"] },
+    ordered: true,
+  },
+  { runner: "many-per-step", options: { concurrent: 3 }, ordered: true },
+  {
+    runner: "unordered",
+    options: { concurrent: [3, "unordered"] },
+    ordered: false,
+  },
+] as const;
+
+/**
+ * The two kinds of source a pipeline can read, each through every runner.
+ * `sync` reads the items from an array, and `async` from an async iterable
+ * that takes a while to give each.
+ */
+export const sources: {
+  kind: "sync" | "async";
+  runner: string;
+  ordered: boolean;
+  pipe: IPipe;
+}[] = runners.flatMap(({ runner, options, ordered }) => [
   {
     kind: "sync",
-    pipe: (items, ...operators) => pipeline(items, ...operators),
+    runner,
+    ordered,
+    pipe: (items, ...operators) => pipeline(items, ...operators, options),
   },
   {
     kind: "async",
+    runner,
+    ordered,
     pipe: (items, ...operators) =>
       pipeline(
         (async function* () {
           for (const item of items) yield await later(item);
         })(),
         ...operators,
+        options,
       ),
   },
-];
+]);
+
+/** The items as text, sorted: what two results have alike when only their order differs. */
+export const inAnyOrder = (items: unknown[]) =>
+  items.map((item) => JSON.stringify(item)).toSorted();
 
 type ILog = { reads: number; closed: boolean };
 

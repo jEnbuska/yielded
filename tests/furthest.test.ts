@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
 import { later } from "./utils.ts";
 
-// Who goes on when several can: always the work furthest down the pipeline.
+// Who goes on when several can: always the job furthest down the pipeline.
 
 /** Gives each of `items` after `ms`, and notes when it does. */
 async function* slowly(items: number[], ms: number, log: string[]) {
@@ -15,7 +15,7 @@ async function* slowly(items: number[], ms: number, log: string[]) {
 const take = (ms: number) => Yielded.map((n: number) => later(n, ms));
 
 describe.each(["unordered", "many-per-step"] as const)(
-  "the work furthest down goes on first, with order: %j",
+  "the job furthest down goes on first, with order: %j",
   (order) => {
     test("an item that is ready in a block doesn't wait for the source", async () => {
       const log: string[] = [];

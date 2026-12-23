@@ -266,23 +266,23 @@ describe("the runner reads only what the last operator needs", () => {
       "later READ",
       "filter READ",
       "take READ",
-      // 1, which the filter leaves out. An operator asks for its next item
-      // as soon as the one it gave is taken, but the source is read only
-      // when everything after it has nothing. `later` awaits its Promise
-      // itself, and so does the filter its answer: neither is a message.
+      // 1, which the filter leaves out, so it asks for another. `later`
+      // awaits its Promise itself, and so does the filter its answer:
+      // neither is a message.
       "map WRITE",
-      "map READ",
       "later WRITE",
-      "later READ",
       "filter READ",
-      // 2, which it gives on
-      "map WRITE",
-      "map READ",
-      "later WRITE",
+      // Nothing went on when its item was taken: each is asked only now,
+      // by the one after it, as a native helper asks the one before it.
       "later READ",
+      "map READ",
+      // 2, which the filter gives on
+      "map WRITE",
+      "later WRITE",
       "filter WRITE",
-      "filter READ",
       "take WRITE",
+      // The reader asks for a second item, and the take has enough: nobody
+      // is asked again.
       "take DONE",
     ]);
     expect(log).toEqual({ reads: 2, closed: true });
@@ -1055,5 +1055,92 @@ describe("a pipeline is its own async iterator", () => {
       await scoped.next();
     }
     expect(disposed.log.closed).toBe(true);
+  });
+
+  describe("return() on a pipeline that was never read", () => {
+    const double = (n: number) => n * 2;
+    const counted = (close: () => void = () => {}) => {
+      const log = { reads: 0, closes: 0 };
+      const source: IterableIterator<number, undefined> = {
+        next: () => ({ done: false as const, value: ++log.reads }),
+        return: () => {
+          log.closes++;
+          close();
+          return { done: true as const, value: undefined };
+        },
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+      return { source, log };
+    };
+
+    test("closes the source once, however many times it is called", async () => {
+      const native = counted();
+      const helper = Iterator.from(native.source).map(double);
+      helper.return?.();
+      helper.return?.();
+      expect(native.log.closes).toBe(1);
+
+      const { source, log } = counted();
+      const pipeline = Yielded(source, Yielded.map(double));
+      await pipeline.return();
+      await pipeline.return();
+      expect(log).toEqual({ reads: 0, closes: 1 });
+    });
+
+    test("closes the iterator that was made of an iterable", async () => {
+      const made = (log: { closes: number }): Iterable<number> => ({
+        [Symbol.iterator]: () => ({
+          next: () => ({ done: false as const, value: 1 }),
+          return: () => {
+            log.closes++;
+            return { done: true as const, value: undefined };
+          },
+        }),
+      });
+      const native = { closes: 0 };
+      Iterator.from(made(native)).map(double).return?.();
+      expect(native.closes).toBe(1);
+
+      const log = { closes: 0 };
+      await Yielded(made(log), Yielded.map(double)).return();
+      expect(log.closes).toBe(1);
+    });
+
+    test("throws what the source's return() throws, once", async () => {
+      const failed = new Error("close failed");
+      const fail = () => {
+        throw failed;
+      };
+      const native = counted(fail);
+      const helper = Iterator.from(native.source).map(double);
+      expect(() => helper.return?.()).toThrow(failed);
+      expect(helper.return?.()).toEqual({ done: true, value: undefined });
+
+      const { source, log } = counted(fail);
+      const pipeline = Yielded(source, Yielded.map(double));
+      await expect(pipeline.return()).rejects.toBe(failed);
+      expect(await pipeline.return()).toEqual({ done: true, value: undefined });
+      expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+      expect(log).toEqual({ reads: 0, closes: 1 });
+    });
+
+    test("waits for an async source to close", async () => {
+      let closed = false;
+      const source = {
+        next: async () => ({ done: false as const, value: 1 }),
+        return: async () => {
+          await later(undefined, 10);
+          closed = true;
+          return { done: true as const, value: undefined };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      };
+      await Yielded(source, Yielded.map(double)).return();
+      expect(closed).toBe(true);
+    });
   });
 });

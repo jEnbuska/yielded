@@ -633,18 +633,22 @@ describe("the option", () => {
     expect(() => Yielded([], { concurrent: noCount })).toThrow(RangeError);
   });
 
-  test.each(["many-per-step", "unordered"] as const)(
-    "a count of 1 with the order %j is refused, because it would be one per step",
-    (order) => {
-      const start = () => Yielded([], { concurrent: [1, order] });
-      expect(start).toThrow(RangeError);
-      expect(start).toThrow(
-        `{ concurrent: [1, "${order}"] }: with a count of 1 the order can only be "one-per-step"`,
+  test.each(["many-per-step", "one-per-step", "unordered"] as const)(
+    "a count of 1 is one item at a time, also with the order %j",
+    async (order) => {
+      const calls = { now: 0, most: 0 };
+      const result = Yielded(
+        [30, 10, 20],
+        Yielded.map(async (n) => {
+          calls.most = Math.max(calls.most, ++calls.now);
+          await wait(n);
+          calls.now--;
+          return n;
+        }),
+        { concurrent: [1, order] },
       );
-      expect(() => Yielded([], { concurrent: 1 })).not.toThrow();
-      expect(() =>
-        Yielded([], { concurrent: [1, "one-per-step"] }),
-      ).not.toThrow();
+      expect(await result.toArray()).toEqual([30, 10, 20]); // the source's order, in "unordered" too: nothing is there to overtake
+      expect(calls.most).toBe(1);
     },
   );
 

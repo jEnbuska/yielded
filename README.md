@@ -221,7 +221,7 @@ await Yielded(
 
 ### `concurrent: [count, order]` says which items may overtake which
 
-When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed. A step is an operator, and a count alone is the same as `[count, "many-per-step"]`. A count of 1 is one item at a time, which is `"one-per-step"`: `[1, order]` with another order throws a `RangeError`.
+When several items are in work at once, a quick one could overtake a slow one. An order after the count says where that is allowed. A step is an operator, and a count alone is the same as `[count, "many-per-step"]`. A count of 1 is one item at a time, whatever the order: nothing is there to overtake.
 
 | Order                       | Inside                                                                             | Out                   |
 | --------------------------- | ---------------------------------------------------------------------------------- | --------------------- |
@@ -351,10 +351,10 @@ An error a callback or a source throws, or a `Promise` one of them gives rejects
 
 An operator does its work in an async generator. The generator yields a message that says what it needs next:
 
-| Message                   | Meaning                                                                    |
-| ------------------------- | -------------------------------------------------------------------------- |
-| `{ type: "READ" }`        | read the next item; the `yield` gives it back                              |
-| `{ type: "WRITE", data }` | give `data` to the next operator, and go on once it is taken from this one |
+| Message                   | Meaning                                                                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ type: "READ" }`        | read the next item; the `yield` gives it back                                                                                            |
+| `{ type: "WRITE", data }` | give `data` to the next operator, and go on once it is taken from this one. With one item at a time, only when the next one is asked for |
 
 An operator awaits what it needs awaited itself, as any async function does: an answer, as in `if (await predicate(item)) yield { type: "WRITE", data: item }`, and an item it writes, as in `yield { type: "WRITE", data: await mapper(item) }`. The next operator reads what was written, as it is: `ICreateOperator<TIn, TOut>` reads `TIn` and writes `TOut`, and nothing between them awaits a `Promise`.
 

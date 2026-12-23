@@ -7,7 +7,8 @@ export type IYieldedWrite<TOut = unknown> = { type: "WRITE"; data: TOut };
  * What an operator yields to the runner:
  *
  * - `READ`: read the next item for me. I get it back.
- * - `WRITE`: give `data` to the next operator. I'm resumed once it is taken.
+ * - `WRITE`: give `data` to the next operator. I'm resumed once it is taken,
+ *   and with one item at a time only when the next one is asked for.
  *   A `Promise` is awaited first, so the next operator reads what it
  *   resolves to: `Awaited<TOut>`.
  */

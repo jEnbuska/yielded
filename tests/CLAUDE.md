@@ -9,7 +9,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 - [`runner.test.ts`](runner.test.ts): what the runner itself decides: its sources, what it reads and closes, that a `Promise` is awaited before the next operator reads it, where errors go, what a caller's own operator can do, and the pipeline as an async iterator.
 - [`compose.test.ts`](compose.test.ts): `Yielded.compose(…)`: what it gives without options, using it again, and with `{ concurrent }` the order, how many items are in flight, what its copies share, reading ahead, when it reads and gives, errors.
 - [`orders.test.ts`](orders.test.ts): the order in `concurrent: [count, order]`: what each order gives, and which items overtake which.
-- [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the work furthest down, in one pipeline, and what a composed operator does while the pipeline around it waits.
+- [`furthest.test.ts`](furthest.test.ts): who goes on when several can: the job furthest down, in one pipeline, and what a composed operator does while the pipeline around it waits.
 - [`traces.test.ts`](traces.test.ts): when each call starts in an ordered pipeline around a composed operator, on a clock that moves only when nothing else can go on: the maintainer's traces of `docs/concurrency-decisions.md`. Its clock ends the calls of one moment together, as the traces are written, or one after another, as real timers do.
 - [`signal.test.ts`](signal.test.ts): the `signal` option.
 - [`types.test.ts`](types.test.ts): the types, with `expectTypeOf` and `@ts-expect-error`. Its pipelines do run, so give them real values.
@@ -18,7 +18,7 @@ Rules for `tests/`, on top of the root [CLAUDE.md](../CLAUDE.md). Every test goe
 
 ## Writing a test
 
-- An operator or a resolver is tested over both kinds of source with `describe.each(sources)` from [`utils.ts`](utils.ts): `pipe(items, …operators)` reads them from an array, and from an async iterable.
+- An operator or a resolver is tested over both kinds of source with `describe.each(sources)` from [`utils.ts`](utils.ts): `pipe(items, …operators)` reads them from an array, and from an async iterable. Each kind goes through every runner (`src/runners/`): one item at a time, and `"one-per-step"`, `"many-per-step"` and `"unordered"` with a `concurrent` of 3 (the maintainer, 2026-12-23: "It's important that we run the tests that might fail in a way that they go through all 4 or the unners"). A case whose items `"unordered"` may give in another order compares them with `inAnyOrder`, and in order only when the source's `ordered` says so.
 - An operator with a callback is tested with a callback that returns a `Promise` too.
 - `tracked()` and `trackedAsync()` give a source that counts its `reads` and tells when it's `closed`, over given items or without end. Use them for anything about laziness, reading ahead or closing. `gathered()` is an operator that holds every item and gives them at the end of the source, for tests of that in the orders `batch` refuses.
 - `later(value, ms)` is a `Promise` that resolves after a delay.
