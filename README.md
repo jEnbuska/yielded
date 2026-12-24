@@ -27,7 +27,7 @@ await Yielded(
 
 - **Lazy:** nothing is read before a resolver asks for it, and each item goes through the whole pipeline before the next one is read.
 - **Awaits for you:** a `Promise` an operator's callback returns is awaited before the next operator gets it.
-- **Concurrent where you say so:** `Yielded(source, …operators, { concurrent })` runs the operators on several items at once and gives the same as one at a time. `{ concurrent: [count, order] }` lets items overtake each other.
+- **Concurrent where you say so:** `Yielded(source, …operators, { concurrent })` runs the operators on several items at once and gives the same items in the same order as one at a time. `{ concurrent: [count, order] }` lets items overtake each other.
 - **Reusable:** a composed operator has a name, and works in any pipeline.
 - **Typed without annotations:** each callback gets the type the operator before it gives.
 - **Cancelable:** an `AbortSignal` stops a pipeline and closes its source.
@@ -64,7 +64,7 @@ Yielded(source, ...operators, options?).resolver()
 
 - **`source`:** an iterable, an iterator or an async iterable. A `Promise` of one is not a source: `await` it first.
 - **`operators`:** up to 30, each made by a function on `Yielded`, such as `Yielded.map(mapper)`. One kept in a variable can be used in any number of pipelines.
-- **`options`:** optional, and always last: `{ signal }`.
+- **`options`:** optional, and always last: `{ concurrent, signal }`.
 - **A resolver** reads the pipeline and returns a `Promise` of its result, whatever the source is. For work with nothing to await, the native [iterator helpers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Iterator) are sync and faster.
 
 ### It is lazy
@@ -173,7 +173,7 @@ await Yielded(["tea", "milk", "toast"], startingWith("t")).toArray();
 
 ### `{ concurrent }` runs several items at once
 
-With `{ concurrent: count }` as its last argument, a pipeline works on up to `count` items at once. It gives what it gives with one item at a time, in the same order, only sooner. `count` is an integer from 1, the default, to 50.
+With `{ concurrent: count }` as its last argument, a pipeline works on up to `count` items at once. It gives the items it gives with one item at a time, in the same order, only sooner. An error can come where one item at a time has none (below). `count` is an integer from 1, the default, to 50.
 
 ```ts
 const wait = async (ms) => {
@@ -216,8 +216,26 @@ await Yielded(
 
 - `count` is for the whole pipeline, however many of its operators await something: it never has more than `count` of their callbacks running at once, and the source is read up to `count` items ahead.
 - The work furthest down the pipeline always goes on first. So an item that can go out does so at once, even while the source, or an operator before it, is still working on the next one.
-- When an item rejects, the items before it are given on first. Then the resolver rejects with that error, the source is closed and no further item is started.
+- An item that rejects stops the pipeline: the resolver rejects with that error, the source is closed and no further item is started. Items that are still in work then are not given, the ones before it included.
 - A slow item holds back the ones after it. When their order doesn't matter, an order after the count lets them through.
+
+The pipeline works ahead, so the item that rejects can be one that one item at a time never reaches:
+
+```ts
+const load = async (n) => {
+  await sleep(n === 3 ? 5 : 20);
+  if (n === 3) throw new Error("three");
+  return n;
+};
+
+await Yielded([1, 2, 3, 4], Yielded.map(load), Yielded.take(2)).toArray();
+// => [1, 2]
+
+await Yielded([1, 2, 3, 4], Yielded.map(load), Yielded.take(2), {
+  concurrent: 3,
+}).toArray();
+// rejects with Error: three
+```
 
 ### `concurrent: [count, order]` says which items may overtake which
 
@@ -270,6 +288,8 @@ try {
 - The pipeline rejects with the signal's `reason` at once, whatever it is awaiting, and closes its source. No callback is called after the abort, in a concurrent one either.
 - A callback that is running goes on in the background, and what it gives is dropped. To stop the work itself, give the same signal to what the callback calls, such as `fetch`.
 - It doesn't wait for the source to close: an async source that is in the middle of a read closes once that read is done.
+- That holds while the pipeline is closing too: a resolver that has its answer and waits for the source to close rejects with the signal's `reason`. Once the pipeline has closed, an abort changes nothing.
+- A reader that leaves its `for await` loop after an abort leaves without an error, as with Node's own iterators that take a signal. Reading on is what rejects.
 - A signal that is aborted already stops the pipeline before it reads anything.
 
 ### The pipeline is an async iterator
@@ -283,6 +303,30 @@ for await (const n of Yielded([1, 2, 3], Yielded.map((n) => n * 2))) {
 ```
 
 It also has `next()`, `return()`, and `[Symbol.asyncDispose]` for `await using`. One call runs at a time, in the order they were made, so a `return()` waits for the `next()` that is running.
+
+### A pipeline is read once
+
+A second resolver or a second `for await` loop rejects with a `TypeError`, whether the first one read the pipeline to its end or stopped early. So does one that starts while another is still reading. To read the source again, call `Yielded(…)` again:
+
+```ts
+const doubled = () =>
+  Yielded(
+    [1, 2, 3],
+    Yielded.map((n) => n * 2),
+  );
+
+const pipeline = doubled();
+await pipeline.toArray();
+// => [2, 4, 6]
+await pipeline.toArray();
+// rejects with a TypeError: the pipeline was already read
+
+await doubled().first();
+// => 2
+```
+
+- The read begins with the first `next()` or `return()`, whoever calls it. So a pipeline you read by hand with `pipeline.next()` is read by hand to its end: a resolver or a `for await` loop for the rest rejects.
+- Taking the iterator by hand with `pipeline[Symbol.asyncIterator]()` and looping over it works, since nothing was read in between.
 
 ## Operators
 
@@ -423,6 +467,20 @@ await Yielded([1, 2, 3], withTotal).toArray();
 ```
 
 That `finally` block runs when the operator's own code throws, too, for example a callback it calls. What it yields then goes on before the error, so clear what it holds in a `catch` if that shouldn't happen. When the source or another operator fails, or the pipeline is aborted, the generator is returned as well, and what it yields then is dropped: nothing is thrown at it.
+
+## With an AI coding assistant
+
+The package carries its own documentation: every operator, resolver and option has its JSDoc, with an example, in `dist/index.d.ts`, and this README is in the package too. An assistant that knows an earlier version writes the method chain, `Yielded.from(source).map(…)`, which is gone. A few lines in your project's instructions for it, such as `CLAUDE.md` or `AGENTS.md`, keep it right:
+
+```md
+## @jenbuska/yielded
+
+- A pipeline is one call: `await Yielded(source, Yielded.map(f), Yielded.filter(g), { concurrent: 3 }).toArray()`. There is no `Yielded.from(…)` and no chain of operator methods.
+- The operators are functions on `Yielded`. The resolvers (`toArray()`, `first()`, `reduce()` and the others) are methods of what `Yielded(…)` returns, and each gives a `Promise`.
+- An operator's callback may be async. A resolver's callback may not.
+- A pipeline is read once: a second resolver on the same pipeline rejects. Call `Yielded(…)` again for each read.
+- Before using an operator, a resolver or an option, read its JSDoc in `node_modules/@jenbuska/yielded/dist/index.d.ts`, or `node_modules/@jenbuska/yielded/README.md`.
+```
 
 ## Migrating from the method chain
 

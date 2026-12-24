@@ -1458,6 +1458,141 @@ The timeline of decision 34 again: `map(fetch)` with `concurrent: 3`, where `fet
 - **What it contradicts:** decision 34's "Nothing is waited for after it" for a failure, and its timeline, where the error came at 20 ms. The tests "an error tells them all, and waits for none of them" are now "an error tells them all, and comes once each has returned, as natively".
 - **The tests:** in `tests/runner.test.ts`, "an async generator source has run its finally blocks before the pipeline answers, as natively" (beside `for await` and a `while` loop written by hand), "after a callback has thrown, flatMap's inner iterator has closed before the source is told to return, as natively", "an error tells them all, and comes once each has returned, as natively" and "the caller's abort ends the wait for them at once, also after an error"; in `tests/orders.test.ts`, "a callback that throws while an earlier item is in a later callback".
 
+### 46. One block closes the pipeline, and three checks come where the language has them
+
+Fixes under earlier decisions, and one rule the maintainer decided on the way, about an abort while the pipeline is closing. On 2026-12-24 the maintainer asked for a bug hunt ("Näe seuraavaksi vaivaa siihen että koitat löytää lisää bugeja"). 1,550 random pipelines, each in five settings, were checked for a pipeline that hangs, more callbacks at once than `concurrent`, a callback that starts after the answer, a source read twice at once, read after its end, returned twice or left open, and an unhandled rejection: none was found. Probes written by hand found four things, each a place where decision 42 or 45 or the native behaviour was not followed.
+
+```ts
+// src/pipeline/createPipelineGenerator.ts
+} catch (error) {
+  jobController.abort({ error }); // what is thrown in here stops the pipeline too
+  throw error;
+} finally {
+  const closing = PipelineJob.closeInOrder(everyJob).finally(() =>
+    signal.removeEventListener("abort", onAbort),
+  ); // as natively, what is open has closed before the pipeline answers, however it ends
+  const closed = stopped.aborted ? closing.catch(ignoreError) : closing; // once the pipeline is stopped its first error stays, and a close that fails too is dropped
+  if (!signal.aborted) await Promise.race([callerAborted.promise, closed]); // an abort that comes during this wait rejects it. After an earlier abort nothing is waited for
+}
+```
+
+- **A reader that leaves while it holds an item closes everything, after a failure too.** Decision 45 moved "tell every generator to return" from the controller's listener to the caller's `onAbort`, and the `finally` block closed nothing once the pipeline was stopped. A reader that leaves returns the pipeline's generator at its `yield`, where only the `finally` block runs. So a failure that came while the reader held an item left the source open, in "many-per-step" and "unordered", where a callback runs while the reader has an item:
+
+  ```text
+  the source is 1, 2, 3 and so on, `map` takes 5 ms and throws at item 2, `concurrent: 3`
+   0 ms  A  map(1) starts, and answers at once
+   0 ms  B  map(2) starts
+   0 ms     the reader gets 1, and holds it for 20 ms
+   5 ms  B  map(2) throws: the pipeline is stopped
+  20 ms     the reader leaves its loop: return()
+  before    the pipeline answers, and the source is still open
+  now       every generator is closed, the source last, and then the pipeline answers
+  ```
+
+  The closing of decision 45's `catch` and of the `finally` block are one block now, so a pipeline closes the same way however it ends.
+
+- **`flatMap`'s inner iterator is closed as a source is** (decision 42, for its second caller). Its `return()` that answers something that is no object is a `TypeError`, as with `Iterator.from(…).flatMap(…)`; `undefined` was taken as an answer before. Opening and closing an iterator are `openIterator` and `closeIterator` in `src/utils/iterable.ts`, for the source and for what `flatMap`'s mapper returns.
+- **`toSorted` and `toSortedIncrementally` check their comparator before anything is read**, as `Array.prototype.toSorted` does before it sorts. `toSorted(5)` read the whole source and then rejected, and `Yielded([1]).toSortedIncrementally(5)` gave `[1]`. Both reject with a `TypeError` now, and the source is never read.
+- **The caller's abort rejects at once while the pipeline is closing too.** `first()` over a source whose `return()` never answers has its item and waits for the source to close, with no end; an abort ended that wait only after a failure (decision 45). The maintainer, 2026-12-24: "Jos abortti tapahtuu sillä aikaa kun PipelineJobs returnit ovat kesken, tulee meidän pitää heittää abort virhe heti eikä jäädä odottamaan returneja. Tapauksessa jossa jo kaikki on jo returnannut signaalilla ei ole enää tule välittä, ja signaalin abort kuuntelija täytyy tällöin olla jo poistettu joten me emme edes tiedä tästä." So `callerAborted` rejects, with what stopped the pipeline, and the wait in the `finally` block rejects with it:
+
+  ```ts
+  const callerAborted = Promise.withResolvers<never>();
+  callerAborted.promise.catch(ignoreError); // nobody may be waiting for it
+  const onAbort = () => {
+    jobController.abort({ error: signal.reason });
+    everyJob.forEach(PipelineJob.closeAtOnce);
+    callerAborted.reject(stopped.reason.error); // the pipeline's first error if it had failed already (decision 45), else the signal's reason
+  };
+  ```
+
+  ```text
+  the source gives 1, 2 and so on, and its return() never answers
+   0 ms     first() reads item 1, and leaves its loop: return()
+   0 ms     the source is told to return, and the pipeline waits for it
+  10 ms     the caller aborts
+  before    first() never answers
+  now       first() rejects with the signal's reason, at 10 ms
+  ```
+
+  An abort that comes once everything has closed changes nothing: the listener is removed when the last close has answered, so the pipeline never hears of it, and a resolver that has given its item has given it. A reader that aborts while it holds an item and then leaves its loop leaves without an error (the maintainer, 2026-12-24: "Riippuu siitä miten natiivi tapaus toimisi"). Measured on Node.js 24 with five native iterators that take a signal: an async generator that checks its signal, `setInterval` of `timers/promises`, `events.on`, `Readable.from(items, { signal })` and `Readable.from(items).map(fn, { signal })`. In each the loop is left without an error, and reading on is what throws. So the wait in the `finally` block is only for a pipeline whose caller hasn't aborted by then: `if (!signal.aborted) await Promise.race([callerAborted.promise, closed])`. After an earlier abort nothing is waited for, as in decision 34.
+
+- **Names and places**, which change decisions 27 and 44 where they name them:
+
+  | Before                                                   | Now                                                                                                                               |
+  | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+  | `asOpenSource` and `closeSource` in `pipeline/source.ts` | `openIterator` and `closeIterator` in `utils/iterable.ts`                                                                         |
+  | `AnyIterator` in `pipeline/source.ts`                    | in `utils/iterable.ts`                                                                                                            |
+  | `asCount(count, name)` in `pipeline/options.ts`          | `asConcurrentCount`, as decision 27 named it                                                                                      |
+  | `getOperatorJobCopiesCount` in `pipeline/lanes.ts`       | `countCopies`                                                                                                                     |
+  | `doneResult` in `utils/iterable.ts`                      | gone: `flatMap` writes the result out                                                                                             |
+  | the top step told the end in each of three runners       | `tellTopTheEnd` in `runners/runnerUtils.ts`                                                                                       |
+  | `src/CLAUDE.md` with every rule of the runner            | one `CLAUDE.md` in each of `pipeline/`, `runners/`, `operators/` and `resolvers/`, and `src/CLAUDE.md` with what holds everywhere |
+
+  `asCount(method, count)` of `operators/utils.ts` keeps its name: it reads a count as `Iterator.prototype.take` does, where `asConcurrentCount` takes an integer from 1 to 50.
+
+- **What it contradicts:** the `catch` of decision 45, whose two closing lines are in the `finally` block; and decision 27's "`doneResult` to `flatMap.ts`".
+- **What was found and left as it is:** an unknown key in the options, such as `{ concurent: 3 }`, and a third entry in `concurrent`'s array are ignored without an error (the maintainer, 2026-12-24: "on ok"); a resolver that is given a wrong argument rejects, where a native helper throws at the call; an own operator that writes without reading writes once for each copy, unless it says `maxConcurrent: 1`; and an own operator whose `finally` block yields for ever is returned again and again, where the language returns a generator once.
+- **The tests:** in `tests/runner.test.ts`, "a callback that fails while the reader holds an item, and the reader then leaves: the source is closed", "flatMap's inner iterator whose return() answers something that is no object is a TypeError, as natively" and "an abort while the pipeline is closing rejects with the signal's reason at once, though the source never finishes closing" and "an abort after the pipeline has closed changes nothing: the resolver has given its item", each for the four settings; in `tests/signal.test.ts`, "a reader that leaves after an abort leaves without an error, as natively, and the source is closed", beside two native iterators; in `tests/resolvers.test.ts`, "toSorted and toSortedIncrementally check their comparator before anything is read, as Array.prototype.toSorted does".
+
+### 47. A pipeline is read once: a second read is a `TypeError`
+
+Decided 2026-12-25. A pipeline that was read gave nothing the second time, as a native iterator does: `[]`, `undefined`, `false`. The maintainer, 2026-12-24: "pitäisikö meidän sitten mieluummin heittää virhe jos putkea koitetaan lukea uudelleen?" and "Voisiko tämän esim hoitaa niin että täällä heitetään virhe jos tätä kutsutaan kahdesti?: `[Symbol.asyncIterator]: () => pipeline`". Three ways were tried on 2026-12-25:
+
+1. **Throw at the second call of `[Symbol.asyncIterator]()`.** It broke a reader that takes the iterator by hand and loops over it, since `for await` asks for it again.
+2. **Throw once a `next()` has come after the iterator was taken** (the maintainer: "So if [Symbol.asyncIterator]: () => pipeline, is called and next is called after that calling [Symbol.asyncIterator]: () => pipeline, again would throw?"), with two flags, `isTaken` and `isRead`, in `toPipeline`. Moved into `createPipeline` ("Would it maybe be less complex if we would move this to createPipeline?"), where `toPipeline` went away.
+3. **Throw once anything was read or returned**, with the flag `createPipeline` had already, `isUnread` ("Try one flag"). This is what is built:
+
+```ts
+// src/pipeline/createPipeline.ts
+let isUnread = true; // nothing was asked of the generator yet: no read and no return
+const close = async () => {
+  const closeHere = isUnread; // a generator that was never read has no `finally` block to run
+  isUnread = false;
+  …
+};
+const pipeline = {
+  next: async () => {
+    if (signal.aborted) { … }
+    isUnread = false;
+    return generator.next();
+  },
+  return: close,
+  [Symbol.asyncIterator]: () => {
+    if (isUnread) return pipeline;
+    throw new TypeError("Yielded: the pipeline was already read. …");
+  },
+```
+
+```ts
+} catch (error) {
+  if (isUnread) await close().catch(ignoreError); // a pipeline that was read is its reader's to close
+  throw error;
+}
+```
+
+Measured over `Yielded([1, 2, 3, 4, 5, 6], Yielded.map(double))`:
+
+|                                                              | Before                | Two flags                                  | One flag, as built |
+| ------------------------------------------------------------ | --------------------- | ------------------------------------------ | ------------------ |
+| `toArray()` twice: the second                                | `[]`                  | `TypeError`                                | `TypeError`        |
+| `find`, then `toArray()`                                     | `[]`                  | `TypeError`                                | `TypeError`        |
+| `for await` twice: the second loop                           | nothing               | `TypeError`                                | `TypeError`        |
+| two `forEach` at once                                        | 2, 6, 10 and 4, 8, 12 | the first gets all six, the second rejects | the same           |
+| `toArray()` and `first()` at once                            | `[2, 6]` and `4`      | all six, and `first()` rejects             | the same           |
+| the iterator by hand, then `for await` over it               | all six               | all six                                    | all six            |
+| the iterator by hand, one `next()`, then `for await` over it | the last five         | `TypeError`                                | `TypeError`        |
+| `pipeline.next()`, then `toArray()` for the rest             | the last five         | the last five                              | `TypeError`        |
+| a resolver after `find(5)` refused its argument              | nothing               | nothing                                    | `TypeError`        |
+| a resolver after the caller's own `return()`                 | nothing               | nothing                                    | `TypeError`        |
+| `next()` and `return()` after the end, `await using`         | done                  | done                                       | done               |
+
+- **Every reader asks for the iterator once**: a resolver's `for await`, a caller's own loop, `Array.fromAsync`, and `Yielded(pipeline)`, which opens its source when it is called. So the one place refuses them all, and a pipeline that was read can't be the source of another one: `Yielded(…)` throws.
+- **Two readers at once** shared the items before, one call at a time in the order they were made, and a resolver that stopped early closed the pipeline under the other, which gave a short result without an error. The second one rejects now. It can, because a resolver reads in the same turn it is called in, so the first has read before the second asks.
+- **The pipeline stays its own iterator** (`pipeline[Symbol.asyncIterator]() === pipeline`), as native iterators are, and asking for it more than once before anything is read is fine. A reader object of its own would have had no failing case, and would have given that up.
+- **What it costs.** A pipeline that is read by hand is read by hand to its end: after a `pipeline.next()`, a resolver or a `for await` for the rest rejects, where the two-flag rule let it through. A helper that takes any async iterable, reads its first item and gives the rest on with `yield*` is refused by both rules.
+- **What it contradicts:** native parity. `Iterator.from(…)` and its helpers, and an async generator, give nothing the second time, without an error; compared on 2026-12-24 in five cases (a second `forEach`, `toArray()`, `reduce`, `some` and `next()` after the end), which the pipeline matched until now. `next()` and `return()` still match. It changes two tests: "a callback that throws, over a sync source", whose second `toArray()` expected `[]`, and "a pipeline adds one listener, and removes it when it ends", which read two items by hand and the rest with `toArray()`.
+- **The tests:** "a pipeline is read once" in `tests/runner.test.ts`.
+
 ## Open
 
 - **Done by decisions 34, 36 and 39.** From decision 21: `createOnePerStepRunner` and `createUnorderedRunner` (`startOnePerStep` and `startUnordered` then) haven't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.

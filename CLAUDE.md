@@ -1,12 +1,16 @@
 # CLAUDE.md
 
-`@jenbuska/yielded` is a TypeScript library, published to npm, for lazy async pipelines over sync and async sources: `Yielded(source, …operators)` runs a source through sync generator operators and always gives a `Promise` of the result, a `Promise` an operator's callback returns is awaited before the next operator gets it, and `Yielded.compose(…operators, { concurrent: n })` makes one operator of several, with up to `n` items in flight, and `[n, order]` says which of them may overtake which. See [README.md](README.md) for what it does and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR and release rules and their reasons.
+`@jenbuska/yielded` is a TypeScript library, published to npm, for lazy async pipelines over sync and async sources: `Yielded(source, …operators, options?)` runs a source through operators, which are async generators, and always gives a `Promise` of the result. A `Promise` an operator's callback returns is awaited before the next operator gets it, `{ concurrent: n }` has up to `n` items in work at once, `[n, order]` says which of them may overtake which, and `Yielded.compose(…operators)` makes one operator of several. See [README.md](README.md) for what it does and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR and release rules and their reasons.
 
 ## Where the rules are
 
 This file holds the rules that apply whatever the task. Each area's own rules are in a `CLAUDE.md` in its folder, which Claude Code loads once it reads, writes or edits a file there:
 
-- [`src/CLAUDE.md`](src/CLAUDE.md): the library's code, the runner's design, its public API and its docs.
+- [`src/CLAUDE.md`](src/CLAUDE.md): the library's code: how a pipeline runs, its public API, what holds everywhere, how to check a change, and its docs. Start here to understand the library. Each folder under it has the rules of its own part:
+  - [`src/pipeline/CLAUDE.md`](src/pipeline/CLAUDE.md): starting a pipeline, its loop and jobs, and closing, errors and aborts.
+  - [`src/runners/CLAUDE.md`](src/runners/CLAUDE.md): what a runner is, and how the orders differ.
+  - [`src/operators/CLAUDE.md`](src/operators/CLAUDE.md): what an operator is, and the steps of adding one.
+  - [`src/resolvers/CLAUDE.md`](src/resolvers/CLAUDE.md): what a resolver is, and the steps of adding one.
 - [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests and their helpers.
 - [`.github/CLAUDE.md`](.github/CLAUDE.md): CI, workflows and repository settings.
 
