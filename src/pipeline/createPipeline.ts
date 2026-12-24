@@ -57,8 +57,10 @@ export function createPipeline(
   };
   return toPipeline({
     next: async () => {
-      if (signal.aborted) void close().catch(ignoreError); // a reader doesn't return() what rejected its read, as `for await` doesn't
-      signal.throwIfAborted();
+      if (signal.aborted) {
+        void close().catch(ignoreError); // a reader doesn't return() what rejected its read, as `for await` doesn't
+        throw signal.reason;
+      }
       isUnread = false;
       return generator.next();
     },

@@ -21,7 +21,7 @@ import {
   getAt,
   getFirst,
   getLast,
-  type NotEmptyArray,
+  type NonEmptyArray,
 } from "../utils/array.ts";
 import { ignoreError, tryCatch } from "../utils/error.ts";
 import type { SplitYieldedOptions } from "./options.ts";
@@ -83,7 +83,7 @@ export async function* createPipelineGenerator(
   signal.addEventListener("abort", onAbort);
 
   try {
-    await Promise.race([aborted.promise, startJobs(jobs, source, stopped)]); // the abort first: it wins when both have answered
+    await Promise.race([aborted.promise, startJobs(jobs, stopped)]); // the abort first: it wins when both have answered
     for (;;) {
       if (stopped.aborted) throw stopped.reason.error; // always looked for first: once the pipeline is stopped nothing goes on, and nothing more is given
 
@@ -141,42 +141,40 @@ async function takeOut(done: PipelineJob, jobs: PipelineJob[][]) {
  */
 function createJobLanes(
   source: AnyIterator,
-  options: SplitYieldedOptions,
+  {operators, order, concurrent}: SplitYieldedOptions,
   jobController: AbortController,
   onAnswer: (job: PipelineJob) => void,
-): NotEmptyArray<NotEmptyArray<PipelineJob>> {
-  const lastStep = options.operators.length - 1;
-  const jobs = options.operators.map((init, i) => {
+): NonEmptyArray<NonEmptyArray<PipelineJob>> {
+  const lastStep = operators.length - 1;
+  const jobs = operators.map((init, i) => {
     const { run, copies } = init();
-    const length = getOperatorJobCopiesCount(options, copies);
+    const length = getOperatorJobCopiesCount({order, concurrent}, copies);
     const createJob = () =>
       new PipelineJob(lastStep - i, run(), jobController, onAnswer);
     return Array.from({ length }, createJob);
-  });
-  jobs.reverse(); // the last operator's first, so that a runner finds the job furthest down
+  }).reverse();
+  jobs;
   const read = sourceToOperator(source);
   jobs.push([
     new PipelineJob(jobs.length, read, jobController, onAnswer, true),
   ]);
-  return jobs as NotEmptyArray<NotEmptyArray<PipelineJob>>;
+  return jobs as NonEmptyArray<NonEmptyArray<PipelineJob>>;
 }
 
 /**
- * Starts every operator's generators, at the first read, each up to what it
- * says first, and then reads the source's first item. If an operator has
- * returned at once, as `take(0)` does, nothing is read: the pipeline closes
- * what is above it (`takeOut`).
+ * Starts every generator, at the first read, each up to what it says first,
+ * and then reads the source's first item. If the pipeline is stopped by
+ * then, or an operator has returned at once, as `take(0)` does, nothing is
+ * read: the pipeline closes the source's job with the others.
  */
 async function startJobs(
-  jobs: NotEmptyArray<NotEmptyArray<PipelineJob>>,
-  source: AnyIterator,
+  jobs: NonEmptyArray<NonEmptyArray<PipelineJob>>,
   stopped: AbortSignal,
 ) {
-  const operators = jobs.slice(0, -1).reverse().flat(); // the first operator starts first
-  await Promise.all(operators.map((job) => job.next())); // one that fails stops the pipeline
-  if (stopped.aborted) void closeSource(source).catch(ignoreError); // the source's generator never started, so it closes nothing: the source is told here, and nothing waits for it
-  else if (operators.some(PipelineJob.isDone)) await source.return?.(); // nothing is read, and its generator never starts
-  else await getFirst(getLast(jobs)).next();
+  const starting = jobs.toReversed().flat(); // the source's first, then the first operator's
+  await Promise.all(starting.map((job) => job.next())); // one that fails stops the pipeline
+  if (stopped.aborted || starting.some(PipelineJob.isDone)) return;
+  await getFirst(getLast(jobs)).next();
 }
 
 async function closeSource(source: AnyIterator) {
@@ -184,7 +182,7 @@ async function closeSource(source: AnyIterator) {
 }
 
 function getOperatorJobCopiesCount(
-  { order, concurrent }: SplitYieldedOptions,
+  { order, concurrent }: Pick<SplitYieldedOptions, 'order' | 'concurrent'>,
   copies: number | undefined,
 ) {
   if (order === "one-per-step") return 1;
@@ -198,15 +196,16 @@ function getOperatorJobCopiesCount(
 async function* sourceToOperator(
   iterator: AnyIterator,
 ): IYieldedOperator<unknown> {
-  let isOpen = false; // not while it reads: one that ends or fails by itself isn't closed, as `for…of` doesn't close it
+  let isOpen = true; // not while it reads: one that ends or fails by itself isn't closed, as `for…of` doesn't close it
   try {
+    yield { type: "READ" }; // it is given nothing: a generator that was never started runs no `finally` block, so it starts with the operators and waits here for the first read
     for (;;) {
+      isOpen = false;
       const next = await iterator.next();
       assertIsIteratorResult(next);
       if (next.done) return;
       isOpen = true;
       yield { type: "WRITE", data: await next.value };
-      isOpen = false;
     }
   } finally {
     if (isOpen) await iterator.return?.();

@@ -2,7 +2,7 @@ import {
   getAt,
   getFirst,
   getLast,
-  type NotEmptyArray,
+  type NonEmptyArray,
 } from "../utils/array.ts";
 import { PipelineJob } from "./PipelineJob.ts";
 import {
@@ -19,7 +19,7 @@ import {
  * and says what it did.
  */
 export function runOnePerStep(
-  matrix: NotEmptyArray<NotEmptyArray<PipelineJob>>,
+  matrix: NonEmptyArray<NonEmptyArray<PipelineJob>>,
 ): RunnerStep {
   const jobs = matrix.map(getFirst); // each step has one copy
   const head = getFirst(jobs); // the last operator

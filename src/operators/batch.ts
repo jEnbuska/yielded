@@ -1,6 +1,6 @@
 import { assertIsCallback } from "./utils.ts";
 import type { ICreateOperator } from "../protocol.ts";
-import { isNotEmptyArray } from "../utils/array.ts";
+import { isNonEmptyArray } from "../utils/array.ts";
 
 /**
  * Groups items into arrays. `predicate` gets the group so far and the next
@@ -30,7 +30,7 @@ export function batch<T>(
           while (true) {
             const next = yield { type: "READ" };
             const index = nextIndex++;
-            if (!isNotEmptyArray(group)) {
+            if (!isNonEmptyArray(group)) {
               group = [next];
               continue;
             }
@@ -46,7 +46,7 @@ export function batch<T>(
           group = []; // or `finally` would give the group before the error
           throw error;
         } finally {
-          if (isNotEmptyArray(group)) yield { type: "WRITE", data: group }; // the source ended: it gives what it held
+          if (isNonEmptyArray(group)) yield { type: "WRITE", data: group }; // the source ended: it gives what it held
         }
       },
     };

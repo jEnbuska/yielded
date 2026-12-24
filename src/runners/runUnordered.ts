@@ -1,4 +1,4 @@
-import { getFirst, getLast, type NotEmptyArray } from "../utils/array.ts";
+import { getFirst, getLast, type NonEmptyArray } from "../utils/array.ts";
 import { PipelineJob } from "./PipelineJob.ts";
 import {
   findMove,
@@ -16,7 +16,7 @@ import {
  * that it can, and says what it did.
  */
 export function runUnordered(
-  jobs: NotEmptyArray<NotEmptyArray<PipelineJob>>,
+  jobs: NonEmptyArray<NonEmptyArray<PipelineJob>>,
 ): RunnerStep {
   const output = findWrite(jobs[0]); // any item of the last operator goes to the reader
   if (output) return giveToReader(output);

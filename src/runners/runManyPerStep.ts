@@ -2,7 +2,7 @@ import {
   getAt,
   getFirst,
   getLast,
-  type NotEmptyArray,
+  type NonEmptyArray,
 } from "../utils/array.ts";
 import { PipelineJob } from "./PipelineJob.ts";
 import {
@@ -24,7 +24,7 @@ import {
  * so the first copy that has an item has the step's oldest one.
  */
 export function runManyPerStep(
-  jobs: NotEmptyArray<NotEmptyArray<PipelineJob>>,
+  jobs: NonEmptyArray<NonEmptyArray<PipelineJob>>,
 ): RunnerStep {
   const output = findOldestItem(jobs[0]); // the last operator's oldest item goes to the reader
   if (output) return giveToReader(output);

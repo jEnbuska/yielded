@@ -1,5 +1,5 @@
 // The runner of one item at a time: a `concurrent` of 1.
-import { getAt, getFirst, type NotEmptyArray } from "../utils/array.ts";
+import { getAt, getFirst, type NonEmptyArray } from "../utils/array.ts";
 import { PipelineJob } from "./PipelineJob.ts";
 import { giveToReader, takeItem, type RunnerStep } from "./runnerUtils.ts";
 
@@ -13,7 +13,7 @@ import { giveToReader, takeItem, type RunnerStep } from "./runnerUtils.ts";
  * calls again, so no step is ever in a call while another is looked at.
  */
 export function runOneAtATime(
-  jobs: NotEmptyArray<NotEmptyArray<PipelineJob>>,
+  jobs: NonEmptyArray<NonEmptyArray<PipelineJob>>,
 ): RunnerStep {
   const step = jobs.findIndex(isAsked); // the step that is asked: every step after it waits for an item
   if (step === -1) return tellEnd(jobAt(jobs, jobs.length - 1)); // nothing is above the top step anymore

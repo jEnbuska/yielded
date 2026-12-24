@@ -18,8 +18,8 @@ export function getAt<Arr extends any[]>(arr: Arr, index: number): Arr[number] {
   );
 }
 
-export type NotEmptyArray<T> = [T, ...T[]];
+export type NonEmptyArray<T> = [T, ...T[]];
 
-export function isNotEmptyArray<T>(arr: T[]): arr is NotEmptyArray<T> {
+export function isNonEmptyArray<T>(arr: T[]): arr is NonEmptyArray<T> {
   return !!arr.length;
 }
