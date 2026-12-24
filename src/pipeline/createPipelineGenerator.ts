@@ -141,19 +141,20 @@ async function takeOut(done: PipelineJob, jobs: PipelineJob[][]) {
  */
 function createJobLanes(
   source: AnyIterator,
-  {operators, order, concurrent}: SplitYieldedOptions,
+  { operators, order, concurrent }: SplitYieldedOptions,
   jobController: AbortController,
   onAnswer: (job: PipelineJob) => void,
 ): NonEmptyArray<NonEmptyArray<PipelineJob>> {
   const lastStep = operators.length - 1;
-  const jobs = operators.map((init, i) => {
-    const { run, copies } = init();
-    const length = getOperatorJobCopiesCount({order, concurrent}, copies);
-    const createJob = () =>
-      new PipelineJob(lastStep - i, run(), jobController, onAnswer);
-    return Array.from({ length }, createJob);
-  }).reverse();
-  jobs;
+  const jobs = operators
+    .map((init, i) => {
+      const { run, copies } = init();
+      const length = getOperatorJobCopiesCount({ order, concurrent }, copies);
+      const createJob = () =>
+        new PipelineJob(lastStep - i, run(), jobController, onAnswer);
+      return Array.from({ length }, createJob);
+    })
+    .reverse(); // the last operator's first, so that a runner finds the job furthest down
   const read = sourceToOperator(source);
   jobs.push([
     new PipelineJob(jobs.length, read, jobController, onAnswer, true),
@@ -182,7 +183,7 @@ async function closeSource(source: AnyIterator) {
 }
 
 function getOperatorJobCopiesCount(
-  { order, concurrent }: Pick<SplitYieldedOptions, 'order' | 'concurrent'>,
+  { order, concurrent }: Pick<SplitYieldedOptions, "order" | "concurrent">,
   copies: number | undefined,
 ) {
   if (order === "one-per-step") return 1;
