@@ -1922,6 +1922,48 @@ describe("errors reach the caller, and the source is closed", () => {
       });
     });
 
+    describe("when the reader returns a pipeline that was never read, and it answers undefined", () => {
+      test("a pipeline with a step", async () => {
+        const native = Iterator.from(answeringIncrementSource(undefined)).map(
+          (n) => n,
+        );
+        expect(() => native.return?.()).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(undefined),
+          Yielded.map((n) => n),
+        );
+        await expect(pipeline.return()).rejects.toThrow(TypeError);
+      });
+
+      test("a pipeline with no steps", async () => {
+        const pipeline = Yielded(answeringIncrementSource(undefined));
+        await expect(pipeline.return()).rejects.toThrow(TypeError);
+      });
+
+      test("over an async source", async () => {
+        const pipeline = Yielded(
+          answeringAsyncIncrementSource(undefined),
+          Yielded.map((n) => n),
+        );
+        await expect(pipeline.return()).rejects.toThrow(TypeError);
+      });
+
+      test("one that answers an object is closed with no error", async () => {
+        const native = Iterator.from(answeringIncrementSource({})).map(
+          (n) => n,
+        );
+        expect(native.return?.()).toEqual({ done: true, value: undefined });
+        const pipeline = Yielded(
+          answeringIncrementSource({}),
+          Yielded.map((n) => n),
+        );
+        expect(await pipeline.return()).toEqual({
+          done: true,
+          value: undefined,
+        });
+      });
+    });
+
     describe("over an async source, where it answers undefined", () => {
       test("when a step has enough", async () => {
         const native = (async () => {
