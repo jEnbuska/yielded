@@ -81,9 +81,7 @@ export function createPipeline(
         "Yielded: the pipeline was already read. A pipeline is read once: call Yielded(…) again to read the source again",
       );
     },
-    [Symbol.asyncDispose]: async () => {
-      await close();
-    },
+    [Symbol.asyncDispose]: async () => void (await close()),
     ...Object.fromEntries(
       resolvers.map(([name, resolver]) => [
         name,
