@@ -37,29 +37,3 @@ export function describe(value: unknown, converted?: number): string {
  * ignoreError)` keeps it from being reported as unhandled.
  */
 export function ignoreError(_error: unknown): void {}
-
-type Thrown = [data: undefined, thrown: { error: unknown }]; // what was thrown, as it is, in an object, so that a falsy one is an error too
-type Tried<T> = [data: T, thrown?: undefined] | Thrown;
-
-/**
- * Calls `fn` and gives what it returns, or what it threw, with no `try` block
- * where it is called. With a `fn` that returns a `Promise` it gives a
- * `Promise` of the same, which never rejects.
- */
-export function tryCatch(fn: () => never): Thrown;
-export function tryCatch<T>(fn: () => Promise<T>): Promise<Tried<T>>;
-export function tryCatch<T>(fn: () => T): Tried<T>;
-export function tryCatch<T>(
-  fn: () => T | Promise<T>,
-): Tried<T> | Promise<Tried<T>> {
-  try {
-    const data = fn();
-    if (!(data instanceof Promise)) return [data];
-    return data.then(
-      (resolved): Tried<T> => [resolved],
-      (error): Tried<T> => [undefined, { error }],
-    );
-  } catch (error) {
-    return [undefined, { error }];
-  }
-}

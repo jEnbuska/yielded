@@ -4,6 +4,7 @@
 import { splitYieldedArgs } from "./options.ts";
 import type { ICreateOperator } from "../protocol.ts";
 import { asOpenSource, assertIsSource } from "./source.ts";
+import { createGeneratorLanes } from "./lanes.ts";
 import { createPipelineGenerator } from "./createPipelineGenerator.ts";
 import {
   toArray,
@@ -32,11 +33,13 @@ import { ignoreError } from "../utils/error.ts";
 
 /**
  * The pipeline of `Yielded(source, …operators, options?)`. Its arguments
- * are checked when it is called, and nothing runs before the first `next()`.
+ * are checked and its operators called when it is called
+ * (`createGeneratorLanes`), so what is wrong with them is thrown there,
+ * before the source is opened. No generator runs before the first `next()`.
  *
  * `createPipelineGenerator`, an async generator, is the pipeline, in every
- * order. Its first read calls every operator, starts their
- * generators and reads the source's first item (`createJobLanes`, `startJobs`).
+ * order. Its first read starts the operators' generators and reads the
+ * source's first item (`createJobLanes`, `startJobs`).
  */
 export function createPipeline(
   source: IYieldedSource,
@@ -45,8 +48,9 @@ export function createPipeline(
   assertIsSource(source);
   const options = splitYieldedArgs(rest);
   const { signal } = options;
+  const generators = createGeneratorLanes(options);
   const opened = asOpenSource(source);
-  const generator = createPipelineGenerator(opened, options);
+  const generator = createPipelineGenerator(opened, generators, options);
   let isUnread = true;
   const close = async () => {
     const closeHere = isUnread; // a generator that was never read has no `finally` block to run

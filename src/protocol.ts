@@ -50,7 +50,8 @@ type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
  *   pipeline's `concurrent` is. `take` says 1: it counts its items, which
  *   one copy does alone. Without it, as many as the pipeline has. In
  *   "one-per-step" every operator has one copy. It is an integer from 1 to
- *   50: anything else is a `RangeError` at the first read, in every order.
+ *   50: anything else is a `RangeError` when `Yielded` is called, in every
+ *   order.
  */
 export type ICreateOperator<TIn = unknown, TOut = TIn> = () => {
   run: IRunOperator<TIn, TOut>;

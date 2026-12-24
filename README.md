@@ -393,7 +393,7 @@ await Yielded(["f", "g", "h"], everyOther).toArray();
 // => ["f", "h"]
 ```
 
-- **The function you return** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It runs when the pipeline is first read, so what it throws rejects that read.
+- **The function you return** runs once for each `Yielded(…)`, so an operator you keep in a variable starts from the beginning every time. It runs when `Yielded(…)` is called, so what it throws is thrown there.
 - **The generator** runs once in a pipeline, and `count` times side by side with `{ concurrent: count }`, except in `"one-per-step"`, where it runs once. They are all started when the pipeline is first read, before the first item is. Those copies share what the function declares, as they do for the library's own operators. So change what they share in one go, with no `yield` or `await` between reading and writing it: another copy can run during either.
 - **When a copy returns, the operator is finished**, as it is with one item at a time: none of its copies gets another item, and those that still have one go on. So count an item when it comes, not when you ask for it, as `take` does: a copy that returns then never leaves another one waiting for an item it needs.
 
