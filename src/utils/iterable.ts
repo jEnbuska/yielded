@@ -39,10 +39,7 @@ export function doneResult(): IteratorReturnResult<void> {
 }
 
 function isIteratorResult(result: unknown): result is IteratorResult<unknown> {
-  return (
-    (typeof result === "object" && result !== null) ||
-    typeof result === "function"
-  ); // any object, as the language asks: `{ done: true }` and `{}` have no `value`
+  return isObject(result); // any object, as the language asks: `{ done: true }` and `{}` have no `value`
 }
 
 export function assertIsIteratorResult(

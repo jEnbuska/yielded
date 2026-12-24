@@ -7,10 +7,9 @@ export type IYieldedWrite<TOut = unknown> = { type: "WRITE"; data: TOut };
  * What an operator yields to the runner:
  *
  * - `READ`: read the next item for me. I get it back.
- * - `WRITE`: give `data` to the next operator. I'm resumed once it is taken,
- *   and with one item at a time only when the next one is asked for.
- *   A `Promise` is awaited first, so the next operator reads what it
- *   resolves to: `Awaited<TOut>`.
+ * - `WRITE`: give `data` to the next operator, as it is. I'm resumed once it
+ *   is taken, and with one item at a time only when the next one is asked
+ *   for.
  */
 export type IYieldedResult<TOut> = IYieldedRead | IYieldedWrite<TOut>;
 
@@ -19,12 +18,13 @@ export type IYieldedResult<TOut> = IYieldedRead | IYieldedWrite<TOut>;
  * needs next. It reads `TIn` and writes `TOut`. What it needs awaited it
  * awaits itself, an answer of its callback and an item it writes alike:
  * the pipeline gives the next operator what was written, as it is.
- * Everything it gives, it yields. It is finished when it returns, which gives nothing, and
- * only then: a bare `yield` is an error.
+ * Everything it gives, it yields. It is finished when it returns, which
+ * gives nothing, and only then: a bare `yield` is an error.
  *
  * When the source ends, the generator is returned at its `READ`, so a
  * `finally` block is where it yields what it still holds. When the pipeline
- * fails, the error is thrown at its `yield` instead.
+ * fails or is left early it is returned too, and nobody takes what it yields
+ * then: no operator is thrown at.
  */
 export type IYieldedOperator<TIn, TOut = TIn> = AsyncGenerator<
   IYieldedResult<TOut>,

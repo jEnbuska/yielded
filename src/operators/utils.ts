@@ -35,23 +35,13 @@ export function assertIsCallback(
  */
 export function asCount(method: string, count: number): number {
   const value: unknown = count;
-  // A symbol or a bigint can't be converted to a number, and the native
-  // helpers throw a TypeError for it.
   if (typeof value === "symbol" || typeof value === "bigint") {
     throw new TypeError(
       `${method}(count): count must be a number, but got ${describe(value)}`,
     );
   }
-  // ToNumber, as the native helpers do: "2" is 2, null is 0, true is 1, and
-  // an object is converted through its valueOf. Called once, as natively.
-  const number = +(value as number);
-  // ToIntegerOrInfinity: truncate towards zero, so 1.5 is 1 and -0.5 is -0.
-  // NaN stays NaN and -Infinity stays -Infinity; both fail the check below.
-  const integer = Math.trunc(number);
-  // Infinity means "all items". Any other count must be an integer from 0 to
-  // Number.MAX_SAFE_INTEGER: every engine rejects NaN and negative counts,
-  // and current Chrome, Firefox and Safari also reject finite counts above
-  // Number.MAX_SAFE_INTEGER (Node.js 22 and 24 accept them).
+  const number = +(value as number); // ToNumber, once
+  const integer = Math.trunc(number); // ToIntegerOrInfinity: NaN and -Infinity stay, and fail below
   const isValid =
     integer === Infinity || (Number.isSafeInteger(integer) && integer >= 0);
   if (!isValid) {
@@ -59,6 +49,5 @@ export function asCount(method: string, count: number): number {
       `${method}(count): count must be from 0 to Number.MAX_SAFE_INTEGER, or Infinity, but got ${describe(value, number)}`,
     );
   }
-  // `+ 0` turns -0 (from -0 or -0.5) into 0.
-  return integer + 0;
+  return integer + 0; // -0, from -0 or -0.5, is 0
 }

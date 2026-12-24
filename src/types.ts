@@ -5,12 +5,11 @@
  * with the count, as `concurrent: [3, "unordered"]`. A step is an operator:
  *
  * - `"many-per-step"`, the default: none can, though several can be in the
- *   same operator at once. It gives what one item at a time gives, and
- *   `batch` and `takeWhile` don't run in it;
+ *   same operator at once. It gives what one item at a time gives;
  * - `"one-per-step"`: none can, because each operator has one item at a time,
  *   as on an assembly line;
  * - `"unordered"`: any can, and they come out as they're ready. `batch` and
- *   `takeWhile` don't run in it.
+ *   `takeWhile` work on the items in the order they get to them.
  */
 export type IYieldedOrder = (typeof YIELDED_ORDERS)[number];
 export const YIELDED_ORDERS = [

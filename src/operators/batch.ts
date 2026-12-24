@@ -22,13 +22,9 @@ export function batch<T>(
   assertIsCallback("batch", "predicate", predicate);
   return function initBatch() {
     return {
-      // It holds the group, which one copy does alone: the predicate is asked
-      // about the group, so an item can't get to it before the one ahead of
-      // it is in its group.
-      copies: 1,
+      copies: 1, // it holds the group, which one copy does alone: the predicate is asked about the group, so an item can't get to it before the one ahead of it is in its group
       run: async function* runBatch() {
-        // In the generator: there is one copy of it.
-        let nextIndex = 0;
+        let nextIndex = 0; // in the generator: there is one copy of it
         let group: T[] = [];
         try {
           while (true) {
@@ -47,14 +43,10 @@ export function batch<T>(
             yield { type: "WRITE", data };
           }
         } catch (error) {
-          // Or `finally` would give the group before the error.
-          group = [];
+          group = []; // or `finally` would give the group before the error
           throw error;
         } finally {
-          // The source ended: it gives what it held.
-          if (isNotEmptyArray(group)) {
-            yield { type: "WRITE", data: group };
-          }
+          if (isNotEmptyArray(group)) yield { type: "WRITE", data: group }; // the source ended: it gives what it held
         }
       },
     };

@@ -41,11 +41,13 @@ const yieldedOperators = {
   batch,
   /**
    * One operator made of several, to give them a name or to use them again.
-   * With `{ concurrent: count }` it works on up to `count` items at once, and
-   * gives each on as it's ready, so not in the source's order.
+   * The pipeline runs it as its operators written out.
    */
   compose: compose as IYieldedCompose,
 };
+
+/** The `Yielded` function, with the operators as its properties. */
+export type IYielded = IYieldedSignatures & typeof yieldedOperators;
 
 /**
  * `Yielded(source, …operators, options?)` runs `source` through the operators
@@ -72,9 +74,6 @@ const yieldedOperators = {
  * ).toArray();
  * ```
  */
-/** The `Yielded` function, with the operators as its properties. */
-export type IYielded = IYieldedSignatures & typeof yieldedOperators;
-
 export const Yielded: IYielded = Object.assign(
   createPipeline as IYieldedSignatures,
   yieldedOperators,

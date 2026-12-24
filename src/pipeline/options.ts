@@ -32,21 +32,15 @@ export function splitYieldedArgs(
 ): SplitYieldedOptions {
   const last = rest.at(-1);
   const options = getOptions(last);
-  // Everything else is an operator, and so is the last argument when it
-  // isn't the options.
-  const given = isOptions(last) ? rest.slice(0, -1) : rest;
+  const given = isOptions(last) ? rest.slice(0, -1) : rest; // everything else is an operator, and so is the last argument when it isn't the options
   const operators = given.flatMap(unpackComposed);
-  if (!operators.length) {
-    operators.push(map((item: unknown) => item));
-  }
+  if (!operators.length) operators.push(map((item: unknown) => item)); // the reader takes its items from the last operator, so there is always one
   return { ...options, operators };
 }
 
-function getOptions(arg: ICreateOperator<any> | IYieldedOptions | undefined): {
-  signal: AbortSignal;
-  concurrent: number;
-  order: IYieldedOrder;
-} {
+function getOptions(
+  arg: ICreateOperator<any> | IYieldedOptions | undefined,
+): Omit<SplitYieldedOptions, "operators"> {
   const { signal = new AbortController().signal, concurrent } =
     (isOptions(arg) ? arg : undefined) ?? {};
   assertIsAbortSignal(signal);
@@ -81,10 +75,9 @@ function isOptions(arg: unknown): arg is IYieldedOptions | undefined | null {
  *   concurrent of 1 is one item at a time too: nothing can overtake;
  * - a higher concurrent alone has the order "many-per-step".
  */
-function asCountAndOrder(arg: IYieldedConcurrent = 1): {
-  concurrent: number;
-  order: IYieldedOrder;
-} {
+function asCountAndOrder(
+  arg: IYieldedConcurrent = 1,
+): Pick<SplitYieldedOptions, "concurrent" | "order"> {
   const pair: readonly unknown[] = Array.isArray(arg) ? arg : [arg];
   const [given, order] = pair as [number, IYieldedOrder?];
   if (order !== undefined && !YIELDED_ORDERS.includes(order)) {

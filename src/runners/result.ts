@@ -18,14 +18,15 @@ function assertIsWriteResult(
   result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
 ): asserts result is { value: IYieldedWrite } {
   if (isWriteResult(result)) return;
+  const got = result && (result.done ? "Done" : result.value.type);
   throw new Error(
-    `Expected result to be type: "WRITE" but was ${result ? (result?.done ? "Done" : result.value.type) : undefined} result instead`,
+    `Expected result to be type: "WRITE" but was ${got} result instead`,
   );
 }
 
 export function asWriteResult(
   result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
-): IteratorResult<IYieldedResult<unknown>> {
+): { value: IYieldedWrite } {
   assertIsWriteResult(result);
   return result;
 }

@@ -6,12 +6,9 @@ export function drop<T>(count: number): ICreateOperator<T> {
   const size = asCount("drop", count);
   return function initDrop() {
     return {
-      // It counts its items, which one copy does alone.
-      copies: 1,
+      copies: 1, // it counts its items, which one copy does alone
       run: async function* runDrop() {
-        let left = size;
-        // Counted before the read, so that copies drop the first ones read.
-        while (left-- > 0) yield { type: "READ" };
+        for (let left = size; left > 0; left--) yield { type: "READ" };
         while (true) {
           const data = yield { type: "READ" };
           yield { type: "WRITE", data };

@@ -3,171 +3,184 @@
 // `jobs[step][copy]` has a `PipelineJob` for each generator: the last
 // operator's copies first, and the source's one job at the end
 // (`createJobLanes`, below). A runner (the order's own:
-// `createOnePerStepRunner`, `createUnorderedRunner` or
-// `createManyPerStepRunner`) looks from the start for something to do, so
-// the job furthest down goes on first. While it waits for a call it made,
-// it does nothing else, so the number of runners is the limit of items in
-// work at once. A step whose copies are all done is taken out with all that
-// is above it, and the pipeline is done when every runner has returned.
+// `runOnePerStep`, `runUnordered` or
+// `runManyPerStep`) is a function that looks from the start for
+// something to do, so the job furthest down goes on first, and says what it
+// did. The pipeline calls it for each of its `concurrent` runners that is
+// free: one that made a call stays with it until it has answered, so the
+// number of runners is the limit of items in work at once.
+//
+// What the runners don't do is here: the waiting, giving the reader its
+// items, taking out the jobs that are done, and stopping. All that stops the
+// pipeline aborts one controller, `jobController`: a job that fails, an
+// error thrown in here, and the caller's signal. Its abort tells every
+// generator to return, and waits for none of them. A pipeline that ends
+// without it waits until every generator has returned.
 
-import { getAt, type NotEmptyArray, removeAt } from "../utils/array.ts";
-import { ignoreError } from "../utils/error.ts";
+import {
+  getAt,
+  getFirst,
+  getLast,
+  type NotEmptyArray,
+} from "../utils/array.ts";
+import { ignoreError, tryCatch } from "../utils/error.ts";
 import type { SplitYieldedOptions } from "./options.ts";
 import type { IYieldedOperator } from "../protocol.ts";
 import type { AnyIterator } from "./source.ts";
 import { PipelineJob } from "../runners/PipelineJob.ts";
-import { createManyPerStepRunner } from "../runners/createManyPerStepRunner.ts";
-import { createOneAtATimeRunner } from "../runners/createOneAtATimeRunner.ts";
-import { createOnePerStepRunner } from "../runners/createOnePerStepRunner.ts";
-import { createUnorderedRunner } from "../runners/createUnorderedRunner.ts";
+import { runManyPerStep } from "../runners/runManyPerStep.ts";
+import { runOneAtATime } from "../runners/runOneAtATime.ts";
+import { runOnePerStep } from "../runners/runOnePerStep.ts";
+import { runUnordered } from "../runners/runUnordered.ts";
+import { findJob, idle } from "../runners/runnerUtils.ts";
 import { assertIsIteratorResult } from "../utils/iterable.ts";
 
+const runners = {
+  "one-per-step": runOnePerStep,
+  "many-per-step": runManyPerStep,
+  unordered: runUnordered,
+};
+
 /**
- * The pipeline of every order: `concurrent` runners (the order's own) over
- * the same `jobs`, and the items they yield, as they come. Nothing runs
- * before the first read, which starts the jobs (`createJobLanes`).
+ * The pipeline of every order. Nothing runs before the first read, which
+ * makes the jobs (`createJobLanes`) and starts them (`startJobs`).
  *
- * Each time round, every runner with no call pending is called, and the
- * first call to answer ends the wait: what the runners have yielded by then
- * goes to the reader, and a runner that has returned is taken out. A call
- * stays in `pending` until it answers, so a slow runner is never called
- * twice, and its error is found by the wait of whichever round it comes in.
- * An abort ends the wait at once.
+ * Each time round it does one thing: it throws what stopped the pipeline,
+ * takes out a job that is done, lets a free runner do the first thing it
+ * can, or waits for a call to answer.
  */
 export async function* createPipelineGenerator(
   source: AnyIterator,
   options: SplitYieldedOptions,
 ): AsyncGenerator<unknown, undefined, void> {
+  const { signal, concurrent, order } = options;
+  const run = concurrent === 1 ? runOneAtATime : runners[order]; // one item at a time whatever the order: nothing runs beside it, so nothing goes on before it is asked
+
+  const jobController = new AbortController();
+  const stopped = jobController.signal;
+  let wake = (): void => undefined; // ends the wait at the end of the loop
+  const staying = new Set<PipelineJob>(); // the jobs whose call a runner stays with: one runner each
+  const onAnswer = (job: PipelineJob) => {
+    staying.delete(job); // its runner is free
+    wake();
+  };
+  const [jobs, thrown] = tryCatch(() =>
+    createJobLanes(source, options, jobController, onAnswer),
+  );
+  if (thrown) {
+    void closeSource(source).catch(ignoreError); // an operator failed as it was called: no generator has started, so the source is told here, and nothing waits for it
+    throw thrown.error;
+  }
+  const everyJob = jobs.flat(); // closing is for them all: the matrix loses the jobs that are done
   const aborted = Promise.withResolvers<never>();
-  const { signal } = options;
-  const onAbort = () => aborted.reject(signal.reason);
-  // Nobody may be waiting for it.
-  aborted.promise.catch(ignoreError);
+  aborted.promise.catch(ignoreError); // nobody may be waiting for it
+  stopped.addEventListener("abort", () => {
+    everyJob.forEach(PipelineJob.closeAtOnce); // every generator is told to return, and nothing waits for it
+    aborted.reject(stopped.reason.error);
+    wake();
+  });
+  const onAbort = () => jobController.abort({ error: signal.reason }); // an error goes in an object, so that a falsy one is an error too
   signal.addEventListener("abort", onAbort);
-  let generators: Array<AsyncGenerator<unknown, void, void>> = [];
-  let pending = new Map<AsyncGenerator, Promise<IteratorResult<unknown>>>();
-  let starting: Promise<NotEmptyArray<NotEmptyArray<PipelineJob>>> | undefined;
-  let failed = false;
 
   try {
-    starting = createJobLanes(source, options);
-    const jobs = await Promise.race([starting, aborted.promise]);
-    let createRunner: (
-      jobs: NotEmptyArray<NotEmptyArray<PipelineJob>>,
-    ) => AsyncGenerator;
-    switch (options.order) {
-      case "one-per-step": {
-        createRunner = createOnePerStepRunner;
-        break;
-      }
-      case "many-per-step": {
-        createRunner = createManyPerStepRunner;
-        break;
-      }
-      case "unordered": {
-        createRunner = createUnorderedRunner;
-      }
-    }
-    if (options.concurrent === 1) createRunner = createOneAtATimeRunner; // whatever the order: nothing runs beside it, so nothing goes on before it is asked
-    for (let i = 0; i < options.concurrent; i++) {
-      generators.push(createRunner(jobs));
-    }
+    await Promise.race([aborted.promise, startJobs(jobs, source, stopped)]); // the abort first: it wins when both have answered
+    for (;;) {
+      if (stopped.aborted) throw stopped.reason.error; // always looked for first: once the pipeline is stopped nothing goes on, and nothing more is given
 
-    const resolved: unknown[] = [];
-    while (generators.length) {
-      for (const generator of generators) {
-        if (pending.has(generator)) continue;
-        pending.set(
-          generator,
-          generator.next().then((result) => {
-            pending.delete(generator);
-            if (result.done) {
-              removeAt(generators, generators.indexOf(generator));
-            } else {
-              resolved.push(result.value);
-            }
-            return result;
-          }),
-        );
+      const done = findJob(jobs, PipelineJob.isDone);
+      if (done) {
+        await Promise.race([aborted.promise, takeOut(done, jobs)]); // nothing goes on before what is above it is closed
+        continue;
       }
-      await Promise.race([...pending.values(), aborted.promise]);
-      signal.throwIfAborted(); // a callback in another runner may have aborted since that answer: its item isn't given
-      while (resolved.length) yield resolved.shift(); // what comes while the reader holds an item goes to it too, before a runner is called again: that call may fail
+
+      const isRunnerFree = staying.size < concurrent;
+      const step = isRunnerFree && jobs.length ? run(jobs) : idle; // a free runner does the first thing it can
+      switch (step.type) {
+        case "WAIT":
+          staying.add(step.job);
+          break;
+        case "WRITE":
+          yield step.data;
+          if (stopped.aborted) break; // the pipeline stopped while the reader had the item
+          void step.job.next(); // the reader asked again: the last operator goes on
+          staying.add(step.job);
+          break;
+        case "IDLE":
+          if (!staying.size && !findJob(jobs, PipelineJob.isCalling)) return; // no runner stays with a call, and no job is in one: the pipeline is done
+          await new Promise<void>((resolve) => (wake = resolve)); // until a call has answered, or the pipeline is stopped
+      }
     }
   } catch (error) {
-    failed = true;
+    jobController.abort({ error }); // what is thrown in here stops the pipeline too
     throw error;
   } finally {
-    // Or a signal that lives on would keep the pipeline.
-    signal.removeEventListener("abort", onAbort);
-    // Every generator that is left is closed, the source's included. After
-    // an abort during `createJobLanes`, that is once the jobs have started.
-    const closing = starting?.then((jobs) =>
-      signal.aborted
-        ? jobs.flat().forEach(PipelineJob.closeAtOnce) // each is told at once: a callback may never answer
-        : PipelineJob.closeInOrder(jobs.flat()),
-    );
-    // After an abort nothing waits, for the jobs to start either.
-    if (signal.aborted) closing?.catch(ignoreError);
-    else if (failed) await closing?.catch(ignoreError); // the first error is the caller's, as in `for…of`: not the one of closing after it
-    else await closing;
+    signal.removeEventListener("abort", onAbort); // or a signal that lives on would keep the pipeline
+    if (!stopped.aborted) await PipelineJob.closeInOrder(everyJob); // with no error the pipeline ends once every generator has returned, and a return that fails is the caller's error
   }
 }
 
 /**
- * Calls every operator and starts its generators, at the first
- * read, each up to what it says first, and then reads the source's first
- * item. If an operator has returned at once, as `take(0)` does, or has
- * failed, nothing is read: the runners close what is above it.
+ * A job that is done ends its step, in every order: what is above it is
+ * closed first, and then it leaves the matrix.
+ */
+async function takeOut(done: PipelineJob, jobs: PipelineJob[][]) {
+  const above = jobs.splice(done.index + 1); // its step takes no more items, so what is above it isn't needed
+  await PipelineJob.closeInOrder(above.flat());
+  const copies = getAt(jobs, done.index);
+  copies.splice(copies.indexOf(done), 1);
+  if (!copies.length) jobs.pop(); // it was the last copy: its step goes too
+}
+
+/**
+ * Calls every operator and makes its generators, and the source's job. None
+ * of them has started.
  *
  * In "many-per-step" and "unordered" an operator has `concurrent`
  * generators, or fewer when it says so itself (its `copies`); in
- * "one-per-step" it has one
- * (`getOperatorJobCopiesCount`).
+ * "one-per-step" it has one (`getOperatorJobCopiesCount`).
  */
-async function createJobLanes(
+function createJobLanes(
   source: AnyIterator,
   options: SplitYieldedOptions,
-): Promise<NotEmptyArray<NotEmptyArray<PipelineJob>>> {
-  const matrix = createPipelineJobMatrix(options);
-  const operators = matrix.flat();
-  await Promise.all(operators.map((job) => job.next()));
-  // The last operator's first, so that a runner finds the job furthest down.
-  matrix.reverse();
-  const sourceJob = new PipelineJob(
-    matrix.length,
-    sourceToOperator(source),
-    true,
-  );
-  matrix.push([sourceJob]);
-  const failed = operators.some(PipelineJob.isThrown);
-  const wantsItems = !failed && !operators.some(PipelineJob.isDone);
-  if (wantsItems) await sourceJob.next();
-  else if (failed) await closeSource(source).catch(ignoreError); // the operator's error is the caller's: not the one of closing after it
-  else await source.return?.(); // its generator never starts, so it closes nothing
-  return matrix;
+  jobController: AbortController,
+  onAnswer: (job: PipelineJob) => void,
+): NotEmptyArray<NotEmptyArray<PipelineJob>> {
+  const lastStep = options.operators.length - 1;
+  const jobs = options.operators.map((init, i) => {
+    const { run, copies } = init();
+    const length = getOperatorJobCopiesCount(options, copies);
+    const createJob = () =>
+      new PipelineJob(lastStep - i, run(), jobController, onAnswer);
+    return Array.from({ length }, createJob);
+  });
+  jobs.reverse(); // the last operator's first, so that a runner finds the job furthest down
+  const read = sourceToOperator(source);
+  jobs.push([
+    new PipelineJob(jobs.length, read, jobController, onAnswer, true),
+  ]);
+  return jobs as NotEmptyArray<NotEmptyArray<PipelineJob>>;
+}
+
+/**
+ * Starts every operator's generators, at the first read, each up to what it
+ * says first, and then reads the source's first item. If an operator has
+ * returned at once, as `take(0)` does, nothing is read: the pipeline closes
+ * what is above it (`takeOut`).
+ */
+async function startJobs(
+  jobs: NotEmptyArray<NotEmptyArray<PipelineJob>>,
+  source: AnyIterator,
+  stopped: AbortSignal,
+) {
+  const operators = jobs.slice(0, -1).reverse().flat(); // the first operator starts first
+  await Promise.all(operators.map((job) => job.next())); // one that fails stops the pipeline
+  if (stopped.aborted) void closeSource(source).catch(ignoreError); // the source's generator never started, so it closes nothing: the source is told here, and nothing waits for it
+  else if (operators.some(PipelineJob.isDone)) await source.return?.(); // nothing is read, and its generator never starts
+  else await getFirst(getLast(jobs)).next();
 }
 
 async function closeSource(source: AnyIterator) {
   await source.return?.();
-}
-
-function createPipelineJobMatrix(
-  options: SplitYieldedOptions,
-): NotEmptyArray<NotEmptyArray<PipelineJob>> {
-  const depth = options.operators.length;
-  const jobs: PipelineJob[][] = new Array(depth);
-  for (let i = 0; i < depth; i++) {
-    const init = getAt(options.operators, i);
-    const { run, copies } = init();
-    const total = getOperatorJobCopiesCount(options, copies);
-    const job: PipelineJob[] = new Array(total);
-    for (let j = 0; j < total; j++) {
-      job[j] = new PipelineJob(depth - 1 - i, run());
-    }
-    jobs[i] = job;
-  }
-  return jobs as NotEmptyArray<NotEmptyArray<PipelineJob>>;
 }
 
 function getOperatorJobCopiesCount(
@@ -187,14 +200,13 @@ async function* sourceToOperator(
 ): IYieldedOperator<unknown> {
   let isOpen = false; // not while it reads: one that ends or fails by itself isn't closed, as `for…of` doesn't close it
   try {
-    let next = await iterator.next();
-    assertIsIteratorResult(next);
-    while (!next.done) {
+    for (;;) {
+      const next = await iterator.next();
+      assertIsIteratorResult(next);
+      if (next.done) return;
       isOpen = true;
       yield { type: "WRITE", data: await next.value };
       isOpen = false;
-      next = await iterator.next();
-      assertIsIteratorResult(next);
     }
   } finally {
     if (isOpen) await iterator.return?.();

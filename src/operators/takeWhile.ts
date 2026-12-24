@@ -22,12 +22,9 @@ export function takeWhile(
   assertIsCallback("takeWhile", "predicate", predicate);
   return function initTakeWhile() {
     return {
-      // It stops at the first item to fail, which one copy sees alone: no
-      // other copy may get past that item.
-      copies: 1,
+      copies: 1, // it stops at the first item to fail, which one copy sees alone: no other copy may get past that item
       run: async function* runTakeWhile() {
-        // In the generator: there is one copy of it.
-        let index = 0;
+        let index = 0; // in the generator: there is one copy of it
         while (true) {
           const data = yield { type: "READ" };
           if (!(await predicate(data, index++))) return;

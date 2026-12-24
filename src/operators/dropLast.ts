@@ -7,10 +7,9 @@ import type { ICreateOperator } from "../protocol.ts";
  */
 export function dropLast<T>(count: number): ICreateOperator<T> {
   const size = asCount("dropLast", count);
-  return function initDropLast() {
+  return function w() {
     return {
-      // It holds the last items, which one copy does alone.
-      copies: 1,
+      copies: 1, // it holds the last items, which one copy does alone
       run: async function* runDropLast() {
         const held: T[] = [];
         while (true) {

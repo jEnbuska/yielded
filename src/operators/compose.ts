@@ -11,7 +11,7 @@ export const composedParts = new WeakMap<
  * `Yielded.compose(…operators)`: an operator like any other from the
  * outside, made of several, which takes what the first of them takes and
  * gives what the last one gives. It is a name for them, and nothing else:
- * a pipeline runs it as its operators written out (`unpack`), so it has no
+ * a pipeline runs it as its operators written out (`unpackComposed`), so it has no
  * options. How many items are in work at once, and in which order, is the
  * pipeline's `concurrent`.
  */

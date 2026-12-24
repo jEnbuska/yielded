@@ -1,8 +1,8 @@
 // One generator of a running pipeline: an operator's, or the source's.
-import { doneResult, isDoneResult } from "../utils/iterable.ts";
+import { isDoneResult } from "../utils/iterable.ts";
 import { ignoreError } from "../utils/error.ts";
 import { asYieldedResult, isReadResult, isWriteResult } from "./result.ts";
-import { type IYieldedResult, type IYieldedOperator } from "../protocol.ts";
+import type { IYieldedResult, IYieldedOperator } from "../protocol.ts";
 
 /** One generator, with what it said last and its call that hasn't answered. */
 export class PipelineJob {
@@ -15,21 +15,24 @@ export class PipelineJob {
    * the source and waits to be read.
    */
   result?: IteratorResult<IYieldedResult<unknown>, void>;
-  /** What it failed with. */
-  error?: { reason: unknown };
   #promise?: Promise<void>;
   #generator: IYieldedOperator<any>;
-  #closed = false;
-  #closingAbove?: Promise<unknown>;
+  #closing?: Promise<void>;
+  #controller: AbortController;
+  #onAnswer: (job: PipelineJob) => void;
 
   constructor(
     index: number,
     generator: IYieldedOperator<any>,
+    controller: AbortController,
+    onAnswer: (job: PipelineJob) => void,
     isSource = false,
   ) {
     this.index = index;
     this.#generator = generator;
     this.isSource = isSource;
+    this.#controller = controller;
+    this.#onAnswer = onAnswer;
   }
 
   /** Its call that hasn't answered. */
@@ -47,21 +50,13 @@ export class PipelineJob {
     return (this.#promise = this.#call(this.#generator.return()));
   }
 
-  closeAbove(above: PipelineJob[]): Promise<void> {
-    const closing = PipelineJob.closeInOrder(above); // closing them is waited for
-    this.#closingAbove = closing;
-    return (this.#promise = this.#call(closing.then(doneResult))); // its own call: a close that fails is this job's failure, thrown once no item is ahead of it
-  }
-
-  /** Nobody needs what it has. Its closing is waited for, the source and an operator alike, so its error is not lost. */
-  close(): Promise<unknown> | undefined {
-    if (this.#closed) return undefined;
-    this.#closed = true;
-    return Promise.all([this.#closeOperator(), this.#closingAbove]); // with what it closed itself: a step further down that has enough too waits for that, and fails with it
+  /** Nobody needs what it has. */
+  close(): Promise<void> {
+    return (this.#closing ??= this.#closeGenerator()); // one close, whoever asks: each waits for the same one
   }
 
   /** In the middle of a call it closes once that has answered: the language queues the return behind it. */
-  async #closeOperator() {
+  async #closeGenerator() {
     for (;;) {
       const answer = await this.#generator.return(); // one that yields in a `finally` block takes more than one return
       if (answer.done) return;
@@ -69,8 +64,10 @@ export class PipelineJob {
   }
 
   /**
-   * Keeps what the generator answers, or what it failed with. An answer
-   * that is no READ, WRITE or end is its failure, a `TypeError`.
+   * Keeps what the generator answers. If it fails, the pipeline is stopped
+   * with its error. An answer that is no READ, WRITE or end is a failure
+   * too, a `TypeError`. Either way the pipeline is told that the call
+   * has answered.
    */
   async #call(
     answering: Promise<IteratorResult<IYieldedResult<unknown>, void>>,
@@ -78,18 +75,11 @@ export class PipelineJob {
     this.result = undefined;
     try {
       this.result = asYieldedResult(await answering);
-    } catch (error) {
-      this.error = { reason: error };
-    } finally {
-      // Also when it failed.
       this.#promise = undefined;
+    } catch (error) {
+      if (!this.#closing) this.#controller.abort({ error }); // one that fails after it was closed is nobody's error
     }
-  }
-
-  // What the runners ask about a job, or about what it said last.
-
-  static isThrown(job: PipelineJob) {
-    return !!job.error;
+    this.#onAnswer(this);
   }
 
   static isDone(job: PipelineJob): boolean {
@@ -104,12 +94,16 @@ export class PipelineJob {
   static isNotRead(job: PipelineJob): boolean {
     return !PipelineJob.isRead(job);
   }
-  static isIdle(job: PipelineJob): boolean {
-    return !job.result && !job.promise && !job.error; // its item is on the way to the reader, or it is the source waiting to be read
+  static isCalling(job: PipelineJob): boolean {
+    return !!job.promise;
   }
+  static isIdle(job: PipelineJob): boolean {
+    return !job.result && !job.promise; // its item is on the way to the reader, or it is the source waiting to be read
+  }
+
   /** Tells it to close and waits for nothing: its error is dropped. */
   static closeAtOnce(job: PipelineJob) {
-    job.close()?.catch(ignoreError);
+    job.close().catch(ignoreError);
   }
 
   /**
@@ -120,7 +114,7 @@ export class PipelineJob {
   static async closeInOrder(jobs: PipelineJob[]) {
     const errors: unknown[] = [];
     for (const job of jobs) {
-      await job.close()?.catch((error) => errors.push(error)); // the rest are closed too
+      await job.close().catch((error) => errors.push(error)); // the rest are closed too
     }
     if (errors.length) throw errors[0]; // the one nearest the reader is the caller's
   }

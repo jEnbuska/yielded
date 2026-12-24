@@ -69,9 +69,7 @@ export function flatMap<TIn, TOut>(
           const next = yield { type: "READ" };
           const answer = await mapper(next, index++);
           for await (const data of toAsyncIterable(answer)) {
-            // An item that is a Promise, which an async iterator made by
-            // hand can give too.
-            yield { type: "WRITE", data: await data };
+            yield { type: "WRITE", data: await data }; // an item can be a Promise: an async iterator made by hand can give one too
           }
         }
       },

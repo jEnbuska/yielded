@@ -36,23 +36,17 @@ import { ignoreError } from "../utils/error.ts";
  *
  * `createPipelineGenerator`, an async generator, is the pipeline, in every
  * order. Its first read calls every operator, starts their
- * generators and reads the source's first item (`createJobLanes`).
+ * generators and reads the source's first item (`createJobLanes`, `startJobs`).
  */
 export function createPipeline(
   source: IYieldedSource,
   ...rest: (ICreateOperator<any> | IYieldedOptions)[]
 ): IYieldedPipeline<unknown> {
   assertIsSource(source);
-  const { operators, concurrent, order, signal } = splitYieldedArgs(rest);
-
-  // Runners over one matrix of jobs (createPipelineGenerator.ts).
+  const options = splitYieldedArgs(rest);
+  const { signal } = options;
   const opened = asOpenSource(source);
-  const generator = createPipelineGenerator(opened, {
-    operators,
-    concurrent,
-    order,
-    signal,
-  });
+  const generator = createPipelineGenerator(opened, options);
   let isUnread = true;
   const close = async () => {
     const closeHere = isUnread; // a generator that was never read has no `finally` block to run
