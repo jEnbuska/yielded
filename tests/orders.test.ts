@@ -966,6 +966,101 @@ describe("an operator that returns, in the orders where nothing overtakes", () =
   });
 });
 
+describe("an operator of the caller's own that returns once its copies have been given two items", () => {
+  /** Notes in `events` each item a copy of it is given, and when the copy with the second item returns. */
+  const returnAfterTwoOperator =
+    (events: string[], maxConcurrent?: number): ICreateOperator<number> =>
+    () => {
+      let given = 0;
+      return {
+        maxConcurrent,
+        run: async function* () {
+          while (true) {
+            const item = yield { type: "READ" };
+            events.push(`given ${item}`);
+            const isSecond = ++given === 2;
+            yield { type: "WRITE", data: item };
+            if (!isSecond) continue;
+            events.push("returned");
+            return;
+          }
+        },
+      };
+    };
+  const givenAfterItReturned = (events: string[]) =>
+    events.slice(events.indexOf("returned") + 1);
+
+  describe("with one generator, it is given no item after it has returned", () => {
+    test("one item at a time", async () => {
+      const events: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const result = Yielded(source, returnAfterTwoOperator(events));
+      expect(await result.toArray()).toEqual([1, 2]);
+      expect(givenAfterItReturned(events)).toEqual([]);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const events: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const result = Yielded(source, returnAfterTwoOperator(events), {
+        concurrent: [3, "one-per-step"],
+      });
+      expect(await result.toArray()).toEqual([1, 2]);
+      expect(givenAfterItReturned(events)).toEqual([]);
+      expect(log.closed).toBe(true);
+    });
+  });
+
+  describe("with three copies, one more item reaches another copy before the pipeline has heard of the return", () => {
+    test("with concurrent 3 in many-per-step", async () => {
+      const events: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const result = Yielded(source, returnAfterTwoOperator(events), {
+        concurrent: 3,
+      });
+      expect(await result.toArray()).toEqual([1, 2, 3]);
+      expect(givenAfterItReturned(events)).toEqual(["given 3"]);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const events: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const result = Yielded(source, returnAfterTwoOperator(events), {
+        concurrent: [3, "unordered"],
+      });
+      expect(await result.toArray()).toEqual([1, 2, 3]);
+      expect(givenAfterItReturned(events)).toEqual(["given 3"]);
+      expect(log.closed).toBe(true);
+    });
+  });
+
+  describe("with maxConcurrent 1, it is given no item after it has returned", () => {
+    test("with concurrent 3 in many-per-step", async () => {
+      const events: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const result = Yielded(source, returnAfterTwoOperator(events, 1), {
+        concurrent: 3,
+      });
+      expect(await result.toArray()).toEqual([1, 2]);
+      expect(givenAfterItReturned(events)).toEqual([]);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const events: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const result = Yielded(source, returnAfterTwoOperator(events, 1), {
+        concurrent: [3, "unordered"],
+      });
+      expect(await result.toArray()).toEqual([1, 2]);
+      expect(givenAfterItReturned(events)).toEqual([]);
+      expect(log.closed).toBe(true);
+    });
+  });
+});
+
 describe('order: "many-per-step"', () => {
   test("has several items in one operator, and none goes on before an earlier one", async () => {
     const log: string[] = [];
