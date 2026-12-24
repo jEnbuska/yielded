@@ -1995,38 +1995,491 @@ describe("errors reach the caller, and the source is closed", () => {
       expect(await pipeline.toArray()).toEqual([1]);
     });
   });
+
+  describe("an async generator source has run its finally blocks before the pipeline answers, as natively", () => {
+    /** Gives 1, 2 and 3 in three nested `try` blocks, whose `finally` blocks each take 5 ms. */
+    async function* nestedBlocksSource(ran: string[]) {
+      try {
+        try {
+          try {
+            yield 1;
+            yield 2;
+            yield 3;
+          } finally {
+            await later(undefined, 5);
+            ran.push("inner");
+          }
+        } finally {
+          await later(undefined, 5);
+          ran.push("middle");
+        }
+      } finally {
+        await later(undefined, 5);
+        ran.push("outer");
+      }
+    }
+    /** Gives 1, 2 and 3 through three generators that call each other, each with a `finally` block that takes 5 ms. */
+    async function* nestedCallsSource(ran: string[]) {
+      async function* innermost() {
+        try {
+          yield 1;
+          yield 2;
+          yield 3;
+        } finally {
+          await later(undefined, 5);
+          ran.push("innermost generator");
+        }
+      }
+      async function* middle() {
+        try {
+          yield* innermost(); // one generator hands over to another
+        } finally {
+          await later(undefined, 5);
+          ran.push("middle generator");
+        }
+      }
+      try {
+        for await (const item of middle()) yield item; // and one reads another in a loop of its own
+      } finally {
+        await later(undefined, 5);
+        ran.push("outer generator");
+      }
+    }
+    const fail = () => {
+      throw error;
+    };
+    /**
+     * What `for await` does with a body that fails, written out: it returns
+     * the iterator, waits for that, drops what the return throws, and only
+     * then throws the body's error.
+     */
+    const readByHand = async (
+      source: AsyncIterable<number>,
+      body: (item: number) => unknown,
+    ) => {
+      const iterator = source[Symbol.asyncIterator]();
+      while (true) {
+        const next = await iterator.next();
+        if (next.done) return;
+        try {
+          await body(next.value);
+        } catch (failure) {
+          await iterator.return?.().catch(() => undefined);
+          throw failure;
+        }
+      }
+    };
+
+    describe("nested try blocks, after a callback has thrown", () => {
+      test("natively, with for await", async () => {
+        const ran: string[] = [];
+        const reading = (async () => {
+          for await (const _item of nestedBlocksSource(ran)) fail();
+        })();
+        await expect(reading).rejects.toBe(error);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("natively, with what for await does written out in a while loop", async () => {
+        const ran: string[] = [];
+        const reading = readByHand(nestedBlocksSource(ran), fail);
+        await expect(reading).rejects.toBe(error);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, one item at a time", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.map(fail));
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, with concurrent 3 in one-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.map(fail), {
+          concurrent: [3, "one-per-step"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, with concurrent 3 in many-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.map(fail), {
+          concurrent: 3,
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, with concurrent 3 in unordered", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.map(fail), {
+          concurrent: [3, "unordered"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+    });
+
+    describe("generators that call each other, after a callback has thrown", () => {
+      test("natively, with for await", async () => {
+        const ran: string[] = [];
+        const reading = (async () => {
+          for await (const _item of nestedCallsSource(ran)) fail();
+        })();
+        await expect(reading).rejects.toBe(error);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("natively, with what for await does written out in a while loop", async () => {
+        const ran: string[] = [];
+        const reading = readByHand(nestedCallsSource(ran), fail);
+        await expect(reading).rejects.toBe(error);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, one item at a time", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.map(fail));
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, with concurrent 3 in one-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.map(fail), {
+          concurrent: [3, "one-per-step"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, with concurrent 3 in many-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.map(fail), {
+          concurrent: 3,
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, with concurrent 3 in unordered", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.map(fail), {
+          concurrent: [3, "unordered"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+    });
+
+    describe("nested try blocks, when two items are enough", () => {
+      test("natively, with for await", async () => {
+        const ran: string[] = [];
+        const seen: number[] = [];
+        for await (const item of nestedBlocksSource(ran)) {
+          seen.push(item);
+          if (seen.length === 2) break;
+        }
+        expect(seen).toEqual([1, 2]);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("natively, with what for await does written out in a while loop", async () => {
+        const ran: string[] = [];
+        const seen: number[] = [];
+        const iterator = nestedBlocksSource(ran)[Symbol.asyncIterator]();
+        while (seen.length < 2) {
+          const next = await iterator.next();
+          if (next.done) break;
+          seen.push(next.value);
+        }
+        await iterator.return(undefined); // a loop that is left returns the iterator, and waits for that
+        expect(seen).toEqual([1, 2]);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, one item at a time", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.take(2));
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, with concurrent 3 in one-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.take(2), {
+          concurrent: [3, "one-per-step"],
+        });
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, with concurrent 3 in many-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.take(2), {
+          concurrent: 3,
+        });
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+
+      test("in Yielded, with concurrent 3 in unordered", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedBlocksSource(ran), Yielded.take(2), {
+          concurrent: [3, "unordered"],
+        });
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual(["inner", "middle", "outer"]);
+      });
+    });
+
+    describe("generators that call each other, when two items are enough", () => {
+      test("natively, with for await", async () => {
+        const ran: string[] = [];
+        const seen: number[] = [];
+        for await (const item of nestedCallsSource(ran)) {
+          seen.push(item);
+          if (seen.length === 2) break;
+        }
+        expect(seen).toEqual([1, 2]);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("natively, with what for await does written out in a while loop", async () => {
+        const ran: string[] = [];
+        const seen: number[] = [];
+        const iterator = nestedCallsSource(ran)[Symbol.asyncIterator]();
+        while (seen.length < 2) {
+          const next = await iterator.next();
+          if (next.done) break;
+          seen.push(next.value);
+        }
+        await iterator.return(undefined); // a loop that is left returns the iterator, and waits for that
+        expect(seen).toEqual([1, 2]);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, one item at a time", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.take(2));
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, with concurrent 3 in one-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.take(2), {
+          concurrent: [3, "one-per-step"],
+        });
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, with concurrent 3 in many-per-step", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.take(2), {
+          concurrent: 3,
+        });
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+
+      test("in Yielded, with concurrent 3 in unordered", async () => {
+        const ran: string[] = [];
+        const pipeline = Yielded(nestedCallsSource(ran), Yielded.take(2), {
+          concurrent: [3, "unordered"],
+        });
+        expect(await pipeline.toArray()).toEqual([1, 2]);
+        expect(ran).toEqual([
+          "innermost generator",
+          "middle generator",
+          "outer generator",
+        ]);
+      });
+    });
+  });
+
+  describe("after a callback has thrown, flatMap's inner iterator has closed before the source is told to return, as natively", () => {
+    /** Gives 1, 2, 3 and so on, and notes when it is closed. */
+    function* endlessSource(closed: string[]) {
+      let n = 0;
+      try {
+        while (true) yield ++n;
+      } finally {
+        closed.push("source");
+      }
+    }
+    /** For 2 it gives 20 and 21, and takes 5 ms to close. */
+    const slowlyClosingInner = (closed: string[]) =>
+      async function* inner(n: number) {
+        try {
+          yield n * 10;
+          yield n * 10 + 1;
+        } finally {
+          await later(undefined, 5);
+          closed.push(`inner ${n}`);
+        }
+      };
+    const failAt20 = (n: number) => {
+      if (n === 20) throw error; // the first item of the second inner
+      return n;
+    };
+
+    test("natively, with generators that read each other, read in a while loop", async () => {
+      const closed: string[] = [];
+      const inner = slowlyClosingInner(closed);
+      async function* flatMapped() {
+        for (const n of endlessSource(closed)) {
+          for await (const item of inner(n)) yield item;
+        }
+      }
+      async function* mapped() {
+        for await (const item of flatMapped()) yield failAt20(item);
+      }
+      const iterator = mapped();
+      const reading = (async () => {
+        while (!(await iterator.next()).done);
+      })();
+      await expect(reading).rejects.toBe(error);
+      expect(closed).toEqual(["inner 1", "inner 2", "source"]);
+    });
+
+    test("in Yielded, one item at a time", async () => {
+      const closed: string[] = [];
+      const pipeline = Yielded(
+        endlessSource(closed),
+        Yielded.flatMap(slowlyClosingInner(closed)),
+        Yielded.map(failAt20),
+      );
+      await expect(pipeline.toArray()).rejects.toBe(error);
+      expect(closed).toEqual(["inner 1", "inner 2", "source"]);
+    });
+
+    test("in Yielded, with concurrent 3 in one-per-step: the source is the last to close", async () => {
+      const closed: string[] = [];
+      const pipeline = Yielded(
+        endlessSource(closed),
+        Yielded.flatMap(slowlyClosingInner(closed)),
+        Yielded.map(failAt20),
+        { concurrent: [3, "one-per-step"] },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(error);
+      expect(closed.at(-1)).toBe("source");
+      expect(closed).toContain("inner 2");
+    });
+
+    test("in Yielded, with concurrent 3 in many-per-step: the source is the last to close", async () => {
+      const closed: string[] = [];
+      const pipeline = Yielded(
+        endlessSource(closed),
+        Yielded.flatMap(slowlyClosingInner(closed)),
+        Yielded.map(failAt20),
+        { concurrent: 3 },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(error);
+      expect(closed.at(-1)).toBe("source");
+      expect(closed).toContain("inner 2");
+    });
+
+    test("in Yielded, with concurrent 3 in unordered: the source is the last to close", async () => {
+      const closed: string[] = [];
+      const pipeline = Yielded(
+        endlessSource(closed),
+        Yielded.flatMap(slowlyClosingInner(closed)),
+        Yielded.map(failAt20),
+        { concurrent: [3, "unordered"] },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(error);
+      expect(closed.at(-1)).toBe("source");
+      expect(closed).toContain("inner 2");
+    });
+  });
 });
 
 describe("every generator is told to return", () => {
-  describe("an error tells them all, and waits for none of them", () => {
+  describe("an error tells them all, and comes once each has returned, as natively", () => {
     test("one item at a time", async () => {
       const failure = new Error("item 2");
-      const neverCloses = () => new Promise<never>(() => undefined);
+      const closed: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed.push("above");
+      };
       const returned: string[] = [];
       const { source, log } = tracked(range(Infinity));
       const pipeline = Yielded(
         source,
-        noting<number>("above", returned, neverCloses),
+        noting<number>("above", returned, closesSlowly),
         Yielded.map(async (n) => {
           if (n === 2) throw failure;
           return n;
         }),
         noting<number>("below", returned),
       );
-      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
-      await later(undefined, 5);
+      await expect(pipeline.toArray()).rejects.toBe(failure);
+      expect(closed).toEqual(["above"]); // the error came once "above" had finished closing
       expect(returned.toSorted()).toEqual(["above", "below"]);
       expect(log.closed).toBe(true);
     });
 
     test("with concurrent 3 in one-per-step", async () => {
       const failure = new Error("item 2");
-      const neverCloses = () => new Promise<never>(() => undefined);
+      const closed: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed.push("above");
+      };
       const returned: string[] = [];
       const { source, log } = tracked(range(Infinity));
       const pipeline = Yielded(
         source,
-        noting<number>("above", returned, neverCloses),
+        noting<number>("above", returned, closesSlowly),
         Yielded.map(async (n) => {
           if (n === 2) throw failure;
           return n;
@@ -2034,20 +2487,24 @@ describe("every generator is told to return", () => {
         noting<number>("below", returned),
         { concurrent: [3, "one-per-step"] },
       );
-      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
-      await later(undefined, 5);
+      await expect(pipeline.toArray()).rejects.toBe(failure);
+      expect(closed).toEqual(["above"]); // the error came once "above" had finished closing
       expect(returned.toSorted()).toEqual(["above", "below"]);
       expect(log.closed).toBe(true);
     });
 
     test("with concurrent 3 in many-per-step", async () => {
       const failure = new Error("item 2");
-      const neverCloses = () => new Promise<never>(() => undefined);
+      const closed: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed.push("above");
+      };
       const returned: string[] = [];
       const { source, log } = tracked(range(Infinity));
       const pipeline = Yielded(
         source,
-        noting<number>("above", returned, neverCloses),
+        noting<number>("above", returned, closesSlowly),
         Yielded.map(async (n) => {
           if (n === 2) throw failure;
           return n;
@@ -2055,20 +2512,24 @@ describe("every generator is told to return", () => {
         noting<number>("below", returned),
         { concurrent: 3 },
       );
-      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
-      await later(undefined, 5);
+      await expect(pipeline.toArray()).rejects.toBe(failure);
+      expect(closed).toEqual(["above"]); // the error came once "above" had finished closing
       expect(returned.toSorted()).toEqual(["above", "below"]);
       expect(log.closed).toBe(true);
     });
 
     test("with concurrent 3 in unordered", async () => {
       const failure = new Error("item 2");
-      const neverCloses = () => new Promise<never>(() => undefined);
+      const closed: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed.push("above");
+      };
       const returned: string[] = [];
       const { source, log } = tracked(range(Infinity));
       const pipeline = Yielded(
         source,
-        noting<number>("above", returned, neverCloses),
+        noting<number>("above", returned, closesSlowly),
         Yielded.map(async (n) => {
           if (n === 2) throw failure;
           return n;
@@ -2076,10 +2537,92 @@ describe("every generator is told to return", () => {
         noting<number>("below", returned),
         { concurrent: [3, "unordered"] },
       );
-      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
-      await later(undefined, 5);
+      await expect(pipeline.toArray()).rejects.toBe(failure);
+      expect(closed).toEqual(["above"]); // the error came once "above" had finished closing
       expect(returned.toSorted()).toEqual(["above", "below"]);
       expect(log.closed).toBe(true);
+    });
+  });
+
+  describe("the caller's abort ends the wait for them at once, also after an error", () => {
+    test("one item at a time", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const controller = new AbortController();
+      const pipeline = Yielded(
+        range(Infinity),
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        { signal: controller.signal },
+      );
+      const reading = pipeline.toArray();
+      await later(undefined, 10); // "above" is told to return by now, and never finishes
+      controller.abort(new Error("abort"));
+      await expect(reading).rejects.toBe(failure); // the first error stays
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const controller = new AbortController();
+      const pipeline = Yielded(
+        range(Infinity),
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        { signal: controller.signal, concurrent: [3, "one-per-step"] },
+      );
+      const reading = pipeline.toArray();
+      await later(undefined, 10); // "above" is told to return by now, and never finishes
+      controller.abort(new Error("abort"));
+      await expect(reading).rejects.toBe(failure); // the first error stays
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const controller = new AbortController();
+      const pipeline = Yielded(
+        range(Infinity),
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        { signal: controller.signal, concurrent: 3 },
+      );
+      const reading = pipeline.toArray();
+      await later(undefined, 10); // "above" is told to return by now, and never finishes
+      controller.abort(new Error("abort"));
+      await expect(reading).rejects.toBe(failure); // the first error stays
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const controller = new AbortController();
+      const pipeline = Yielded(
+        range(Infinity),
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        { signal: controller.signal, concurrent: [3, "unordered"] },
+      );
+      const reading = pipeline.toArray();
+      await later(undefined, 10); // "above" is told to return by now, and never finishes
+      controller.abort(new Error("abort"));
+      await expect(reading).rejects.toBe(failure); // the first error stays
     });
   });
 

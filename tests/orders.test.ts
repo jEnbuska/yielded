@@ -108,7 +108,7 @@ describe("the orders that keep the source's order", () => {
         return n;
       });
 
-    test("concurrent 3 in many-per-step stops at once: the earlier item is not given, and the source is closed", async () => {
+    test("concurrent 3 in many-per-step gives the error once the earlier item's callback has ended: that item is not given, and the source is closed", async () => {
       const { source, log } = trackedAsync([1, 2, 3, 4, 5, 6, 7, 8]);
       const ended: number[] = [];
       const pipeline = Yielded(
@@ -120,13 +120,12 @@ describe("the orders that keep the source's order", () => {
         },
       );
       expect(await givenBefore(error, pipeline)).toEqual([]); // item 1 was in the second callback when item 2 failed
-      expect(ended).toEqual([]); // and the read didn't wait for that callback
-      await later(undefined, 5);
+      expect(ended).toEqual([1]); // the error waited for that callback, as it waits for everything to close
       expect(log.closed).toBe(true);
       expect(log.reads).toBeLessThan(8);
     });
 
-    test("concurrent 3 in one-per-step stops at once: the earlier item is not given, and the source is closed", async () => {
+    test("concurrent 3 in one-per-step gives the error once the earlier item's callback has ended: that item is not given, and the source is closed", async () => {
       const { source, log } = trackedAsync([1, 2, 3, 4, 5, 6, 7, 8]);
       const ended: number[] = [];
       const pipeline = Yielded(
@@ -138,8 +137,7 @@ describe("the orders that keep the source's order", () => {
         },
       );
       expect(await givenBefore(error, pipeline)).toEqual([]); // item 1 was in the second callback when item 2 failed
-      expect(ended).toEqual([]); // and the read didn't wait for that callback
-      await later(undefined, 5);
+      expect(ended).toEqual([1]); // the error waited for that callback, as it waits for everything to close
       expect(log.closed).toBe(true);
       expect(log.reads).toBeLessThan(8);
     });
