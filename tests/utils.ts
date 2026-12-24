@@ -72,20 +72,23 @@ export const inAnyOrder = (items: unknown[]) =>
 
 type ILog = { reads: number; closed: boolean };
 
+/** 1, 2, 3 and so on up to `count`: `range(Infinity)` has no end. */
+export function* range(count: number) {
+  for (let n = 1; n <= count; n++) yield n;
+}
+
 /**
- * A sync source that counts its reads and tells when it's closed, over
- * `items` or, without them, over 1, 2, 3, … without end.
+ * A sync source over `items` that counts its reads and tells when it's
+ * closed: `tracked(range(Infinity))` is 1, 2, 3 and so on without end.
  */
-export function tracked<T = number>(items?: Iterable<T>) {
+export function tracked<T>(items: Iterable<T>) {
   const log: ILog = { reads: 0, closed: false };
   const source = (function* () {
     try {
-      if (items) {
-        for (const item of items) {
-          log.reads++;
-          yield item;
-        }
-      } else while (true) yield ++log.reads as T;
+      for (const item of items) {
+        log.reads++;
+        yield item;
+      }
     } finally {
       log.closed = true;
     }
@@ -94,16 +97,14 @@ export function tracked<T = number>(items?: Iterable<T>) {
 }
 
 /** The async counterpart of `tracked`. */
-export function trackedAsync<T = number>(items?: Iterable<T>) {
+export function trackedAsync<T>(items: Iterable<T>) {
   const log: ILog = { reads: 0, closed: false };
   const source = (async function* () {
     try {
-      if (items) {
-        for (const item of items) {
-          log.reads++;
-          yield item;
-        }
-      } else while (true) yield ++log.reads as T;
+      for (const item of items) {
+        log.reads++;
+        yield item;
+      }
     } finally {
       log.closed = true;
     }
@@ -152,6 +153,32 @@ export function gathered<T>(): ICreateOperator<T, T[]> {
           if (--copies === 0 && held.length > 0) {
             yield { type: "WRITE", data: held };
           }
+        }
+      },
+    };
+  };
+}
+
+/**
+ * One of the caller's own operators that gives each item on as it is, and
+ * writes its `name` to `returned` when it is told to return. Its `finally`
+ * block then takes as long as `closing()` does. It has one copy, whatever
+ * the order.
+ */
+export function noting<T>(
+  name: string,
+  returned: string[],
+  closing: () => Promise<unknown> = async () => undefined,
+): ICreateOperator<T, T> {
+  return function initNoting() {
+    return {
+      copies: 1,
+      run: async function* runNoting() {
+        try {
+          while (true) yield { type: "WRITE", data: yield { type: "READ" } };
+        } finally {
+          returned.push(name);
+          await closing();
         }
       },
     };

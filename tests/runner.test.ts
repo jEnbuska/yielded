@@ -4,7 +4,14 @@ import {
   type ICreateOperator,
   type IYieldedOperator,
 } from "../src/index.ts";
-import { later, traced, tracked, trackedAsync } from "./utils.ts";
+import {
+  later,
+  noting,
+  range,
+  traced,
+  tracked,
+  trackedAsync,
+} from "./utils.ts";
 
 // What the runner itself decides: what it reads, awaits and closes, what its
 // source can be, where errors go, and what the pipeline it returns is.
@@ -93,7 +100,7 @@ describe("the source", () => {
 
 describe("the runner reads only what the last operator needs", () => {
   test("nothing is read, and no callback called, before a resolver asks", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const calls: number[] = [];
     const pipeline = Yielded(
       source,
@@ -106,7 +113,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("take(0) reads nothing", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     expect(await Yielded(source, Yielded.take(0)).toArray()).toEqual([]);
     expect(log.reads).toBe(0);
   });
@@ -127,14 +134,8 @@ describe("the runner reads only what the last operator needs", () => {
     expect(log).toEqual({ reads: 0, returns: 1 });
   });
 
-  test.each([
-    {},
-    { concurrent: 3 },
-    { concurrent: [3, "one-per-step"] },
-    { concurrent: [3, "unordered"] },
-  ] as const)(
-    "take(0) opens the source, reads nothing and returns it, with %j",
-    async (options) => {
+  describe("take(0) opens the source, reads nothing and returns it", () => {
+    const openCountingSource = () => {
       const log = { opens: 0, reads: 0, returns: 0 };
       const source: Iterable<number> = {
         [Symbol.iterator]() {
@@ -148,16 +149,56 @@ describe("the runner reads only what the last operator needs", () => {
           };
         },
       };
+      return { source, log };
+    };
+
+    test("one item at a time", async () => {
+      const { source, log } = openCountingSource();
       const result = Yielded(
         source,
         Yielded.map((n) => n),
         Yielded.take(0),
-        options,
       );
       expect(await result.toArray()).toEqual([]);
       expect(log).toEqual({ opens: 1, reads: 0, returns: 1 });
-    },
-  );
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const { source, log } = openCountingSource();
+      const result = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(0),
+        { concurrent: [3, "one-per-step"] },
+      );
+      expect(await result.toArray()).toEqual([]);
+      expect(log).toEqual({ opens: 1, reads: 0, returns: 1 });
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const { source, log } = openCountingSource();
+      const result = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(0),
+        { concurrent: 3 },
+      );
+      expect(await result.toArray()).toEqual([]);
+      expect(log).toEqual({ opens: 1, reads: 0, returns: 1 });
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const { source, log } = openCountingSource();
+      const result = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(0),
+        { concurrent: [3, "unordered"] },
+      );
+      expect(await result.toArray()).toEqual([]);
+      expect(log).toEqual({ opens: 1, reads: 0, returns: 1 });
+    });
+  });
 
   test("take(0) waits for a source that takes its time to close", async () => {
     const log = { reads: 0, closed: false };
@@ -179,7 +220,7 @@ describe("the runner reads only what the last operator needs", () => {
   test("a source with no items still lets an operator give something at the end", async () => {
     // The end needs no runner, but what this one gives then is an item
     // for the next operator, which is a call a runner makes.
-    const total: ICreateOperator<number> = () => ({
+    const sumOperator: ICreateOperator<number> = () => ({
       run: async function* () {
         let sum = 0;
         try {
@@ -189,24 +230,24 @@ describe("the runner reads only what the last operator needs", () => {
         }
       },
     });
-    const none: number[] = [];
+    const noItems: number[] = [];
     expect(
       await Yielded(
-        none,
-        total,
+        noItems,
+        sumOperator,
         Yielded.map((n) => n + 1),
       ).toArray(),
     ).toEqual([1]);
     expect(
       await Yielded(
-        none,
+        noItems,
         Yielded.map((n) => n + 1),
       ).toArray(),
     ).toEqual([]);
   });
 
   test("a take(0) leaves no work: nothing is read", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const trace: string[] = [];
     const pipeline = Yielded(
       source,
@@ -230,13 +271,13 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("take(2) reads two items and closes the source", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     expect(await Yielded(source, Yielded.take(2)).toArray()).toEqual([1, 2]);
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
   test("one value goes down the pipeline at a time", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const trace: string[] = [];
     const pipeline = Yielded(
       source,
@@ -289,7 +330,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("after return() nothing is read", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const pipeline = Yielded(
       source,
       Yielded.map((n) => n),
@@ -300,7 +341,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("takeWhile reads up to the item that stops it and closes the source", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const result = await Yielded(
       source,
       Yielded.takeWhile((n) => n < 3),
@@ -310,7 +351,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("an operator before the one that stops reads no further", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const mapped: number[] = [];
     const result = await Yielded(
       source,
@@ -324,7 +365,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("after a map that gives Promises, take(2) reads two items and closes the source", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const result = Yielded(
       source,
       Yielded.map((n) => later(n)),
@@ -335,7 +376,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("flatMap gives its items one at a time, and a stop closes what it was reading", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const inner = { closed: false };
     const thrice = function* (n: number) {
       try {
@@ -353,7 +394,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("flatMap closes an async generator it was reading when a step after it stops", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const inner = { closed: 0 };
     const thrice = async function* (n: number) {
       try {
@@ -372,7 +413,7 @@ describe("the runner reads only what the last operator needs", () => {
   });
 
   test("dropLast holds its count back, so it reads that far ahead", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const result = Yielded(source, Yielded.dropLast(2), Yielded.take(1));
     expect(await result.toArray()).toEqual([1]);
     expect(log).toEqual({ reads: 3, closed: true });
@@ -451,7 +492,7 @@ describe("a Promise is awaited before the next operator reads it", () => {
 
 describe("errors reach the caller, and the source is closed", () => {
   const error = new Error("callback");
-  const failAt =
+  const failAtIndex =
     (at: number) =>
     <T>(item: T, index: number) => {
       if (index === at) throw error;
@@ -459,28 +500,120 @@ describe("errors reach the caller, and the source is closed", () => {
     };
 
   test("a callback that throws, over a sync source", async () => {
-    const { source, log } = tracked();
-    const pipeline = Yielded(source, Yielded.map(failAt(1)));
+    const { source, log } = tracked(range(Infinity));
+    const pipeline = Yielded(source, Yielded.map(failAtIndex(1)));
     await expect(pipeline.toArray()).rejects.toBe(error);
     expect(log).toEqual({ reads: 2, closed: true });
     expect(await pipeline.toArray()).toEqual([]);
   });
 
   test("a callback that throws, over an async source", async () => {
-    const { source, log } = trackedAsync();
-    const pipeline = Yielded(source, Yielded.map(failAt(1)));
+    const { source, log } = trackedAsync(range(Infinity));
+    const pipeline = Yielded(source, Yielded.map(failAtIndex(1)));
     await expect(pipeline.toArray()).rejects.toBe(error);
     expect(log).toEqual({ reads: 2, closed: true });
   });
 
-  test.each([
-    [{ concurrent: [3, "one-per-step"] }],
-    [{ concurrent: 3 }],
-    [{ concurrent: [3, "unordered"] }],
-    [{ concurrent: [5, "unordered"] }],
-  ] as const)(
-    "the reader gets every item that is ready before a callback's error, with %j",
-    async (options) => {
+  describe("an operator that fails at the first read", () => {
+    const countedIncrementSource = () => {
+      const log = { reads: 0, returns: 0 };
+      const source: IterableIterator<number> = {
+        next: () => ({ done: false, value: ++log.reads }),
+        return() {
+          log.returns++;
+          return { done: true, value: undefined };
+        },
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+      return { source, log };
+    };
+    const fail = () => {
+      throw error;
+    };
+    const throwsInItsGenerator = () => ({
+      run: async function* (): IYieldedOperator<number> {
+        fail();
+        yield { type: "READ" };
+      },
+    });
+    const throwsWhenCalled = (): { run: () => IYieldedOperator<number> } =>
+      fail();
+
+    describe("one that throws at the start of its generator has the source returned", () => {
+      test("one item at a time", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsInItsGenerator);
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsInItsGenerator, {
+          concurrent: [3, "one-per-step"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsInItsGenerator, {
+          concurrent: 3,
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsInItsGenerator, {
+          concurrent: [3, "unordered"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+    });
+
+    describe("one that throws when it is called, before it has a generator, has the source returned as well", () => {
+      test("one item at a time", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsWhenCalled);
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsWhenCalled, {
+          concurrent: [3, "one-per-step"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsWhenCalled, { concurrent: 3 });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const { source, log } = countedIncrementSource();
+        const pipeline = Yielded(source, throwsWhenCalled, {
+          concurrent: [3, "unordered"],
+        });
+        await expect(pipeline.toArray()).rejects.toBe(error);
+        expect(log).toEqual({ reads: 0, returns: 1 });
+      });
+    });
+  });
+
+  describe("the reader gets every item that is ready before a callback's error", () => {
+    test("with concurrent 3 in one-per-step", async () => {
       const pipeline = Yielded(
         [1, 2],
         Yielded.flatMap((n) => [n, n + 100]),
@@ -492,7 +625,7 @@ describe("errors reach the caller, and the source is closed", () => {
             : n,
         ),
         Yielded.map((n) => n),
-        options,
+        { concurrent: [3, "one-per-step"] },
       );
       const seen: number[] = [];
       const reading = (async () => {
@@ -500,17 +633,77 @@ describe("errors reach the caller, and the source is closed", () => {
       })();
       await expect(reading).rejects.toBe(error);
       expect(seen.toSorted((a, b) => a - b)).toEqual([1, 2, 101]);
-    },
-  );
+    });
 
-  test.each([
-    [{}],
-    [{ concurrent: [3, "one-per-step"] }],
-    [{ concurrent: 3 }],
-    [{ concurrent: [3, "unordered"] }],
-  ] as const)(
-    "a pipeline that has enough ends once its source is closed, with %j",
-    async (options) => {
+    test("with concurrent 3 in many-per-step", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap((n) => [n, n + 100]),
+        Yielded.map((n) =>
+          n === 102
+            ? later(n, 5).then(() => {
+                throw error;
+              })
+            : n,
+        ),
+        Yielded.map((n) => n),
+        { concurrent: 3 },
+      );
+      const seen: number[] = [];
+      const reading = (async () => {
+        for await (const item of pipeline) seen.push(item);
+      })();
+      await expect(reading).rejects.toBe(error);
+      expect(seen.toSorted((a, b) => a - b)).toEqual([1, 2, 101]);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap((n) => [n, n + 100]),
+        Yielded.map((n) =>
+          n === 102
+            ? later(n, 5).then(() => {
+                throw error;
+              })
+            : n,
+        ),
+        Yielded.map((n) => n),
+        { concurrent: [3, "unordered"] },
+      );
+      const seen: number[] = [];
+      const reading = (async () => {
+        for await (const item of pipeline) seen.push(item);
+      })();
+      await expect(reading).rejects.toBe(error);
+      expect(seen.toSorted((a, b) => a - b)).toEqual([1, 2, 101]);
+    });
+
+    test("with concurrent 5 in unordered", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap((n) => [n, n + 100]),
+        Yielded.map((n) =>
+          n === 102
+            ? later(n, 5).then(() => {
+                throw error;
+              })
+            : n,
+        ),
+        Yielded.map((n) => n),
+        { concurrent: [5, "unordered"] },
+      );
+      const seen: number[] = [];
+      const reading = (async () => {
+        for await (const item of pipeline) seen.push(item);
+      })();
+      await expect(reading).rejects.toBe(error);
+      expect(seen.toSorted((a, b) => a - b)).toEqual([1, 2, 101]);
+    });
+  });
+
+  describe("a pipeline that has enough ends once its source is closed", () => {
+    test("one item at a time", async () => {
       const log: string[] = [];
       const source = (async function* () {
         try {
@@ -523,42 +716,149 @@ describe("errors reach the caller, and the source is closed", () => {
         source,
         Yielded.map((n) => n),
         Yielded.take(1),
-        options,
       );
       await expect(pipeline.toArray()).resolves.toEqual([1]);
       expect(log).toEqual(["closed"]);
-    },
-  );
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const log: string[] = [];
+      const source = (async function* () {
+        try {
+          for (let n = 1; ; n++) yield await later(n, 5);
+        } finally {
+          log.push("closed");
+        }
+      })();
+      const pipeline = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(1),
+        { concurrent: [3, "one-per-step"] },
+      );
+      await expect(pipeline.toArray()).resolves.toEqual([1]);
+      expect(log).toEqual(["closed"]);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const log: string[] = [];
+      const source = (async function* () {
+        try {
+          for (let n = 1; ; n++) yield await later(n, 5);
+        } finally {
+          log.push("closed");
+        }
+      })();
+      const pipeline = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(1),
+        { concurrent: 3 },
+      );
+      await expect(pipeline.toArray()).resolves.toEqual([1]);
+      expect(log).toEqual(["closed"]);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const log: string[] = [];
+      const source = (async function* () {
+        try {
+          for (let n = 1; ; n++) yield await later(n, 5);
+        } finally {
+          log.push("closed");
+        }
+      })();
+      const pipeline = Yielded(
+        source,
+        Yielded.map((n) => n),
+        Yielded.take(1),
+        { concurrent: [3, "unordered"] },
+      );
+      await expect(pipeline.toArray()).resolves.toEqual([1]);
+      expect(log).toEqual(["closed"]);
+    });
+  });
 
   describe("a source whose return() throws", () => {
     const closeError = new Error("return");
-    const failing = () => ({
-      next: () => ({ done: false as const, value: 1 }),
-      return(): never {
-        throw closeError;
-      },
-      [Symbol.iterator]() {
-        return this;
-      },
-    });
+    const unclosableIncrementSource = () => {
+      let n = 0;
+      return {
+        next: () => ({ done: false as const, value: ++n }), // 1, 2, 3 and so on
+        return(): never {
+          throw closeError;
+        },
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+    };
     const fail = () => {
       throw error;
     };
+    const givenBeforeTheError = async <T>(pipeline: AsyncIterable<T>) => {
+      const seen: T[] = [];
+      const reading = (async () => {
+        for await (const item of pipeline) seen.push(item);
+      })();
+      await expect(reading).rejects.toBe(closeError); // the source's error ends the reading
+      return seen;
+    };
 
-    test.each([
-      [{}],
-      [{ concurrent: [3, "one-per-step"] }],
-      [{ concurrent: 3 }],
-      [{ concurrent: [3, "unordered"] }],
-    ] as const)(
-      "after a callback has thrown, the callback's error stays, with %j",
-      async (options) => {
-        const native = () => Iterator.from(failing()).map(fail).toArray();
+    describe("after a callback has thrown, the callback's error stays", () => {
+      test("one item at a time", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource()).map(fail).toArray();
         expect(native).toThrow(error);
-        const pipeline = Yielded(failing(), Yielded.map(fail), options);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.map(fail),
+        );
         await expect(pipeline.toArray()).rejects.toBe(error);
-      },
-    );
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource()).map(fail).toArray();
+        expect(native).toThrow(error);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.map(fail),
+          {
+            concurrent: [3, "one-per-step"],
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource()).map(fail).toArray();
+        expect(native).toThrow(error);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.map(fail),
+          {
+            concurrent: 3,
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource()).map(fail).toArray();
+        expect(native).toThrow(error);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.map(fail),
+          {
+            concurrent: [3, "unordered"],
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+    });
 
     test("after a callback has thrown, over an async source", async () => {
       const source = {
@@ -574,135 +874,341 @@ describe("errors reach the caller, and the source is closed", () => {
       await expect(pipeline.toArray()).rejects.toBe(error);
     });
 
-    test.each([
-      [{}],
-      [{ concurrent: [3, "one-per-step"] }],
-      [{ concurrent: 3 }],
-      [{ concurrent: [3, "unordered"] }],
-    ] as const)(
-      "after an operator has thrown at its start, the operator's error stays, with %j",
-      async (options) => {
-        const refusing = () => ({
+    describe("after an operator has thrown at its start, the operator's error stays", () => {
+      test("one item at a time", async () => {
+        const throwingOperator = () => ({
           run: async function* (): IYieldedOperator<number> {
             fail();
             yield { type: "READ" };
           },
         });
-        const pipeline = Yielded(failing(), refusing, options);
+        const pipeline = Yielded(unclosableIncrementSource(), throwingOperator);
         await expect(pipeline.toArray()).rejects.toBe(error);
-      },
-    );
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const throwingOperator = () => ({
+          run: async function* (): IYieldedOperator<number> {
+            fail();
+            yield { type: "READ" };
+          },
+        });
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          throwingOperator,
+          {
+            concurrent: [3, "one-per-step"],
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const throwingOperator = () => ({
+          run: async function* (): IYieldedOperator<number> {
+            fail();
+            yield { type: "READ" };
+          },
+        });
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          throwingOperator,
+          { concurrent: 3 },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const throwingOperator = () => ({
+          run: async function* (): IYieldedOperator<number> {
+            fail();
+            yield { type: "READ" };
+          },
+        });
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          throwingOperator,
+          {
+            concurrent: [3, "unordered"],
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(error);
+      });
+    });
 
     test("when an operator needs no item at all, that error is the caller's", async () => {
-      const native = () => Iterator.from(failing()).take(0).toArray();
+      const native = () =>
+        Iterator.from(unclosableIncrementSource()).take(0).toArray();
       expect(native).toThrow(closeError);
-      const pipeline = Yielded(failing(), Yielded.take(0));
+      const pipeline = Yielded(unclosableIncrementSource(), Yielded.take(0));
       await expect(pipeline.toArray()).rejects.toBe(closeError);
     });
 
-    describe.each([
-      [{}],
-      [{ concurrent: [3, "one-per-step"] }],
-      [{ concurrent: 3 }],
-      [{ concurrent: [3, "unordered"] }],
-    ] as const)("after a step has had enough, with %j", (options) => {
-      test("a callback that throws on its last item is the caller's error", async () => {
-        const native = () =>
-          Iterator.from(failing()).take(1).map(fail).toArray();
-        expect(native).toThrow(error);
-        const pipeline = Yielded(
-          failing(),
-          Yielded.take(1),
-          Yielded.map(fail),
-          options,
-        );
-        await expect(pipeline.toArray()).rejects.toBe(error);
+    describe("after a step has had enough", () => {
+      describe("a callback that throws on its last item is the caller's error", () => {
+        test("one item at a time", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .take(1)
+              .map(fail)
+              .toArray();
+          expect(native).toThrow(error);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(fail),
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .take(1)
+              .map(fail)
+              .toArray();
+          expect(native).toThrow(error);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(fail),
+            { concurrent: [3, "one-per-step"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .take(1)
+              .map(fail)
+              .toArray();
+          expect(native).toThrow(error);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(fail),
+            { concurrent: 3 },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .take(1)
+              .map(fail)
+              .toArray();
+          expect(native).toThrow(error);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(fail),
+            { concurrent: [3, "unordered"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
       });
 
-      test("a callback that rejects later on its last item is the caller's error", async () => {
-        const pipeline = Yielded(
-          failing(),
-          Yielded.take(1),
-          Yielded.map(() => later(undefined, 5).then(fail)),
-          options,
-        );
-        await expect(pipeline.toArray()).rejects.toBe(error);
+      describe("of that error and a callback that rejects later on its last item, the first is the caller's", () => {
+        test("one item at a time: the callback's error, for the source is closed only when the reader asks again", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(() => later(undefined, 5).then(fail)),
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error); // one item at a time closes the source when the reader asks again, after the callback
+        });
+
+        test("with concurrent 3 in one-per-step: the source's error", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(() => later(undefined, 5).then(fail)),
+            { concurrent: [3, "one-per-step"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError); // `take(1)` closes the source as soon as its item is taken
+        });
+
+        test("with concurrent 3 in many-per-step: the source's error", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(() => later(undefined, 5).then(fail)),
+            { concurrent: 3 },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError); // `take(1)` closes the source as soon as its item is taken
+        });
+
+        test("with concurrent 3 in unordered: the source's error", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map(() => later(undefined, 5).then(fail)),
+            { concurrent: [3, "unordered"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError); // `take(1)` closes the source as soon as its item is taken
+        });
       });
 
-      test("the reader gets the last item before that error", async () => {
-        const pipeline = Yielded(
-          failing(),
-          Yielded.take(1),
-          Yielded.map((n) => later(n * 10, 5)),
-          options,
-        );
-        const seen: number[] = [];
-        const reading = (async () => {
-          for await (const item of pipeline) seen.push(item);
-        })();
-        await expect(reading).rejects.toBe(closeError);
-        expect(seen).toEqual([10]);
+      describe("that error stops the pipeline at once: the last item, still in its callback", () => {
+        test("one item at a time: it is given first, for the source is closed only when the reader asks again", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map((n) => later(n * 10, 5)),
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([10]); // one item at a time closes the source when the reader asks again, after item 10
+        });
+
+        test("with concurrent 3 in one-per-step: it is not given", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map((n) => later(n * 10, 5)),
+            { concurrent: [3, "one-per-step"] },
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]); // `take(1)` closes the source as soon as its item is taken
+        });
+
+        test("with concurrent 3 in many-per-step: it is not given", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map((n) => later(n * 10, 5)),
+            { concurrent: 3 },
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]); // `take(1)` closes the source as soon as its item is taken
+        });
+
+        test("with concurrent 3 in unordered: it is not given", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(1),
+            Yielded.map((n) => later(n * 10, 5)),
+            { concurrent: [3, "unordered"] },
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]); // `take(1)` closes the source as soon as its item is taken
+        });
       });
 
-      test("no end is told after it: an operator that holds items gives none", async () => {
-        const pipeline = Yielded(
-          failing(),
-          Yielded.take(2),
-          Yielded.batch(() => true),
-          options,
-        );
-        const seen: number[][] = [];
-        const reading = (async () => {
-          for await (const group of pipeline) seen.push(group);
-        })();
-        await expect(reading).rejects.toBe(closeError);
-        expect(seen).toEqual([]);
+      describe("no end is told after it: an operator that holds items gives none", () => {
+        test("one item at a time", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(2),
+            Yielded.batch(() => true),
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(2),
+            Yielded.batch(() => true),
+            { concurrent: [3, "one-per-step"] },
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(2),
+            Yielded.batch(() => true),
+            { concurrent: 3 },
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.take(2),
+            Yielded.batch(() => true),
+            { concurrent: [3, "unordered"] },
+          );
+          expect(await givenBeforeTheError(pipeline)).toEqual([]);
+        });
       });
     });
 
-    test.each([
-      [{ concurrent: [2, "one-per-step"] }],
-      [{ concurrent: 2 }],
-      [{ concurrent: [2, "unordered"] }],
-      [{ concurrent: [5, "unordered"] }],
-    ] as const)(
-      "the reader gets every item that is ready before that error, with %j",
-      async (options) => {
+    // `take(2)` closes the source once it has its two items. One item at a
+    // time that is when it is asked for a third, as natively. With more at
+    // once it goes on as soon as its second item is taken, so the source's
+    // error stops the pipeline while that item is still on its way.
+    describe("that error stops the pipeline at once: what is given before it", () => {
+      test("natively what both items give is given first", () => {
+        const native = Iterator.from(unclosableIncrementSource())
+          .take(2)
+          .flatMap((n) => [n, n + 100])
+          .map((n) => n);
+        const seen: number[] = [];
+        const reading = () => {
+          for (const item of native) seen.push(item);
+        };
+        expect(reading).toThrow(closeError);
+        expect(seen).toEqual([1, 101, 2, 102]);
+      });
+
+      test("one item at a time gives what both items give, as natively", async () => {
         const pipeline = Yielded(
-          failing(),
+          unclosableIncrementSource(),
           Yielded.take(2),
           Yielded.flatMap((n) => [n, n + 100]),
           Yielded.map((n) => n),
-          options,
         );
-        const seen: number[] = [];
-        const reading = (async () => {
-          for await (const item of pipeline) seen.push(item);
-        })();
-        await expect(reading).rejects.toBe(closeError);
-        expect(seen.toSorted((a, b) => a - b)).toEqual([1, 1, 101, 101]);
-      },
-    );
+        expect(await givenBeforeTheError(pipeline)).toEqual([1, 101, 2, 102]);
+      });
 
-    describe.each([
-      [{}],
-      [{ concurrent: [3, "one-per-step"] }],
-      [{ concurrent: 3 }],
-      [{ concurrent: [3, "unordered"] }],
-    ] as const)("while the next item is being read, with %j", (options) => {
-      const counting = () => {
-        let count = 0;
-        return {
-          next: () => ({ done: false as const, value: ++count }),
-          return(): never {
-            throw closeError;
-          },
-          [Symbol.iterator]() {
-            return this;
-          },
-        };
-      };
-      const slow = () => {
+      test("concurrent 2 in one-per-step gives what the first item gives, and nothing of the second", async () => {
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(2),
+          Yielded.flatMap((n) => [n, n + 100]),
+          Yielded.map((n) => n),
+          { concurrent: [2, "one-per-step"] },
+        );
+        expect(await givenBeforeTheError(pipeline)).toEqual([1, 101]);
+      });
+
+      test("concurrent 2 in many-per-step gives the first of what the first item gives, and nothing of the second", async () => {
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(2),
+          Yielded.flatMap((n) => [n, n + 100]),
+          Yielded.map((n) => n),
+          { concurrent: 2 },
+        );
+        expect(await givenBeforeTheError(pipeline)).toEqual([1]);
+      });
+
+      test("concurrent 2 in unordered gives the first of what the first item gives, and nothing of the second", async () => {
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(2),
+          Yielded.flatMap((n) => [n, n + 100]),
+          Yielded.map((n) => n),
+          { concurrent: [2, "unordered"] },
+        );
+        expect(await givenBeforeTheError(pipeline)).toEqual([1]);
+      });
+
+      test("concurrent 5 in unordered gives the first of what the first item gives, and nothing of the second", async () => {
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(2),
+          Yielded.flatMap((n) => [n, n + 100]),
+          Yielded.map((n) => n),
+          { concurrent: [5, "unordered"] },
+        );
+        expect(await givenBeforeTheError(pipeline)).toEqual([1]);
+      });
+    });
+
+    describe("while the next item is being read", () => {
+      const slowUnclosableSource = () => {
         let count = 0;
         return {
           next: () => later({ done: false as const, value: ++count }, 5),
@@ -713,86 +1219,304 @@ describe("errors reach the caller, and the source is closed", () => {
         };
       };
 
-      test("a step that has enough gives that error, as natively", async () => {
-        const native = () =>
-          Iterator.from(counting())
-            .map((n) => n)
-            .take(1)
-            .toArray();
-        expect(native).toThrow(closeError);
-        const pipeline = Yielded(
-          counting(),
-          Yielded.map((n) => n),
-          Yielded.take(1),
-          options,
-        );
-        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      describe("a step that has enough gives that error, as natively", () => {
+        test("one item at a time", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .map((n) => n)
+              .take(1)
+              .toArray();
+          expect(native).toThrow(closeError);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .map((n) => n)
+              .take(1)
+              .toArray();
+          expect(native).toThrow(closeError);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+            { concurrent: [3, "one-per-step"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .map((n) => n)
+              .take(1)
+              .toArray();
+          expect(native).toThrow(closeError);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+            { concurrent: 3 },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource())
+              .map((n) => n)
+              .take(1)
+              .toArray();
+          expect(native).toThrow(closeError);
+          const pipeline = Yielded(
+            unclosableIncrementSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+            { concurrent: [3, "unordered"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
       });
 
-      test("a step that has enough gives that error, over an async source", async () => {
-        const pipeline = Yielded(
-          slow(),
-          Yielded.map((n) => n),
-          Yielded.take(1),
-          options,
-        );
-        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      describe("a step that has enough gives that error, over an async source", () => {
+        test("one item at a time", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+            { concurrent: [3, "one-per-step"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+            { concurrent: 3 },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => n),
+            Yielded.take(1),
+            { concurrent: [3, "unordered"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(closeError);
+        });
       });
 
-      test("a resolver that leaves early gives that error, as natively", async () => {
-        const native = () => Iterator.from(counting()).find((n) => n === 2);
-        expect(native).toThrow(closeError);
-        const found = Yielded(counting(), options).find((n) => n === 2);
-        await expect(found).rejects.toBe(closeError);
+      describe("a resolver that leaves early gives that error, as natively", () => {
+        test("one item at a time", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource()).find((n) => n === 2);
+          expect(native).toThrow(closeError);
+          const found = Yielded(unclosableIncrementSource()).find(
+            (n) => n === 2,
+          );
+          await expect(found).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource()).find((n) => n === 2);
+          expect(native).toThrow(closeError);
+          const found = Yielded(unclosableIncrementSource(), {
+            concurrent: [3, "one-per-step"],
+          }).find((n) => n === 2);
+          await expect(found).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource()).find((n) => n === 2);
+          expect(native).toThrow(closeError);
+          const found = Yielded(unclosableIncrementSource(), {
+            concurrent: 3,
+          }).find((n) => n === 2);
+          await expect(found).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const native = () =>
+            Iterator.from(unclosableIncrementSource()).find((n) => n === 2);
+          expect(native).toThrow(closeError);
+          const found = Yielded(unclosableIncrementSource(), {
+            concurrent: [3, "unordered"],
+          }).find((n) => n === 2);
+          await expect(found).rejects.toBe(closeError);
+        });
       });
 
-      test("a resolver that leaves early gives that error, over an async source", async () => {
-        const found = Yielded(slow(), options).find((n) => n === 2);
-        await expect(found).rejects.toBe(closeError);
+      describe("a resolver that leaves early gives that error, over an async source", () => {
+        test("one item at a time", async () => {
+          const found = Yielded(slowUnclosableSource()).find((n) => n === 2);
+          await expect(found).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const found = Yielded(slowUnclosableSource(), {
+            concurrent: [3, "one-per-step"],
+          }).find((n) => n === 2);
+          await expect(found).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const found = Yielded(slowUnclosableSource(), { concurrent: 3 }).find(
+            (n) => n === 2,
+          );
+          await expect(found).rejects.toBe(closeError);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const found = Yielded(slowUnclosableSource(), {
+            concurrent: [3, "unordered"],
+          }).find((n) => n === 2);
+          await expect(found).rejects.toBe(closeError);
+        });
       });
 
-      test("a callback's error stays, over an async source", async () => {
-        const pipeline = Yielded(
-          slow(),
-          Yielded.map((n) => (n === 2 ? fail() : n)),
-          options,
-        );
-        await expect(pipeline.toArray()).rejects.toBe(error);
+      describe("a callback's error stays, over an async source", () => {
+        test("one item at a time", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => (n === 2 ? fail() : n)),
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => (n === 2 ? fail() : n)),
+            { concurrent: [3, "one-per-step"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => (n === 2 ? fail() : n)),
+            { concurrent: 3 },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const pipeline = Yielded(
+            slowUnclosableSource(),
+            Yielded.map((n) => (n === 2 ? fail() : n)),
+            { concurrent: [3, "unordered"] },
+          );
+          await expect(pipeline.toArray()).rejects.toBe(error);
+        });
       });
     });
 
-    test.each([
-      [{}],
-      [{ concurrent: [3, "one-per-step"] }],
-      [{ concurrent: 3 }],
-      [{ concurrent: [3, "unordered"] }],
-    ] as const)(
-      "a step further down that has enough too doesn't hide that error, with %j",
-      async (options) => {
+    describe("a step further down that has enough too doesn't hide that error", () => {
+      test("one item at a time", async () => {
         const native = () =>
-          Iterator.from(failing()).take(5).drop(1).take(3).toArray();
+          Iterator.from(unclosableIncrementSource())
+            .take(5)
+            .drop(1)
+            .take(3)
+            .toArray();
         expect(native).toThrow(closeError);
         const pipeline = Yielded(
-          failing(),
+          unclosableIncrementSource(),
           Yielded.take(5),
           Yielded.dropLast(1),
           Yielded.take(3),
-          options,
         );
         await expect(pipeline.toArray()).rejects.toBe(closeError);
-      },
-    );
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource())
+            .take(5)
+            .drop(1)
+            .take(3)
+            .toArray();
+        expect(native).toThrow(closeError);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(5),
+          Yielded.dropLast(1),
+          Yielded.take(3),
+          { concurrent: [3, "one-per-step"] },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource())
+            .take(5)
+            .drop(1)
+            .take(3)
+            .toArray();
+        expect(native).toThrow(closeError);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(5),
+          Yielded.dropLast(1),
+          Yielded.take(3),
+          { concurrent: 3 },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const native = () =>
+          Iterator.from(unclosableIncrementSource())
+            .take(5)
+            .drop(1)
+            .take(3)
+            .toArray();
+        expect(native).toThrow(closeError);
+        const pipeline = Yielded(
+          unclosableIncrementSource(),
+          Yielded.take(5),
+          Yielded.dropLast(1),
+          Yielded.take(3),
+          { concurrent: [3, "unordered"] },
+        );
+        await expect(pipeline.toArray()).rejects.toBe(closeError);
+      });
+    });
 
     test("when the pipeline ends by itself, that error is the caller's", async () => {
-      const native = () => Iterator.from(failing()).take(1).toArray();
+      const native = () =>
+        Iterator.from(unclosableIncrementSource()).take(1).toArray();
       expect(native).toThrow(closeError);
-      const pipeline = Yielded(failing(), Yielded.take(1));
+      const pipeline = Yielded(unclosableIncrementSource(), Yielded.take(1));
       await expect(pipeline.toArray()).rejects.toBe(closeError);
     });
   });
 
   test("a Promise that rejects where an operator writes it", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const pipeline = Yielded(
       source,
       Yielded.map((n) => (n === 2 ? Promise.reject(error) : later(n))),
@@ -803,7 +1527,7 @@ describe("errors reach the caller, and the source is closed", () => {
 
   test("a source that throws: the error is the caller's, and operators are closed", async () => {
     const operator = { closed: false };
-    const closing = () => ({
+    const closeNotingOperator = () => ({
       run: async function* (): IYieldedOperator<number> {
         try {
           while (true) {
@@ -815,11 +1539,13 @@ describe("errors reach the caller, and the source is closed", () => {
         }
       },
     });
-    const failing = (function* () {
+    const throwingSource = (function* () {
       yield 1;
       throw error;
     })();
-    await expect(Yielded(failing, closing).toArray()).rejects.toBe(error);
+    await expect(
+      Yielded(throwingSource, closeNotingOperator).toArray(),
+    ).rejects.toBe(error);
     expect(operator.closed).toBe(true);
   });
 
@@ -827,7 +1553,7 @@ describe("errors reach the caller, and the source is closed", () => {
     const throwUndefined = () => {
       throw undefined;
     };
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const pipeline = Yielded(source, Yielded.map(throwUndefined));
     await expect(pipeline.toArray()).rejects.toBeUndefined();
     expect(log.closed).toBe(true);
@@ -837,6 +1563,345 @@ describe("errors reach the caller, and the source is closed", () => {
         Yielded.map(() => Promise.reject(undefined)),
       ).toArray(),
     ).rejects.toBeUndefined();
+  });
+});
+
+describe("every generator is told to return", () => {
+  describe("an error tells them all, and waits for none of them", () => {
+    test("one item at a time", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(
+        source,
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        noting<number>("below", returned),
+      );
+      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
+      await later(undefined, 5);
+      expect(returned.toSorted()).toEqual(["above", "below"]);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(
+        source,
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        noting<number>("below", returned),
+        { concurrent: [3, "one-per-step"] },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
+      await later(undefined, 5);
+      expect(returned.toSorted()).toEqual(["above", "below"]);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(
+        source,
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        noting<number>("below", returned),
+        { concurrent: 3 },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
+      await later(undefined, 5);
+      expect(returned.toSorted()).toEqual(["above", "below"]);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const failure = new Error("item 2");
+      const neverCloses = () => new Promise<never>(() => undefined);
+      const returned: string[] = [];
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(
+        source,
+        noting<number>("above", returned, neverCloses),
+        Yielded.map(async (n) => {
+          if (n === 2) throw failure;
+          return n;
+        }),
+        noting<number>("below", returned),
+        { concurrent: [3, "unordered"] },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(failure); // though "above" never finishes closing
+      await later(undefined, 5);
+      expect(returned.toSorted()).toEqual(["above", "below"]);
+      expect(log.closed).toBe(true);
+    });
+  });
+
+  describe("a pipeline that ends without an error waits until each has returned", () => {
+    test("one item at a time", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("slow", [], closesSlowly),
+        Yielded.take(2),
+      );
+      expect(await pipeline.toArray()).toEqual([1, 2]);
+      expect(closed).toBe(true);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("slow", [], closesSlowly),
+        Yielded.take(2),
+        { concurrent: [3, "one-per-step"] },
+      );
+      expect(await pipeline.toArray()).toEqual([1, 2]);
+      expect(closed).toBe(true);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("slow", [], closesSlowly),
+        Yielded.take(2),
+        { concurrent: 3 },
+      );
+      expect(await pipeline.toArray()).toEqual([1, 2]);
+      expect(closed).toBe(true);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("slow", [], closesSlowly),
+        Yielded.take(2),
+        { concurrent: [3, "unordered"] },
+      );
+      expect(await pipeline.toArray()).toEqual([1, 2]);
+      expect(closed).toBe(true);
+    });
+  });
+
+  describe("a step that has enough closes what is above it before the step below it is told the end", () => {
+    test("one item at a time", async () => {
+      const returned: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        returned.push("above is closed");
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("above", returned, closesSlowly),
+        Yielded.take(1),
+        noting<number>("below", returned),
+      );
+      expect(await pipeline.toArray()).toEqual([1]);
+      expect(returned).toEqual(["above", "above is closed", "below"]); // as `Iterator.from(…)` closes its helpers
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const returned: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        returned.push("above is closed");
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("above", returned, closesSlowly),
+        Yielded.take(1),
+        noting<number>("below", returned),
+        { concurrent: [3, "one-per-step"] },
+      );
+      expect(await pipeline.toArray()).toEqual([1]);
+      expect(returned).toEqual(["above", "above is closed", "below"]); // as `Iterator.from(…)` closes its helpers
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const returned: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        returned.push("above is closed");
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("above", returned, closesSlowly),
+        Yielded.take(1),
+        noting<number>("below", returned),
+        { concurrent: 3 },
+      );
+      expect(await pipeline.toArray()).toEqual([1]);
+      expect(returned).toEqual(["above", "above is closed", "below"]); // as `Iterator.from(…)` closes its helpers
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const returned: string[] = [];
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        returned.push("above is closed");
+      };
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("above", returned, closesSlowly),
+        Yielded.take(1),
+        noting<number>("below", returned),
+        { concurrent: [3, "unordered"] },
+      );
+      expect(await pipeline.toArray()).toEqual([1]);
+      expect(returned).toEqual(["above", "above is closed", "below"]); // as `Iterator.from(…)` closes its helpers
+    });
+  });
+
+  describe("and a return that fails is then the caller's error", () => {
+    test("one item at a time", async () => {
+      const closeFailure = new Error("close");
+      const failsToClose = () => Promise.reject(closeFailure);
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("bad", [], failsToClose),
+        Yielded.take(2),
+      );
+      await expect(pipeline.toArray()).rejects.toBe(closeFailure);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const closeFailure = new Error("close");
+      const failsToClose = () => Promise.reject(closeFailure);
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("bad", [], failsToClose),
+        Yielded.take(2),
+        { concurrent: [3, "one-per-step"] },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(closeFailure);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const closeFailure = new Error("close");
+      const failsToClose = () => Promise.reject(closeFailure);
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("bad", [], failsToClose),
+        Yielded.take(2),
+        { concurrent: 3 },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(closeFailure);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const closeFailure = new Error("close");
+      const failsToClose = () => Promise.reject(closeFailure);
+      const pipeline = Yielded(
+        tracked(range(Infinity)).source,
+        noting<number>("bad", [], failsToClose),
+        Yielded.take(2),
+        { concurrent: [3, "unordered"] },
+      );
+      await expect(pipeline.toArray()).rejects.toBe(closeFailure);
+    });
+  });
+
+  describe("the reader's return() waits for one that was told the end already", () => {
+    test("one item at a time", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        [1],
+        noting<number>("slow", [], closesSlowly),
+        Yielded.map((n) => later(n, 10)),
+      );
+      expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+      await pipeline.return();
+      expect(closed).toBe(true);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        [1],
+        noting<number>("slow", [], closesSlowly),
+        Yielded.map((n) => later(n, 10)),
+        { concurrent: [3, "one-per-step"] },
+      );
+      expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+      await pipeline.return();
+      expect(closed).toBe(true);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        [1],
+        noting<number>("slow", [], closesSlowly),
+        Yielded.map((n) => later(n, 10)),
+        { concurrent: 3 },
+      );
+      expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+      await pipeline.return();
+      expect(closed).toBe(true);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      let closed = false;
+      const closesSlowly = async () => {
+        await later(undefined, 20);
+        closed = true;
+      };
+      const pipeline = Yielded(
+        [1],
+        noting<number>("slow", [], closesSlowly),
+        Yielded.map((n) => later(n, 10)),
+        { concurrent: [3, "unordered"] },
+      );
+      expect(await pipeline.next()).toEqual({ done: false, value: 1 });
+      await pipeline.return();
+      expect(closed).toBe(true);
+    });
   });
 });
 
@@ -990,7 +2055,7 @@ describe("an operator", () => {
         },
       })) as unknown as ICreateOperator<number>;
     const message = "READ or WRITE message, but got undefined";
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     const alone = Yielded(source, bare("alone"));
     expect(await alone.next()).toEqual({ done: false, value: 1 });
     await expect(alone.next()).rejects.toThrow(message);
@@ -1037,19 +2102,19 @@ describe("a pipeline is its own async iterator", () => {
   });
 
   test("return(), a break and disposing close the source", async () => {
-    const returned = trackedAsync();
+    const returned = trackedAsync(range(Infinity));
     const pipeline = Yielded(returned.source, Yielded.drop(0));
     await pipeline.next();
     expect(await pipeline.return()).toEqual({ done: true, value: undefined });
     expect(returned.log.closed).toBe(true);
 
-    const broken = trackedAsync();
+    const broken = trackedAsync(range(Infinity));
     for await (const n of Yielded(broken.source)) {
       if (n === 2) break;
     }
     expect(broken.log).toEqual({ reads: 2, closed: true });
 
-    const disposed = trackedAsync();
+    const disposed = trackedAsync(range(Infinity));
     {
       await using scoped = Yielded(disposed.source);
       await scoped.next();
@@ -1059,7 +2124,7 @@ describe("a pipeline is its own async iterator", () => {
 
   describe("return() on a pipeline that was never read", () => {
     const double = (n: number) => n * 2;
-    const counted = (close: () => void = () => {}) => {
+    const closeCountingSource = (close: () => void = () => {}) => {
       const log = { reads: 0, closes: 0 };
       const source: IterableIterator<number, undefined> = {
         next: () => ({ done: false as const, value: ++log.reads }),
@@ -1076,13 +2141,13 @@ describe("a pipeline is its own async iterator", () => {
     };
 
     test("closes the source once, however many times it is called", async () => {
-      const native = counted();
+      const native = closeCountingSource();
       const helper = Iterator.from(native.source).map(double);
       helper.return?.();
       helper.return?.();
       expect(native.log.closes).toBe(1);
 
-      const { source, log } = counted();
+      const { source, log } = closeCountingSource();
       const pipeline = Yielded(source, Yielded.map(double));
       await pipeline.return();
       await pipeline.return();
@@ -1113,12 +2178,12 @@ describe("a pipeline is its own async iterator", () => {
       const fail = () => {
         throw failed;
       };
-      const native = counted(fail);
+      const native = closeCountingSource(fail);
       const helper = Iterator.from(native.source).map(double);
       expect(() => helper.return?.()).toThrow(failed);
       expect(helper.return?.()).toEqual({ done: true, value: undefined });
 
-      const { source, log } = counted(fail);
+      const { source, log } = closeCountingSource(fail);
       const pipeline = Yielded(source, Yielded.map(double));
       await expect(pipeline.return()).rejects.toBe(failed);
       expect(await pipeline.return()).toEqual({ done: true, value: undefined });

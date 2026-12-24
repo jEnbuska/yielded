@@ -220,8 +220,11 @@ function countCalls({ nodes, options }: IPipeline) {
   return { operators: buildIn(nodes), scopes: [scope] };
 }
 
+const fails = (items: unknown[]) =>
+  `${items.at(-1)}`.startsWith("Error: failed at");
+
 describe("random pipelines", () => {
-  test("give what one item at a time gives, in the orders where nothing overtakes, for 3000 of them", async () => {
+  test("give what one item at a time gives, in the orders where nothing overtakes, or a start of it before an error, for 3000 of them", async () => {
     const pipelines = createPipelines(
       3000,
       2026,
@@ -232,7 +235,19 @@ describe("random pipelines", () => {
           : { ...independent, ...failing, ...remembering },
     );
     for (const { name, expected, got } of await runAll(pipelines)) {
-      expect({ name, got }).toEqual({ name, got: expected });
+      if (!fails(got)) {
+        expect({ name, got }).toEqual({ name, got: expected });
+        continue;
+      }
+      // An error stops the pipeline at once, so the items that were still in
+      // work are missing. It may be the error of an item read ahead, which
+      // one item at a time never reads.
+      const items = got.slice(0, -1);
+      const start = expected.filter((item) => !fails([item]));
+      expect({ name, items }).toEqual({
+        name,
+        items: start.slice(0, items.length),
+      });
     }
   }, 60_000);
 
@@ -288,8 +303,6 @@ describe("random pipelines", () => {
     const results = await runAll(pipelines);
     const sorted = (items: unknown[]) =>
       items.map((item) => JSON.stringify(item)).sort();
-    const fails = (items: unknown[]) =>
-      `${items.at(-1)}`.startsWith("Error: failed at");
     for (const { name, expected, got } of results) {
       expect({ name, fails: fails(got) }).toEqual({
         name,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Yielded } from "../src/index.ts";
-import { sources, tracked, trackedAsync } from "./utils.ts";
+import { range, sources, tracked, trackedAsync } from "./utils.ts";
 
 // What each resolver gives a Promise of, over a sync and an async source.
 
@@ -200,7 +200,7 @@ describe("a resolver that has its answer closes the source", () => {
     ["some", (y: any) => y.some((n: number) => n === 2), 2],
     ["every", (y: any) => y.every((n: number) => n < 2), 2],
   ])("%s, over a sync source", async (_name, resolve, reads) => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     await resolve(Yielded(source));
     expect(log).toEqual({ reads, closed: true });
   });
@@ -211,7 +211,7 @@ describe("a resolver that has its answer closes the source", () => {
     ["some", (y: any) => y.some((n: number) => n === 2), 2],
     ["every", (y: any) => y.every((n: number) => n < 2), 2],
   ])("%s, over an async source", async (_name, resolve, reads) => {
-    const { source, log } = trackedAsync();
+    const { source, log } = trackedAsync(range(Infinity));
     await resolve(Yielded(source));
     expect(log).toEqual({ reads, closed: true });
   });
@@ -221,16 +221,16 @@ describe("a resolver that has its answer closes the source", () => {
     const fail = () => {
       throw error;
     };
-    const sync = tracked();
+    const sync = tracked(range(Infinity));
     await expect(Yielded(sync.source).forEach(fail)).rejects.toBe(error);
     expect(sync.log).toEqual({ reads: 1, closed: true });
-    const async = trackedAsync();
+    const async = trackedAsync(range(Infinity));
     await expect(Yielded(async.source).forEach(fail)).rejects.toBe(error);
     expect(async.log).toEqual({ reads: 1, closed: true });
   });
 
   test("a resolver that refuses its argument closes the source", async () => {
-    const { source, log } = tracked();
+    const { source, log } = tracked(range(Infinity));
     source.next();
     await expect(Yielded(source).toLast(-1)).rejects.toThrow(RangeError);
     expect(log).toEqual({ reads: 1, closed: true });
