@@ -86,7 +86,7 @@ function asCountAndOrder(
       `{ concurrent: [count, order] }: order must be one of ${names.join(", ")}, but got ${describe(order)}`,
     );
   }
-  const concurrent = asConcurrentCount(given);
+  const concurrent = asCount(given, "{ concurrent }: the count");
   if (concurrent > 1) return { concurrent, order: order ?? "many-per-step" };
   return { concurrent, order: "one-per-step" }; // whatever order was given: with one item at a time every order gives the same
 }
@@ -94,13 +94,15 @@ function asCountAndOrder(
 const MAX_CONCURRENT = 50;
 
 /**
- * Validates the count of the `concurrent` option: an integer from 1 to
- * 50. Anything else, a fraction or a string included, throws a `RangeError`.
+ * Validates a count of things that run at once, the `concurrent` option or
+ * an operator's `maxConcurrent`: an integer from 1 to 50. Anything else, a
+ * fraction or a string included, throws a `RangeError` that starts with
+ * `name`.
  */
-function asConcurrentCount(count: number): number {
+export function asCount(count: number, name: string): number {
   if (!Number.isInteger(count) || count < 1 || count > MAX_CONCURRENT) {
     throw new RangeError(
-      `{ concurrent }: the count must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
+      `${name} must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,
     );
   }
   return count;

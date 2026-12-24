@@ -24,7 +24,7 @@ import {
   type NonEmptyArray,
 } from "../utils/array.ts";
 import { ignoreError, tryCatch } from "../utils/error.ts";
-import type { SplitYieldedOptions } from "./options.ts";
+import { asCount, type SplitYieldedOptions } from "./options.ts";
 import type { IYieldedOperator } from "../protocol.ts";
 import type { AnyIterator } from "./source.ts";
 import { PipelineJob } from "../runners/PipelineJob.ts";
@@ -60,12 +60,13 @@ export async function* createPipelineGenerator(
   const stopped = jobController.signal;
   let wake = (): void => undefined; // ends the wait at the end of the loop
   const staying = new Set<PipelineJob>(); // the jobs whose call a runner stays with: one runner each
-  const onAnswer = (job: PipelineJob) => {
+  const onAnswer = (job: PipelineJob, thrown?: { error: unknown }) => {
+    if (thrown) jobController.abort(thrown); // a job that fails stops the pipeline
     staying.delete(job); // its runner is free
     wake();
   };
   const [jobs, thrown] = tryCatch(() =>
-    createJobLanes(source, options, jobController, onAnswer),
+    createJobLanes(source, options, onAnswer),
   );
   if (thrown) {
     void closeSource(source).catch(ignoreError); // an operator failed as it was called: no generator has started, so the source is told here, and nothing waits for it
@@ -124,9 +125,9 @@ export async function* createPipelineGenerator(
  * closed first, and then it leaves the matrix.
  */
 async function takeOut(done: PipelineJob, jobs: PipelineJob[][]) {
-  const above = jobs.splice(done.index + 1); // its step takes no more items, so what is above it isn't needed
+  const above = jobs.splice(done.step + 1); // its step takes no more items, so what is above it isn't needed
   await PipelineJob.closeInOrder(above.flat());
-  const copies = getAt(jobs, done.index);
+  const copies = getAt(jobs, done.step);
   copies.splice(copies.indexOf(done), 1);
   if (!copies.length) jobs.pop(); // it was the last copy: its step goes too
 }
@@ -136,29 +137,28 @@ async function takeOut(done: PipelineJob, jobs: PipelineJob[][]) {
  * of them has started.
  *
  * In "many-per-step" and "unordered" an operator has `concurrent`
- * generators, or fewer when it says so itself (its `copies`); in
+ * generators, or fewer when it says so itself (its `maxConcurrent`); in
  * "one-per-step" it has one (`getOperatorJobCopiesCount`).
  */
 function createJobLanes(
   source: AnyIterator,
   { operators, order, concurrent }: SplitYieldedOptions,
-  jobController: AbortController,
-  onAnswer: (job: PipelineJob) => void,
+  onAnswer: (job: PipelineJob, thrown?: { error: unknown }) => void,
 ): NonEmptyArray<NonEmptyArray<PipelineJob>> {
   const lastStep = operators.length - 1;
   const jobs = operators
     .map((init, i) => {
-      const { run, copies } = init();
-      const length = getOperatorJobCopiesCount({ order, concurrent }, copies);
-      const createJob = () =>
-        new PipelineJob(lastStep - i, run(), jobController, onAnswer);
+      const { run, maxConcurrent } = init();
+      const length = getOperatorJobCopiesCount(
+        { order, concurrent },
+        maxConcurrent,
+      );
+      const createJob = () => new PipelineJob(lastStep - i, run(), onAnswer);
       return Array.from({ length }, createJob);
     })
     .reverse(); // the last operator's first, so that a runner finds the job furthest down
   const read = sourceToOperator(source);
-  jobs.push([
-    new PipelineJob(jobs.length, read, jobController, onAnswer, true),
-  ]);
+  jobs.push([new PipelineJob(jobs.length, read, onAnswer, true)]);
   return jobs as NonEmptyArray<NonEmptyArray<PipelineJob>>;
 }
 
@@ -184,10 +184,11 @@ async function closeSource(source: AnyIterator) {
 
 function getOperatorJobCopiesCount(
   { order, concurrent }: Pick<SplitYieldedOptions, "order" | "concurrent">,
-  copies: number | undefined,
+  maxConcurrent = concurrent, // an operator that says nothing has as many as the pipeline
 ) {
+  const most = asCount(maxConcurrent, "An operator's maxConcurrent"); // in every order, so that one that works with one item at a time doesn't fail with more
   if (order === "one-per-step") return 1;
-  return Math.min(copies ?? concurrent, concurrent);
+  return Math.min(most, concurrent);
 }
 
 /**

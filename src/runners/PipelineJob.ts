@@ -7,7 +7,7 @@ import type { IYieldedResult, IYieldedOperator } from "../protocol.ts";
 /** One generator, with what it said last and its call that hasn't answered. */
 export class PipelineJob {
   /** Its place in `jobs`: 0 is the last operator's, and the source is last. */
-  readonly index: number;
+  readonly step: number;
   readonly isSource: boolean;
   /**
    * What it said last: it wants an item (READ), it holds one for the job
@@ -18,20 +18,17 @@ export class PipelineJob {
   #promise?: Promise<void>;
   #generator: IYieldedOperator<any>;
   #closing?: Promise<void>;
-  #controller: AbortController;
-  #onAnswer: (job: PipelineJob) => void;
+  #onAnswer: (job: PipelineJob, thrown?: { error: unknown }) => void;
 
   constructor(
-    index: number,
+    step: number,
     generator: IYieldedOperator<any>,
-    controller: AbortController,
-    onAnswer: (job: PipelineJob) => void,
+    onAnswer: (job: PipelineJob, thrown?: { error: unknown }) => void,
     isSource = false,
   ) {
-    this.index = index;
+    this.step = step;
     this.#generator = generator;
     this.isSource = isSource;
-    this.#controller = controller;
     this.#onAnswer = onAnswer;
   }
 
@@ -64,22 +61,22 @@ export class PipelineJob {
   }
 
   /**
-   * Keeps what the generator answers. If it fails, the pipeline is stopped
-   * with its error. An answer that is no READ, WRITE or end is a failure
-   * too, a `TypeError`. Either way the pipeline is told that the call
-   * has answered.
+   * Keeps what the generator answers, and tells the pipeline that the call
+   * has answered, with its error if it failed. An answer that is no READ,
+   * WRITE or end is a failure too, a `TypeError`.
    */
   async #call(
     answering: Promise<IteratorResult<IYieldedResult<unknown>, void>>,
   ) {
     this.result = undefined;
+    let thrown: { error: unknown } | undefined;
     try {
       this.result = asYieldedResult(await answering);
       this.#promise = undefined;
     } catch (error) {
-      if (!this.#closing) this.#controller.abort({ error }); // one that fails after it was closed is nobody's error
+      if (!this.#closing) thrown = { error }; // one that fails after it was closed is nobody's error
     }
-    this.#onAnswer(this);
+    this.#onAnswer(this, thrown);
   }
 
   static isDone(job: PipelineJob): boolean {

@@ -22,7 +22,7 @@ export function batch<T>(
   assertIsCallback("batch", "predicate", predicate);
   return function initBatch() {
     return {
-      copies: 1, // it holds the group, which one copy does alone: the predicate is asked about the group, so an item can't get to it before the one ahead of it is in its group
+      maxConcurrent: 1, // it holds the group, which one copy does alone: the predicate is asked about the group, so an item can't get to it before the one ahead of it is in its group
       run: async function* runBatch() {
         let nextIndex = 0; // in the generator: there is one copy of it
         let group: T[] = [];

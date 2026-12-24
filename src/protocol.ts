@@ -46,14 +46,15 @@ type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
  *
  * - `run`: starts a copy of the operator, one for each item the operator has
  *   at once. The copies share what is declared outside the generator.
- * - `copies`: the most copies of it that may run at once, whatever the
+ * - `maxConcurrent`: the most copies of it that may run at once, whatever the
  *   pipeline's `concurrent` is. `take` says 1: it counts its items, which
  *   one copy does alone. Without it, as many as the pipeline has. In
- *   "one-per-step" every operator has one copy.
+ *   "one-per-step" every operator has one copy. It is an integer from 1 to
+ *   50: anything else is a `RangeError` at the first read, in every order.
  */
 export type ICreateOperator<TIn = unknown, TOut = TIn> = () => {
   run: IRunOperator<TIn, TOut>;
-  copies?: number;
+  maxConcurrent?: number;
 };
 
 /** An operator is a function, which the pipeline's options aren't. */

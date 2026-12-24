@@ -26,7 +26,7 @@ export function runOnePerStep(
   if (PipelineJob.isWrite(head)) return giveToReader(head);
 
   const to = jobs.find(hasItemAbove); // the job furthest down that waits for an item the step above it has
-  if (to) return moveItem(getAt(jobs, to.index + 1), to);
+  if (to) return moveItem(getAt(jobs, to.step + 1), to);
 
   const top = getLast(jobs); // the source, or the top operator once the source is gone
   if (isSourceWanted(matrix)) void top.next();

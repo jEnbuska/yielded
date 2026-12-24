@@ -9,7 +9,7 @@ export function take<T>(count: number): ICreateOperator<T> {
   const size = asCount("take", count);
   return function initTake() {
     return {
-      copies: 1, // it counts its items, which one copy does alone
+      maxConcurrent: 1, // it counts its items, which one copy does alone
       run: async function* runTake() {
         for (let left = size; left > 0; left--) {
           const data = yield { type: "READ" };

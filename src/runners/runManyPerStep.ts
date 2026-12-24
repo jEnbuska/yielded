@@ -31,7 +31,7 @@ export function runManyPerStep(
 
   const move = findMove(jobs, findOldestItem); // a step's oldest item moves on, the one furthest down first
   if (move) {
-    moveToEnd(getAt(jobs, move.to.index), move.to); // it has the newest item of its step now
+    moveToEnd(getAt(jobs, move.to.step), move.to); // it has the newest item of its step now
     return moveItem(move.from, move.to);
   }
 

@@ -22,7 +22,7 @@ export function takeWhile(
   assertIsCallback("takeWhile", "predicate", predicate);
   return function initTakeWhile() {
     return {
-      copies: 1, // it stops at the first item to fail, which one copy sees alone: no other copy may get past that item
+      maxConcurrent: 1, // it stops at the first item to fail, which one copy sees alone: no other copy may get past that item
       run: async function* runTakeWhile() {
         let index = 0; // in the generator: there is one copy of it
         while (true) {

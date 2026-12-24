@@ -9,7 +9,7 @@ export function dropLast<T>(count: number): ICreateOperator<T> {
   const size = asCount("dropLast", count);
   return function w() {
     return {
-      copies: 1, // it holds the last items, which one copy does alone
+      maxConcurrent: 1, // it holds the last items, which one copy does alone
       run: async function* runDropLast() {
         const held: T[] = [];
         while (true) {
