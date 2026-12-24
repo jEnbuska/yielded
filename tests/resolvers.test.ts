@@ -236,3 +236,102 @@ describe("a resolver that has its answer closes the source", () => {
     expect(log).toEqual({ reads: 1, closed: true });
   });
 });
+
+describe("minBy and maxBy with a score that is NaN reject with a TypeError", () => {
+  const scores: Record<string, number> = { unknown: NaN, low: 1, high: 2 };
+  const scoreOf = (word: string) => scores[word]!;
+
+  describe("minBy, wherever the item with that score is", () => {
+    test("when it is the first item", async () => {
+      const words = Yielded(["unknown", "low", "high"]);
+      await expect(words.minBy(scoreOf)).rejects.toThrow(TypeError);
+    });
+
+    test("when it is between the others", async () => {
+      const words = Yielded(["high", "unknown", "low"]);
+      await expect(words.minBy(scoreOf)).rejects.toThrow(TypeError);
+    });
+
+    test("when it is the last item", async () => {
+      const words = Yielded(["high", "low", "unknown"]);
+      await expect(words.minBy(scoreOf)).rejects.toThrow(TypeError);
+    });
+  });
+
+  describe("maxBy, wherever the item with that score is", () => {
+    test("when it is the first item", async () => {
+      const words = Yielded(["unknown", "low", "high"]);
+      await expect(words.maxBy(scoreOf)).rejects.toThrow(TypeError);
+    });
+
+    test("when it is between the others", async () => {
+      const words = Yielded(["low", "unknown", "high"]);
+      await expect(words.maxBy(scoreOf)).rejects.toThrow(TypeError);
+    });
+
+    test("when it is the last item", async () => {
+      const words = Yielded(["low", "high", "unknown"]);
+      await expect(words.maxBy(scoreOf)).rejects.toThrow(TypeError);
+    });
+  });
+
+  describe("a default value is not given in its place", () => {
+    test("by minBy", async () => {
+      const words = Yielded(["low", "unknown"]);
+      await expect(words.minBy(scoreOf, "none")).rejects.toThrow(TypeError);
+    });
+
+    test("by maxBy", async () => {
+      const words = Yielded(["low", "unknown"]);
+      await expect(words.maxBy(scoreOf, "none")).rejects.toThrow(TypeError);
+    });
+  });
+
+  describe("the source is closed at that item, and nothing after it is read", () => {
+    test("by minBy", async () => {
+      const { source, log } = tracked(["low", "unknown", "high"]);
+      const words = Yielded(source);
+      await expect(words.minBy(scoreOf)).rejects.toThrow(TypeError);
+      expect(log).toEqual({ reads: 2, closed: true });
+    });
+
+    test("by maxBy", async () => {
+      const { source, log } = tracked(["low", "unknown", "high"]);
+      const words = Yielded(source);
+      await expect(words.maxBy(scoreOf)).rejects.toThrow(TypeError);
+      expect(log).toEqual({ reads: 2, closed: true });
+    });
+  });
+
+  test("the error names the method and the item", async () => {
+    const words = Yielded(["low", "unknown", "high"]);
+    await expect(words.maxBy(scoreOf)).rejects.toThrow(
+      "maxBy(selector): selector gave NaN for the item at index 1",
+    );
+  });
+});
+
+describe("minBy and maxBy with the scores +0 and -0 take them as equal, and give the first", () => {
+  const scores: Record<string, number> = { plus: +0, minus: -0 };
+  const scoreOf = (word: string) => scores[word]!;
+
+  test("minBy with +0 first", async () => {
+    const words = Yielded(["plus", "minus"]);
+    expect(await words.minBy(scoreOf)).toBe("plus");
+  });
+
+  test("minBy with -0 first", async () => {
+    const words = Yielded(["minus", "plus"]);
+    expect(await words.minBy(scoreOf)).toBe("minus");
+  });
+
+  test("maxBy with +0 first", async () => {
+    const words = Yielded(["plus", "minus"]);
+    expect(await words.maxBy(scoreOf)).toBe("plus");
+  });
+
+  test("maxBy with -0 first", async () => {
+    const words = Yielded(["minus", "plus"]);
+    expect(await words.maxBy(scoreOf)).toBe("minus");
+  });
+});
