@@ -1,4 +1,5 @@
 import { getEventListeners } from "node:events";
+import { setInterval } from "node:timers/promises";
 import { describe, expect, test, vi } from "vitest";
 import { Yielded, type ICreateOperator } from "../src/index.ts";
 import { later, noting, range, tracked, trackedAsync } from "./utils.ts";
@@ -279,7 +280,8 @@ describe("async work", () => {
     await readPipeline.next();
     await readPipeline.next();
     expect(listenerCount()).toBe(1);
-    await readPipeline.toArray();
+    await readPipeline.next();
+    await readPipeline.next(); // the end
     expect(listenerCount()).toBe(0);
     expect(addListenerSpy).toHaveBeenCalledTimes(1);
 
@@ -1001,5 +1003,84 @@ describe("the option", () => {
     }).toArray();
     controller.abort();
     expect(result).toEqual([1, 2]);
+  });
+});
+
+describe("a reader that leaves after an abort leaves without an error, as natively, and the source is closed", () => {
+  const abortAndLeave = async (
+    items: AsyncIterable<number>,
+    controller: AbortController,
+  ) => {
+    for await (const _item of items) {
+      controller.abort(new Error("abort")); // while the reader holds item 1
+      break;
+    }
+    return "left";
+  };
+
+  test("natively, an async generator that checks its signal", async () => {
+    const controller = new AbortController();
+    let closed = false;
+    async function* numbers() {
+      try {
+        for (let n = 1; ; n++) {
+          controller.signal.throwIfAborted();
+          yield n;
+        }
+      } finally {
+        closed = true;
+      }
+    }
+    await expect(abortAndLeave(numbers(), controller)).resolves.toBe("left");
+    expect(closed).toBe(true);
+  });
+
+  test("natively, the timer of timers/promises with a signal", async () => {
+    const controller = new AbortController();
+    const ticks = setInterval(1, 1, { signal: controller.signal });
+    await expect(abortAndLeave(ticks, controller)).resolves.toBe("left");
+  });
+
+  test("one item at a time", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked(range(Infinity));
+    const pipeline = Yielded(source, {
+      signal: controller.signal,
+    });
+    await expect(abortAndLeave(pipeline, controller)).resolves.toBe("left");
+    expect(log.closed).toBe(true);
+  });
+
+  test("with concurrent 3 in one-per-step", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked(range(Infinity));
+    const pipeline = Yielded(source, {
+      signal: controller.signal,
+      concurrent: [3, "one-per-step"],
+    });
+    await expect(abortAndLeave(pipeline, controller)).resolves.toBe("left");
+    expect(log.closed).toBe(true);
+  });
+
+  test("with concurrent 3 in many-per-step", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked(range(Infinity));
+    const pipeline = Yielded(source, {
+      signal: controller.signal,
+      concurrent: 3,
+    });
+    await expect(abortAndLeave(pipeline, controller)).resolves.toBe("left");
+    expect(log.closed).toBe(true);
+  });
+
+  test("with concurrent 3 in unordered", async () => {
+    const controller = new AbortController();
+    const { source, log } = tracked(range(Infinity));
+    const pipeline = Yielded(source, {
+      signal: controller.signal,
+      concurrent: [3, "unordered"],
+    });
+    await expect(abortAndLeave(pipeline, controller)).resolves.toBe("left");
+    expect(log.closed).toBe(true);
   });
 });

@@ -335,3 +335,42 @@ describe("minBy and maxBy with the scores +0 and -0 take them as equal, and give
     expect(await words.maxBy(scoreOf)).toBe("minus");
   });
 });
+
+describe("toSorted and toSortedIncrementally check their comparator before anything is read, as Array.prototype.toSorted does", () => {
+  const noFunction = 5 as unknown as () => number;
+
+  test("natively, toSorted(5) throws a TypeError", () => {
+    expect(() => [3, 1, 2].toSorted(noFunction)).toThrow(TypeError);
+  });
+
+  test("toSorted(5) rejects with a TypeError, and nothing is read", async () => {
+    const { source, log } = tracked([3, 1, 2]);
+    await expect(Yielded(source).toSorted(noFunction)).rejects.toThrow(
+      "toSorted(compare): compare must be a function, but got 5",
+    );
+    expect(log.reads).toBe(0);
+  });
+
+  test("toSortedIncrementally(5) rejects with a TypeError, and nothing is read", async () => {
+    const { source, log } = tracked([3, 1, 2]);
+    await expect(
+      Yielded(source).toSortedIncrementally(noFunction),
+    ).rejects.toThrow(
+      "toSortedIncrementally(compare): compare must be a function, but got 5",
+    );
+    expect(log.reads).toBe(0);
+  });
+
+  test("toSortedIncrementally(5) rejects over one item too, where the comparator is never called", async () => {
+    await expect(
+      Yielded([1]).toSortedIncrementally(noFunction),
+    ).rejects.toThrow(TypeError);
+  });
+
+  test("undefined is no comparator: the items are sorted as strings", async () => {
+    expect(await Yielded([10, 9, 1]).toSorted(undefined)).toEqual([1, 10, 9]);
+    expect(await Yielded([10, 9, 1]).toSortedIncrementally(undefined)).toEqual([
+      1, 10, 9,
+    ]);
+  });
+});

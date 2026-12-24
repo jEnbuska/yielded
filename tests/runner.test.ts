@@ -503,7 +503,7 @@ describe("errors reach the caller, and the source is closed", () => {
     const pipeline = Yielded(source, Yielded.map(failAtIndex(1)));
     await expect(pipeline.toArray()).rejects.toBe(error);
     expect(log).toEqual({ reads: 2, closed: true });
-    expect(await pipeline.toArray()).toEqual([]);
+    await expect(pipeline.toArray()).rejects.toThrow(TypeError); // it was read already
   });
 
   test("a callback that throws, over an async source", async () => {
@@ -2440,6 +2440,88 @@ describe("errors reach the caller, and the source is closed", () => {
       expect(closed).toContain("inner 2");
     });
   });
+
+  describe("flatMap's inner iterator whose return() answers something that is no object is a TypeError, as natively", () => {
+    /** An endless iterator of 1s, whose `return()` answers `answer`. */
+    const innerAnswering = (answer: unknown) => () => ({
+      next: () => ({ done: false as const, value: 1 }),
+      return: () => answer as IteratorResult<number>,
+      [Symbol.iterator]() {
+        return this;
+      },
+    });
+
+    test("natively, with Iterator.from", () => {
+      const helper = Iterator.from([1, 2])
+        .flatMap(innerAnswering(undefined))
+        .take(1);
+      expect(() => helper.toArray()).toThrow(TypeError);
+    });
+
+    test("in Yielded, one item at a time", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap(innerAnswering(undefined)),
+        Yielded.take(1),
+      );
+      await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+    });
+
+    test("in Yielded, with concurrent 3 in one-per-step", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap(innerAnswering(undefined)),
+        Yielded.take(1),
+        { concurrent: [3, "one-per-step"] },
+      );
+      await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+    });
+
+    test("in Yielded, with concurrent 3 in many-per-step", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap(innerAnswering(undefined)),
+        Yielded.take(1),
+        { concurrent: 3 },
+      );
+      await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+    });
+
+    test("in Yielded, with concurrent 3 in unordered", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap(innerAnswering(undefined)),
+        Yielded.take(1),
+        { concurrent: [3, "unordered"] },
+      );
+      await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+    });
+
+    test("after a callback has thrown the callback's error stays, as natively", async () => {
+      const fail = () => {
+        throw error;
+      };
+      const helper = Iterator.from([1, 2])
+        .flatMap(innerAnswering(undefined))
+        .map(fail);
+      expect(() => helper.toArray()).toThrow(error);
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap(innerAnswering(undefined)),
+        Yielded.map(fail),
+      );
+      await expect(pipeline.toArray()).rejects.toBe(error);
+    });
+
+    test("one that answers an object closes as before", async () => {
+      const pipeline = Yielded(
+        [1, 2],
+        Yielded.flatMap(innerAnswering({ done: true, value: undefined })),
+        Yielded.take(1),
+      );
+      expect(await pipeline.toArray()).toEqual([1]);
+    });
+  });
 });
 
 describe("every generator is told to return", () => {
@@ -3033,6 +3115,168 @@ describe("every generator is told to return", () => {
       expect(closed).toBe(true);
     });
   });
+
+  describe("a callback that fails while the reader holds an item, and the reader then leaves: the source is closed", () => {
+    const failAtItem2 = async (n: number) => {
+      await later(undefined, n === 1 ? 0 : 5);
+      if (n === 2) throw new Error("item 2");
+      return n;
+    };
+    const readOneAndLeave = async (pipeline: AsyncIterable<number>) => {
+      for await (const _item of pipeline) {
+        await later(undefined, 20); // with several items at once, item 2 fails meanwhile
+        break;
+      }
+    };
+
+    test("one item at a time", async () => {
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(source, Yielded.map(failAtItem2));
+      await readOneAndLeave(pipeline);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(source, Yielded.map(failAtItem2), {
+        concurrent: [3, "one-per-step"],
+      });
+      await readOneAndLeave(pipeline);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(source, Yielded.map(failAtItem2), {
+        concurrent: 3,
+      });
+      await readOneAndLeave(pipeline);
+      expect(log.closed).toBe(true);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const { source, log } = tracked(range(Infinity));
+      const pipeline = Yielded(source, Yielded.map(failAtItem2), {
+        concurrent: [3, "unordered"],
+      });
+      await readOneAndLeave(pipeline);
+      expect(log.closed).toBe(true);
+    });
+  });
+
+  describe("an abort while the pipeline is closing rejects with the signal's reason at once, though the source never finishes closing", () => {
+    /** Gives 1, 2 and so on, and its `return()` never answers. */
+    const neverClosingSource = () => {
+      let n = 0;
+      return {
+        next: async () => ({ done: false as const, value: ++n }),
+        return: () => new Promise<IteratorResult<number>>(() => undefined),
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      };
+    };
+
+    test("one item at a time", async () => {
+      const controller = new AbortController();
+      const reason = new Error("abort");
+      const first = Yielded(neverClosingSource(), {
+        signal: controller.signal,
+      }).first();
+      await later(undefined, 10); // it has item 1, and waits for the source to close
+      controller.abort(reason);
+      await expect(first).rejects.toBe(reason);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const controller = new AbortController();
+      const reason = new Error("abort");
+      const first = Yielded(neverClosingSource(), {
+        signal: controller.signal,
+        concurrent: [3, "one-per-step"],
+      }).first();
+      await later(undefined, 10); // it has item 1, and waits for the source to close
+      controller.abort(reason);
+      await expect(first).rejects.toBe(reason);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const controller = new AbortController();
+      const reason = new Error("abort");
+      const first = Yielded(neverClosingSource(), {
+        signal: controller.signal,
+        concurrent: 3,
+      }).first();
+      await later(undefined, 10); // it has item 1, and waits for the source to close
+      controller.abort(reason);
+      await expect(first).rejects.toBe(reason);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const controller = new AbortController();
+      const reason = new Error("abort");
+      const first = Yielded(neverClosingSource(), {
+        signal: controller.signal,
+        concurrent: [3, "unordered"],
+      }).first();
+      await later(undefined, 10); // it has item 1, and waits for the source to close
+      controller.abort(reason);
+      await expect(first).rejects.toBe(reason);
+    });
+  });
+
+  describe("an abort after the pipeline has closed changes nothing: the resolver has given its item", () => {
+    test("one item at a time", async () => {
+      const controller = new AbortController();
+      const { source, log } = tracked(range(Infinity));
+      const first = await Yielded(source, {
+        signal: controller.signal,
+      }).first();
+      expect(log.closed).toBe(true);
+      controller.abort(new Error("abort"));
+      await later(undefined, 5);
+      expect(first).toBe(1);
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const controller = new AbortController();
+      const { source, log } = tracked(range(Infinity));
+      const first = await Yielded(source, {
+        signal: controller.signal,
+        concurrent: [3, "one-per-step"],
+      }).first();
+      expect(log.closed).toBe(true);
+      controller.abort(new Error("abort"));
+      await later(undefined, 5);
+      expect(first).toBe(1);
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const controller = new AbortController();
+      const { source, log } = tracked(range(Infinity));
+      const first = await Yielded(source, {
+        signal: controller.signal,
+        concurrent: 3,
+      }).first();
+      expect(log.closed).toBe(true);
+      controller.abort(new Error("abort"));
+      await later(undefined, 5);
+      expect(first).toBe(1);
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const controller = new AbortController();
+      const { source, log } = tracked(range(Infinity));
+      const first = await Yielded(source, {
+        signal: controller.signal,
+        concurrent: [3, "unordered"],
+      }).first();
+      expect(log.closed).toBe(true);
+      controller.abort(new Error("abort"));
+      await later(undefined, 5);
+      expect(first).toBe(1);
+    });
+  });
 });
 
 describe("an operator", () => {
@@ -3336,6 +3580,201 @@ describe("a pipeline is its own async iterator", () => {
       };
       await Yielded(source, Yielded.map(double)).return();
       expect(closed).toBe(true);
+    });
+  });
+});
+
+describe("a pipeline is read once", () => {
+  const double = (n: number) => n * 2;
+  const doubled = () => Yielded([1, 2, 3], Yielded.map(double));
+  const alreadyRead = expect.objectContaining({
+    name: "TypeError",
+    message: expect.stringContaining("already read"),
+  });
+  const collect = async (items: AsyncIterable<number>) => {
+    const seen: number[] = [];
+    for await (const item of items) seen.push(item);
+    return seen;
+  };
+
+  describe("a second read rejects with a TypeError, where it gave nothing before", () => {
+    test("a resolver after one that read it to its end", async () => {
+      const pipeline = doubled();
+      expect(await pipeline.toArray()).toEqual([2, 4, 6]);
+      await expect(pipeline.toArray()).rejects.toEqual(alreadyRead);
+    });
+
+    test("a resolver after one that stopped early", async () => {
+      const pipeline = doubled();
+      expect(await pipeline.find((n) => n === 2)).toBe(2);
+      await expect(pipeline.toArray()).rejects.toEqual(alreadyRead);
+    });
+
+    test("a second for await loop", async () => {
+      const pipeline = doubled();
+      expect(await collect(pipeline)).toEqual([2, 4, 6]);
+      await expect(collect(pipeline)).rejects.toEqual(alreadyRead);
+    });
+
+    test("a resolver after a for await loop that was left early", async () => {
+      const pipeline = doubled();
+      for await (const _item of pipeline) break;
+      await expect(pipeline.toArray()).rejects.toEqual(alreadyRead);
+    });
+
+    test("a resolver after one that refused its argument", async () => {
+      const pipeline = doubled();
+      // @ts-expect-error: a predicate is a function
+      await expect(pipeline.find(5)).rejects.toThrow("predicate");
+      await expect(pipeline.toArray()).rejects.toEqual(alreadyRead);
+    });
+
+    test("a resolver after the caller's own return()", async () => {
+      const pipeline = doubled();
+      await pipeline.return();
+      await expect(pipeline.toArray()).rejects.toEqual(alreadyRead);
+    });
+
+    test("a pipeline that was read, given as the source of another one: Yielded(…) throws", async () => {
+      const pipeline = doubled();
+      await pipeline.toArray();
+      expect(() => Yielded(pipeline)).toThrow(TypeError);
+    });
+  });
+
+  describe("of two resolvers called at once the first gets every item, and the second rejects", () => {
+    test("one item at a time", async () => {
+      const pipeline = Yielded([1, 2, 3, 4], Yielded.map(double));
+      const [first, second] = await Promise.allSettled([
+        pipeline.toArray(),
+        pipeline.first(),
+      ]);
+      expect(first).toEqual({
+        status: "fulfilled",
+        value: [2, 4, 6, 8],
+      });
+      expect(second).toMatchObject({ status: "rejected", reason: alreadyRead });
+    });
+
+    test("with concurrent 3 in one-per-step", async () => {
+      const pipeline = Yielded([1, 2, 3, 4], Yielded.map(double), {
+        concurrent: [3, "one-per-step"],
+      });
+      const [first, second] = await Promise.allSettled([
+        pipeline.toArray(),
+        pipeline.first(),
+      ]);
+      expect(first).toEqual({
+        status: "fulfilled",
+        value: [2, 4, 6, 8],
+      });
+      expect(second).toMatchObject({ status: "rejected", reason: alreadyRead });
+    });
+
+    test("with concurrent 3 in many-per-step", async () => {
+      const pipeline = Yielded([1, 2, 3, 4], Yielded.map(double), {
+        concurrent: 3,
+      });
+      const [first, second] = await Promise.allSettled([
+        pipeline.toArray(),
+        pipeline.first(),
+      ]);
+      expect(first).toEqual({
+        status: "fulfilled",
+        value: [2, 4, 6, 8],
+      });
+      expect(second).toMatchObject({ status: "rejected", reason: alreadyRead });
+    });
+
+    test("with concurrent 3 in unordered", async () => {
+      const pipeline = Yielded([1, 2, 3, 4], Yielded.map(double), {
+        concurrent: [3, "unordered"],
+      });
+      const [first, second] = await Promise.allSettled([
+        pipeline.toArray(),
+        pipeline.first(),
+      ]);
+      expect(first).toEqual({
+        status: "fulfilled",
+        value: expect.arrayContaining([2, 4, 6, 8]),
+      });
+      expect(second).toMatchObject({ status: "rejected", reason: alreadyRead });
+    });
+  });
+
+  describe("what a reader can still do", () => {
+    test("ask for the iterator more than once before it reads", async () => {
+      const pipeline = doubled();
+      expect(pipeline[Symbol.asyncIterator]()).toBe(pipeline);
+      expect(pipeline[Symbol.asyncIterator]()).toBe(pipeline);
+      expect(await pipeline.toArray()).toEqual([2, 4, 6]);
+    });
+
+    test("take the iterator by hand, and read it with for await", async () => {
+      const iterator = doubled()[Symbol.asyncIterator]();
+      expect(await collect(iterator)).toEqual([2, 4, 6]);
+    });
+
+    test("read it all by hand with next()", async () => {
+      const pipeline = doubled();
+      expect(await pipeline.next()).toEqual({ done: false, value: 2 });
+      expect(await pipeline.next()).toEqual({ done: false, value: 4 });
+      expect(await pipeline.next()).toEqual({ done: false, value: 6 });
+      expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+    });
+
+    test("call next() and return() after the end: both answer done", async () => {
+      const pipeline = doubled();
+      await pipeline.toArray();
+      expect(await pipeline.next()).toEqual({ done: true, value: undefined });
+      expect(await pipeline.return()).toEqual({ done: true, value: undefined });
+    });
+
+    test("leave an await using block after a resolver", async () => {
+      const read = async () => {
+        await using pipeline = doubled();
+        return await pipeline.toArray();
+      };
+      expect(await read()).toEqual([2, 4, 6]);
+    });
+  });
+
+  describe("what it costs: a reader that reads by hand first, and then asks for the iterator", () => {
+    test("pipeline.next() by hand, then a resolver for the rest rejects", async () => {
+      const pipeline = doubled();
+      expect(await pipeline.next()).toEqual({ done: false, value: 2 });
+      await expect(pipeline.toArray()).rejects.toEqual(alreadyRead);
+    });
+
+    test("pipeline.next() by hand, then for await for the rest throws", async () => {
+      const pipeline = doubled();
+      expect(await pipeline.next()).toEqual({ done: false, value: 2 });
+      await expect(collect(pipeline)).rejects.toEqual(alreadyRead);
+    });
+
+    test("the iterator by hand, one next(), then for await over it throws", async () => {
+      const iterator = doubled()[Symbol.asyncIterator]();
+      expect(await iterator.next()).toEqual({ done: false, value: 2 });
+      await expect(collect(iterator)).rejects.toEqual(alreadyRead);
+    });
+  });
+
+  describe("a resolver that refuses its argument", () => {
+    test("closes a pipeline that nobody reads", async () => {
+      const { source, log } = tracked(range(Infinity));
+      source.next(); // a generator that was never started runs no `finally` block
+      const pipeline = Yielded(source, Yielded.map(double));
+      // @ts-expect-error: a predicate is a function
+      await expect(pipeline.find(5)).rejects.toThrow(TypeError);
+      expect(log.closed).toBe(true);
+    });
+
+    test("leaves a pipeline that another resolver is reading", async () => {
+      const pipeline = doubled();
+      const reading = pipeline.toArray();
+      // @ts-expect-error: a predicate is a function
+      await expect(pipeline.find(5)).rejects.toThrow(TypeError);
+      expect(await reading).toEqual([2, 4, 6]);
     });
   });
 });
