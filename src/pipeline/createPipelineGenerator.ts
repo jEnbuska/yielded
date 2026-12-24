@@ -71,11 +71,15 @@ export async function* createPipelineGenerator(
   const aborted = Promise.withResolvers<never>();
   aborted.promise.catch(ignoreError); // nobody may be waiting for it
   stopped.addEventListener("abort", () => {
-    everyJob.forEach(PipelineJob.closeAtOnce); // every generator is told to return, and nothing waits for it
     aborted.reject(stopped.reason.error);
     wake();
   });
-  const onAbort = () => jobController.abort({ error: signal.reason }); // an error goes in an object, so that a falsy one is an error too
+  const callerAborted = Promise.withResolvers<void>();
+  const onAbort = () => {
+    jobController.abort({ error: signal.reason }); // an error goes in an object, so that a falsy one is an error too
+    everyJob.forEach(PipelineJob.closeAtOnce); // every generator is told to return, and nothing waits for it
+    callerAborted.resolve(); // nothing waits for a close after the caller's abort
+  };
   signal.addEventListener("abort", onAbort);
 
   try {
@@ -108,6 +112,8 @@ export async function* createPipelineGenerator(
     }
   } catch (error) {
     jobController.abort({ error }); // what is thrown in here stops the pipeline too
+    const closing = PipelineJob.closeInOrder(everyJob).catch(ignoreError); // as natively: what is open has closed before the error comes, and a close that fails too is dropped
+    await Promise.race([callerAborted.promise, closing]); // the caller's abort waits for nothing, also when it comes during this wait
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort); // or a signal that lives on would keep the pipeline

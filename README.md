@@ -346,7 +346,7 @@ await Yielded([1, 3]).groupBy((n) => (n % 2 === 0 ? "even" : "odd"), ["even"]);
 
 ## Errors
 
-An error a callback or a source throws, or a `Promise` one of them gives rejects with, is what the resolver rejects with. The source is closed, and nothing more is read. An invalid argument throws at once, at the call it is given to: `Yielded.take(-1)` throws by itself.
+An error a callback or a source throws, or a `Promise` one of them gives rejects with, is what the resolver rejects with. Nothing more is read, and the source has closed by the time the error comes, as with `for await`. With a `concurrent` above 1 the callbacks that are still running end first too; an abort doesn't wait for them. An invalid argument throws at once, at the call it is given to: `Yielded.take(-1)` throws by itself.
 
 ## Writing an operator
 

@@ -841,7 +841,7 @@ A string, a number or an object that isn't the last argument still throws when `
 
 ### 29. A pipeline that has enough waits for its source to close, also during a read
 
-**Changed by decision 34:** that holds for a pipeline that ends with no failure. After a failure or an abort nothing is waited for.
+**Changed by decision 34:** that holds for a pipeline that ends with no failure. After a failure or an abort nothing is waited for. **Changed again by decision 45:** after a failure the closes are waited for, and only the caller's abort waits for nothing.
 
 Decided 2026-12-23: shown the fix and what it costs, "apply the fix I'll check how that looks after that and decide then", and then "Push the current changes". Before, a source in the middle of a read was closed in the background once that read had answered: the pipeline didn't wait for it, and an error of its `return()` was dropped.
 
@@ -869,7 +869,7 @@ Measured with an async source that takes 40 ms a read, `map`, `take(1)` and `con
 
 ### 30. Closing behaves as `Iterator.from(…)` does: an operator's close is waited for, and its error is thrown
 
-**Changed by decision 34:** that holds for a pipeline that ends with no failure. After a failure or an abort every generator is told to return, and none is waited for.
+**Changed again by decision 45:** after a failure each close is waited for too, and what it throws is dropped; only the caller's abort waits for none. **Changed by decision 34:** that holds for a pipeline that ends with no failure. After a failure or an abort every generator is told to return, and none is waited for.
 
 Decided 2026-12-23. Shown that an operator's close wasn't waited for and what waiting costs, the maintainer: "It is more important that it behaves as Iterator.from(...)". On the `catch` that dropped the error: "Do we really want this catch or could we remove it?", and, shown it removed, "Looks good".
 
@@ -1058,6 +1058,8 @@ A  take has enough: nothing is left to close
 - **The tests:** "written out: flatMap reads its inner iterator only as far as needed" in `tests/operators.test.ts`. "one value goes down the pipeline at a time" in `tests/runner.test.ts` has the new order of the messages: no operator says `READ` again before the one after it asks.
 
 ### 34. A failure or an abort stops the pipeline at once, and nothing is waited for
+
+**Changed by decision 45:** this holds for the caller's abort. After a failure everything is closed in order, and the error comes once it has closed.
 
 Decided 2026-12-23 and 2026-12-24. After an error the runners went on with the items that were further down than it, and the error came after them. The maintainer: "So basically what you are saying that currently if there is something throw but below that is a flatMap that produces 1000 items those 1000 are processed before the thrown is thrown?", then "We want the awaiting to stop for the consumer immidiatelly on error. We want to throw the first error from everywhere if we try to proceed. Always look for error next", "Try to hook up all th errors to be passed to jobController. Forexample if passed signal gets aborted it reflects to jobController", "When error or aborted make sure that all the generators are returned but not awaited" and "when finished with no error make sure we wait for all generators to be returned successfully. If that fails then throw the first error instead".
 
@@ -1366,7 +1368,7 @@ await Yielded(source, Yielded.take(1)).toArray();
 
 - **The same check as on `next()`** (decision of `4748967`), in one function, `closeSource` in `src/pipeline/source.ts`: `if (iterator.return) assertIsIteratorResult(await iterator.return());`. A source with no `return()` is left as it is.
 - **Both places that close a source call it:** the `finally` block of `sourceToOperator` (decision 37), and `createPipeline`'s own close of a pipeline that was never read, which has no `finally` block to run. The second one didn't check the answer at first, and was found while this document was brought up to date.
-- **After a failure the first error stays,** as natively: nothing waits for the source then (decision 34).
+- **After a failure the first error stays,** as natively: the source's close is waited for, and what it throws or answers is dropped (decision 45).
 - **The tests:** "a source whose return() answers something that is no object is a TypeError, as natively" in `tests/runner.test.ts`, 17 of them, four for a pipeline that was never read.
 
 ### 43. In `minBy` and `maxBy` a score that is `NaN` is a `TypeError`
@@ -1406,6 +1408,56 @@ src/runners/
 - **`step` means one thing:** a job's place in the matrix (`index` before). What a runner did is a `RunnerOutcome` (`RunnerStep` before).
 - **What it contradicts:** the names of decisions 18 to 24 and 33 (`startOnePerStep`, `createOnePerStepRunner` and so on), and the folders of decision 27.
 
+### 45. After a failure everything has closed before the error comes, as with `for await`; only the caller's abort stops at once
+
+Decided 2026-12-24. A source in nested `try` blocks was compared with native `for await`, and one thing differed: after a callback had thrown, native waited for the source's `finally` blocks and then threw, where the pipeline rejected first and the blocks ran afterwards. The maintainer: "We let's implement this similarly then. I guess we can remove some code that we made since we wanted to make this difference when I didnt know it was a difference", "Just make a lot of different for await scenarios we cover the differences so that we dont have any differences", and, asked which of two fixes, "What ever is closer to native". They also asked that an abort still stops at once, and that `Yielded(src, map, filter)` works as `map(src)` and `filter(mapped)` written as generators and read in a `while` loop.
+
+```ts
+// src/pipeline/createPipelineGenerator.ts
+stopped.addEventListener("abort", () => {
+  aborted.reject(stopped.reason.error); // whatever the loop waits for ends
+  wake();
+});
+const callerAborted = Promise.withResolvers<void>();
+const onAbort = () => {
+  jobController.abort({ error: signal.reason });
+  everyJob.forEach(PipelineJob.closeAtOnce); // every generator is told to return, and nothing waits for it
+  callerAborted.resolve(); // nothing waits for a close after the caller's abort
+};
+```
+
+```ts
+} catch (error) {
+  jobController.abort({ error }); // what is thrown in here stops the pipeline too
+  const closing = PipelineJob.closeInOrder(everyJob).catch(ignoreError); // as natively: what is open has closed before the error comes, and a close that fails too is dropped
+  await Promise.race([callerAborted.promise, closing]); // the caller's abort waits for nothing, also when it comes during this wait
+  throw error;
+}
+```
+
+The timeline of decision 34 again: `map(fetch)` with `concurrent: 3`, where `fetch(2)` throws after 20 ms and the others take 60 ms. Measured on a real clock, rounded to 10 ms:
+
+```text
+  0 ms  A  fetch(1) starts
+  0 ms  B  fetch(2) starts
+  0 ms  C  fetch(3) starts
+ 20 ms  B  fetch(2) throws
+ 60 ms  A  fetch(1) ends, and nobody takes its answer
+ 60 ms  C  fetch(3) ends, and nobody takes its answer
+ 60 ms     the source is returned
+ 60 ms     toArray() rejects with fetch(2)'s error
+```
+
+- **After a failure, as `for await`.** Every generator is closed from the reader's end up to the source, each closed before the next is told to (decision 31), and the first error comes once they have closed. What a close throws then is dropped, as natively.
+- **It waits for what is running.** With a `concurrent` above 1 the error waits for the other callbacks in work and for a read of the source that is out: 300 ms into a read, the error comes when the read answers, and a read that never answers holds the error for good. Natively `return()` on an async generator in the middle of its `next()` waits the same way. The caller's way out is the `signal`.
+- **The caller's abort stops at once,** as in decision 34: every generator is told to return and nothing is waited for, also when the abort comes during the wait after a failure. The first error stays the reader's.
+- **No code went away.** Telling them all to return at once is still what an abort does; it moved from the controller's listener to `onAbort`, and the `catch` got two lines.
+- **What was compared, one item at a time.** 60 scenarios of `for await` over a source (12 sources, 5 things done with them), and 60 of `map, filter` and `flatMap, map` written as async generators that read each other and read by hand in a `while` loop (3 sources, 10 chains, `finally` blocks of 0 and 5 ms). In all 120 the pipeline gives the same answer, calls the same callbacks, and closes the same things in the same order before it answers.
+- **What stays different with a `concurrent` above 1.** The source is read ahead, so a source that throws can give its error where one item at a time gives a callback's error, or enough items: 9 of the 60 chain scenarios, all with a source that throws in place of its third item. Native has nothing to compare this with.
+- **What stays different in an own operator.** Its `finally` block runs before what is above it is closed, where a generator that reads its source in a loop of its own runs its `finally` after its source has closed: an operator doesn't hold its source, the pipeline does. The library's operators have no code there, so only an own operator shows it. It is in "Open".
+- **What it contradicts:** decision 34's "Nothing is waited for after it" for a failure, and its timeline, where the error came at 20 ms. The tests "an error tells them all, and waits for none of them" are now "an error tells them all, and comes once each has returned, as natively".
+- **The tests:** in `tests/runner.test.ts`, "an async generator source has run its finally blocks before the pipeline answers, as natively" (beside `for await` and a `while` loop written by hand), "after a callback has thrown, flatMap's inner iterator has closed before the source is told to return, as natively", "an error tells them all, and comes once each has returned, as natively" and "the caller's abort ends the wait for them at once, also after an error"; in `tests/orders.test.ts`, "a callback that throws while an earlier item is in a later callback".
+
 ## Open
 
 - **Done by decisions 34, 36 and 39.** From decision 21: `createOnePerStepRunner` and `createUnorderedRunner` (`startOnePerStep` and `startUnordered` then) haven't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.
@@ -1413,6 +1465,7 @@ src/runners/
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
 - "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.
 - A pipeline of its own for `"one-per-step"`, asked for by the maintainer on 2026-12-20: "create a completely separate start pipeline for one-per-step and see how much simple if can be". Three prototypes so far. The first (`src/runner/onePerStep.ts` of `6c6e5d2`, 308 lines of code) kept the source apart from the steps, and the maintainer found its `takeTurns` "way too complex for one per step what it needs to be". The second (`src/runner/oneAtATime.ts` of `e62ff5a`, 160 lines) ran a count of 1 only, with one runner that walks the generators, and started them the way the maintainer wrote it: "const generators = initOperators.map(init => init()); const work = await Promise.all(generators.map(generator => generator.next()))". The maintainer then sketched a shape of their own (`src/runner/runner-prototype.ts`, not committed): one array of work, the source as one of them, each with its last result and its call in flight. **Built as a prototype in that shape:** `src/runner/onePerStep.ts`, 288 lines of code, which every `"one-per-step"` pipeline runs through, a count of 1 included; `oneAtATime.ts` is removed. `steps` has the source first and then each operator's generator, and a step has what it said last (`READ`, `WRITE` or done). `goOn` is all the loop does: move items between steps, the furthest down first, give the reader the last step's item, and read the source when its item has a place. It is data with functions over it, not a class, and the source is read by `readSource`, not through a generator around it: a generator would close a source that failed and couldn't close one in the middle of a read (measured). It keeps the `changed` deferred instead of a `Promise.race` over the calls: a read and an abort have to wake the loop too, and a race adds a reaction to a call that never answers on every pass. Every test passes, with the two that `spawn` changed in `e62ff5a` (an operator before a `take(0)` is started too, and the generators start first to last), and an assembly line of three slow steps gives its items at the same times as the shared path with a count of 1, 2 and 3. The shared path is unchanged and runs the other two orders. **Replaced on 2026-12-21** by the maintainer's own `runner-prototype.ts` (decision 18), which also runs `"unordered"`; `onePerStep.ts` is deleted. **Not decided:** how it extends to `"many-per-step"`.
+- From decision 45: an own operator's `finally` block runs before what is above it is closed, where a generator that reads its source in a loop of its own runs it after. To decide whether an operator's close should wait for what is above it.
 - From decision 33: with a `concurrent` above 1, `flatMap` reads its inner iterator one item ahead, as the source is read ahead there. To decide whether that is as meant.
 - A pipeline that is never read and never returned leaves its source open: an iterable's iterator is made when `Yielded` is called (decision 16), and nothing closes it.
 - With a `concurrent` above 1, a source whose `return()` fails drops items that were on their way: a step that has enough goes on as soon as its item is taken, so the close's error comes before those items are given.
