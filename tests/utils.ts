@@ -119,9 +119,9 @@ export function traced<TIn, TOut>(
   operator: ICreateOperator<TIn, TOut>,
 ): ICreateOperator<TIn, TOut> {
   return () => {
-    const { run, copies } = operator();
+    const { run, maxConcurrent } = operator();
     return {
-      copies,
+      maxConcurrent,
       run: async function* () {
         const generator = run();
         let result = await generator.next();
@@ -172,7 +172,7 @@ export function noting<T>(
 ): ICreateOperator<T, T> {
   return function initNoting() {
     return {
-      copies: 1,
+      maxConcurrent: 1,
       run: async function* runNoting() {
         try {
           while (true) yield { type: "WRITE", data: yield { type: "READ" } };

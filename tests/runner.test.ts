@@ -610,6 +610,197 @@ describe("errors reach the caller, and the source is closed", () => {
         expect(log).toEqual({ reads: 0, returns: 1 });
       });
     });
+
+    describe("one that says a maxConcurrent it can't have is a RangeError, and has the source returned", () => {
+      const passesOnWithMaxConcurrent =
+        (maxConcurrent: number): ICreateOperator<number> =>
+        () => ({
+          maxConcurrent,
+          run: async function* () {
+            while (true) yield { type: "WRITE", data: yield { type: "READ" } };
+          },
+        });
+
+      describe("maxConcurrent: 0", () => {
+        test("one item at a time", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(0));
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(0), {
+            concurrent: [3, "one-per-step"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(0), {
+            concurrent: 3,
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(0), {
+            concurrent: [3, "unordered"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+      });
+
+      describe("maxConcurrent: -1", () => {
+        test("one item at a time", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(-1));
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(-1), {
+            concurrent: [3, "one-per-step"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(-1), {
+            concurrent: 3,
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(-1), {
+            concurrent: [3, "unordered"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+      });
+
+      describe("maxConcurrent: NaN", () => {
+        test("one item at a time", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(NaN));
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(NaN), {
+            concurrent: [3, "one-per-step"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(NaN), {
+            concurrent: 3,
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(NaN), {
+            concurrent: [3, "unordered"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+      });
+
+      describe("maxConcurrent: 51, one more than a pipeline's concurrent can be", () => {
+        test("one item at a time", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(51));
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(51), {
+            concurrent: [3, "one-per-step"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(51), {
+            concurrent: 3,
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(51), {
+            concurrent: [3, "unordered"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+      });
+
+      describe("maxConcurrent: 1.5", () => {
+        test("one item at a time", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(1.5));
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in one-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(1.5), {
+            concurrent: [3, "one-per-step"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in many-per-step", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(1.5), {
+            concurrent: 3,
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+
+        test("with concurrent 3 in unordered", async () => {
+          const { source, log } = countedIncrementSource();
+          const pipeline = Yielded(source, passesOnWithMaxConcurrent(1.5), {
+            concurrent: [3, "unordered"],
+          });
+          await expect(pipeline.first()).rejects.toThrow(RangeError);
+          expect(log).toEqual({ reads: 0, returns: 1 });
+        });
+      });
+    });
   });
 
   describe("the reader gets every item that is ready before a callback's error", () => {
