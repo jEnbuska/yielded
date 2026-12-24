@@ -69,7 +69,7 @@ Yielded(source, ...operators, options?).resolver()
 
 ### It is lazy
 
-Nothing runs when `Yielded(…)` is called. A resolver asks the last operator for an item, which asks the one before it, back to the source, so only what the result needs is read:
+No item is read and no callback runs when `Yielded(…)` is called: it checks its arguments and opens the source. A resolver asks the last operator for an item, which asks the one before it, back to the source, so only what the result needs is read:
 
 ```ts
 const seen = [];

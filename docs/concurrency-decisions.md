@@ -438,6 +438,8 @@ export function take<T>(count: number): ICreateOperator<T> {
 
 ### 18. "one-per-step" and "unordered" run on runners over one array of work
 
+**Changed by decisions 32, 35 and 44:** a work is a job (`PipelineJob`), the runners are plain functions that `createPipelineGenerator` calls, and they are named `runOnePerStep` and `runUnordered`.
+
 Decided 2026-12-21: "we should use initWork and start work for one-per-step and unordered. Let's consider later how we could also use this for many-per-step". Decision 20, of the same day, replaces two things below: the count in the rule for reading the source, and the runners that are started again at each read. The files it names are now in `runner/works/` and `runner/lines/`. `createPipeline` gives both orders to `runWorks` (`runner/runner-prototype.ts`), which starts the works (`initWorks`) at the first read and runs `concurrent` runners (`startWork`) over them. "many-per-step" keeps the lines of `runner/pipeline.ts`.
 
 `works[step][copy]`: the last operator's copies first, the source's one work last. In "one-per-step" an operator has one copy; in "unordered" it has `concurrent`, or as many as it says itself (decision 17).
@@ -501,6 +503,8 @@ export function map<TIn, TOut>(
 Measured with a slow `map` before them and 12 items: the predicate of each runs one call at a time with `concurrent` 1, `[3, "one-per-step"]` and `[3, "unordered"]`. `takeWhile(async n < 6)` gives 1 to 5 in the first two and `2, 1, 3, 5, 4` in `"unordered"`; `batch` in groups of 3 gives `[1,2,3] [4,5,6] [7,8,9] [10,11,12]` and, in `"unordered"`, `[2,3,1] [4,5,6] [7,10,8] [11,12,9]`.
 
 ### 20. A runner takes no count, and the runners' loop waits on their pending calls
+
+**Changed by decision 35:** a runner still takes no count, but it has no loop of its own any more. The one loop is `createPipelineGenerator`'s, and it waits for a job to say that its call has answered, not on a race of pending calls.
 
 Decided 2026-12-21, by the maintainer's own edits to the runner and these words: "startWork should not be needing concurrent parameter", and of the loop that drove the runners in decision 18, "To my understanding we should not need this code", "Should be something simple as this". It replaces two things decision 18 says: the count in the rule for reading the source, and the runners that are started again at each read.
 
@@ -572,6 +576,8 @@ Measured on the way to it: a wait of its own per round (`new Promise` with that 
 
 ### 21. "many-per-step" runs on the works too, with a runner of its own, and `batch` and `takeWhile` run in it
 
+**Changed by decision 36:** a copy that is done ends its step in every order, and the pipeline does it, not the runner.
+
 Decided 2026-12-21. The maintainer asked for a try first: "let's play around with the idea can we with small changes or by generalizing startWork make it work for also for many-per-step", then "Alternatively could we maybe write and other startWork with same argument's (matrix) and it could take care of it's work". The try was one `startWork(works, order)`. The decision: "Please apply the changes to new function startWork2", and for `batch` and `takeWhile`, "Allow them".
 
 `createPipeline` gives every order to `runWorks`, which starts `startWork2(works)` for "many-per-step" and `startWork(works)` for the other two. `initWork` gives an operator `concurrent` copies in "many-per-step" as in "unordered", or as many as it says itself, so `concurrent: 1` holds in every order.
@@ -616,6 +622,8 @@ The most callbacks at once is 1, 2 and 3 in both. 700 random pipelines with `con
 
 ### 22. Each order has a runner of its own, named after it
 
+**Changed by decision 44:** the runners are `runOneAtATime`, `runOnePerStep`, `runManyPerStep` and `runUnordered`.
+
 Decided 2026-12-22. "one-per-step" got its own runner from the maintainer: "I created a separate logic for startOnePerStep". Then: "Let's rename startWork to startUnordered" and "Let's rename startWork2 to startManyPerStep". Decisions 18, 20 and 21 above say `startWork` and `startWork2`, the names of their day.
 
 ```ts
@@ -646,6 +654,8 @@ Thousands of items a second, 20,000 items through five plain `map` steps, the be
 "unordered" got slower with `groupWork`: as one plain loop with no generator it measured 115 and 90.
 
 ### 23. An operator's own limit is `copies`
+
+**Changed by decision 38:** it is `maxConcurrent`, and one that is no integer from 1 to 50 is a `RangeError`.
 
 Decided 2026-12-22: "Let's rename this option's name", "'concurrent' to 'copies'". `concurrent` is the pipeline's option only. Decisions 17 to 21 above say `concurrent: 1` of `take`, `takeWhile`, `drop`, `dropLast` and `batch`, the name of their day.
 
@@ -758,6 +768,8 @@ for (let i = 0; i < options.concurrent; i++) {
 
 ### 27. The folders: `pipeline/`, `runners/` and `protocol.ts`
 
+**Changed by decision 44:** `PipelineJob.ts` and `result.ts` are in `pipeline/`, with `lanes.ts`.
+
 Decided 2026-12-22: "the runner folder is actually about the pipeline and the runners are inside works", "Maybe move the runners to top folder under runners", "Also the utils are a bit of a mess", "`assertIsCallback` … maybe muve that util to there as 'utils'" "toCount is badly named asCount would be better. I would also propose we move it to operators/utils.ts" and "I think findRead and findWork should be in a file under runners as runnerUtils.ts". The decisions above keep the paths of their day:
 
 | Before                                                 | Now                                                |
@@ -780,6 +792,8 @@ Decided 2026-12-22: "the runner folder is actually about the pipeline and the ru
 - **`asCount`**, as `asConcurrentCount` and `asCountAndOrder` in `options.ts`: it checks a number and gives it back.
 
 ### 28. An operator is a function: `() => ({ run, copies? })`
+
+**Changed by decisions 38 and 39:** it is `() => ({ run, maxConcurrent? })`, and the function is called when `Yielded(…)` is called, not at the first read.
 
 Decided 2026-12-22: "Move the object return to init", with `dropLast` written out, and "Note held probably does not need to be defined at init scope since run will only be called once". The maintainer then took the options away from it too: `ICreateOperator` is `() => { run; copies? }`, where `init` got `({ signal, order })`.
 
@@ -827,6 +841,8 @@ A string, a number or an object that isn't the last argument still throws when `
 
 ### 29. A pipeline that has enough waits for its source to close, also during a read
 
+**Changed by decision 34:** that holds for a pipeline that ends with no failure. After a failure or an abort nothing is waited for.
+
 Decided 2026-12-23: shown the fix and what it costs, "apply the fix I'll check how that looks after that and decide then", and then "Push the current changes". Before, a source in the middle of a read was closed in the background once that read had answered: the pipeline didn't wait for it, and an error of its `return()` was dropped.
 
 ```ts
@@ -852,6 +868,8 @@ Measured with an async source that takes 40 ms a read, `map`, `take(1)` and `con
 - **Not in it then:** an operator's own close wasn't waited for and its error was dropped, the inner iterator of a `flatMap` included. Decision 30 changes that.
 
 ### 30. Closing behaves as `Iterator.from(…)` does: an operator's close is waited for, and its error is thrown
+
+**Changed by decision 34:** that holds for a pipeline that ends with no failure. After a failure or an abort every generator is told to return, and none is waited for.
 
 Decided 2026-12-23. Shown that an operator's close wasn't waited for and what waiting costs, the maintainer: "It is more important that it behaves as Iterator.from(...)". On the `catch` that dropped the error: "Do we really want this catch or could we remove it?", and, shown it removed, "Looks good".
 
@@ -962,6 +980,8 @@ Only the names changed. "Work" stays where it isn't a job: the items "in work at
 
 ### 33. One item at a time has a runner of its own, where nothing goes on before it is asked
 
+**Changed by decision 35:** `runOneAtATime` is a plain function now (`runners/runOneAtATime.ts`), and the code below is how it was as a generator.
+
 Decided 2026-12-23. `flatMap` read its inner iterator one item further than `Iterator.from(…).flatMap(…)` does, also with one item at a time. The first fix shown was a flag in `createOnePerStepRunner`, and the maintainer: "I have to be honest I don't understand this fix. Are you sure that that is the fix or are we fixing the symptoms here?" Offered a runner of its own instead: "Build the runner", then "I think one at the time should be always used when concurrent is 1 no matter the order. Not sure if we should throw or just use the one at a time if the order given does not make sence", and, shown both, "Apply it".
 
 ```ts
@@ -1037,13 +1057,369 @@ A  take has enough: nothing is left to close
 - **Measured beside the native helpers,** one item at a time: 12 pipelines with `flatMap` read and close their inner iterators and the source as native does. 5 of them differed before, each with `flatMap` followed by another step.
 - **The tests:** "written out: flatMap reads its inner iterator only as far as needed" in `tests/operators.test.ts`. "one value goes down the pipeline at a time" in `tests/runner.test.ts` has the new order of the messages: no operator says `READ` again before the one after it asks.
 
+### 34. A failure or an abort stops the pipeline at once, and nothing is waited for
+
+Decided 2026-12-23 and 2026-12-24. After an error the runners went on with the items that were further down than it, and the error came after them. The maintainer: "So basically what you are saying that currently if there is something throw but below that is a flatMap that produces 1000 items those 1000 are processed before the thrown is thrown?", then "We want the awaiting to stop for the consumer immidiatelly on error. We want to throw the first error from everywhere if we try to proceed. Always look for error next", "Try to hook up all th errors to be passed to jobController. Forexample if passed signal gets aborted it reflects to jobController", "When error or aborted make sure that all the generators are returned but not awaited" and "when finished with no error make sure we wait for all generators to be returned successfully. If that fails then throw the first error instead".
+
+```ts
+// src/pipeline/createPipelineGenerator.ts
+const jobController = new AbortController();
+const stopped = jobController.signal;
+const onAnswer = (job: PipelineJob, thrown?: { error: unknown }) => {
+  if (thrown) jobController.abort(thrown); // a job that fails stops the pipeline
+  staying.delete(job); // its runner is free
+  wake();
+};
+stopped.addEventListener("abort", () => {
+  everyJob.forEach(PipelineJob.closeAtOnce); // every generator is told to return, and nothing waits for it
+  aborted.reject(stopped.reason.error);
+  wake();
+});
+const onAbort = () => jobController.abort({ error: signal.reason }); // the caller's signal stops it the same way
+```
+
+```ts
+try {
+  for (;;) {
+    if (stopped.aborted) throw stopped.reason.error; // always looked for first
+    // …
+  }
+} catch (error) {
+  jobController.abort({ error }); // what is thrown in here stops the pipeline too
+  throw error;
+} finally {
+  if (!stopped.aborted) await PipelineJob.closeInOrder(everyJob); // with no error the pipeline ends once every generator has returned
+}
+```
+
+`map(fetch)` with `concurrent: 3`, where `fetch(2)` throws after 20 ms and the others take 60 ms. Measured on a real clock, rounded to 10 ms:
+
+```text
+  0 ms  A  fetch(1) starts
+  0 ms  B  fetch(2) starts
+  0 ms  C  fetch(3) starts
+ 20 ms  B  fetch(2) throws
+ 20 ms     the source is returned
+ 20 ms     toArray() rejects with fetch(2)'s error
+ 60 ms  A  fetch(1) ends, and nobody takes its answer
+ 60 ms  C  fetch(3) ends, and nobody takes its answer
+```
+
+- **One controller.** A job's failure, the caller's `signal` and anything thrown in the loop all abort `jobController`, so there is one place that stops the pipeline and one error, the first.
+- **Nothing is waited for after it.** A callback that is running is left to finish, and its generator returns at its next `yield`. A source in the middle of a read may never answer, so its close isn't waited for either. What fails after the stop is nobody's error.
+- **With no failure everything is waited for.** The pipeline ends once every generator has returned, in the order of decision 31, and a return that fails is then the caller's error. This is what is left of decisions 29 and 30.
+- **What it contradicts:** "the error comes after the items that are further down than it" (decision 20's loop, and `726f57f`, "Give the reader every item a runner handed over before an error"). Those items are not given any more.
+- **The tests:** "every generator is told to return" in `tests/runner.test.ts`: "an error tells them all, and waits for none of them", "a pipeline that ends without an error waits until each has returned", "and a return that fails is then the caller's error".
+
+### 35. The pipeline's generator owns the loop, and a runner is a plain function
+
+Decided 2026-12-23. Each runner was an async generator with a loop of its own, which took out the jobs that were done and looked for errors itself. The maintainer: "I think the runners are too indemendent. The pipeline generator should control every loop and promise await instead of await after every loop", "Maybe they the runners dont need to be generator functions instead they could be just functions", "Every loop we call them again", and "Remove PipelineWorks from matrix in createPipelineGenerator so the runners do not need to take care of that. No error case handling in runners but that logic is purely catched in createPipelineGenerator".
+
+```ts
+// src/runners/runnerUtils.ts
+/** What a runner did when it was called. The pipeline does the waiting and the giving. */
+export type RunnerOutcome =
+  | { type: "WAIT"; job: PipelineJob } // it made a call to this job, and stays with it until it has answered
+  | { type: "WRITE"; data: unknown; job: PipelineJob } // the last operator's item, for the reader
+  | { type: "IDLE" }; // nothing to do before a call has answered
+```
+
+```ts
+// src/pipeline/createPipelineGenerator.ts, each time round
+if (stopped.aborted) throw stopped.reason.error;
+
+const done = findJob(jobs, PipelineJob.isDone);
+if (done) {
+  await Promise.race([aborted.promise, takeOut(done, jobs)]);
+  continue;
+}
+
+const isRunnerFree = staying.size < concurrent;
+const outcome = isRunnerFree && jobs.length ? run(jobs) : idle; // a free runner does the first thing it can
+switch (outcome.type) {
+  case "WAIT":
+    staying.add(outcome.job);
+    break;
+  case "WRITE":
+    yield outcome.data;
+    if (stopped.aborted) break;
+    void outcome.job.next(); // the reader asked again: the last operator goes on
+    staying.add(outcome.job);
+    break;
+  case "IDLE":
+    if (!staying.size && !findJob(jobs, PipelineJob.isCalling)) return; // no call is out: the pipeline is done
+    await new Promise<void>((resolve) => (wake = resolve)); // until a call has answered, or the pipeline is stopped
+}
+```
+
+`map(check)` then `map(save)` over 3 items with `concurrent: 2`, as the loop sees it. Written out by hand from the code above, not measured:
+
+```text
+round 1  A  run(jobs): the source is read                  -> IDLE, the loop waits
+round 2  A  run(jobs): item 1 moves to check               -> WAIT, A stays with check(1)
+round 3  B  run(jobs): item 2 moves to the other check     -> WAIT, B stays with check(2)
+round 4     both runners stay with a call                  -> the loop waits
+round 5  A  check(1) has answered: item 1 moves to save    -> WAIT, A stays with save(1)
+```
+
+- **A runner** is `(jobs) => RunnerOutcome`, with no loop and no `await`. Each call does one thing, the furthest down first, and says what it did.
+- **The letters still hold.** A runner is free when fewer than `concurrent` jobs are in `staying`, and a job leaves it when its call has answered, so `A` and `B` above are the two places in `staying`.
+- **What it contradicts:** decision 20's loop, which called every runner with no call pending and raced their pending calls. The rule that a runner takes no count stays.
+- **What it costs:** 200,000 items through three operators take about 430 ms one at a time and about 750 ms in "many-per-step" with `concurrent: 4`.
+
+### 36. A job that is done ends its step, in every order, and the pipeline takes it out
+
+Decided 2026-12-23, with decision 35. Each runner had its own block for a job that was done, and they differed: "many-per-step" ended the step, and the other two waited until every copy had returned.
+
+```ts
+// src/pipeline/createPipelineGenerator.ts
+async function takeOut(done: PipelineJob, jobs: PipelineJob[][]) {
+  const above = jobs.splice(done.step + 1); // its step takes no more items, so what is above it isn't needed
+  await PipelineJob.closeInOrder(above.flat());
+  const copies = getAt(jobs, done.step);
+  copies.splice(copies.indexOf(done), 1);
+  if (!copies.length) jobs.pop(); // it was the last copy: its step goes too
+}
+```
+
+`map(a)`, `map(b)`, `take(2)` once `take` has its second item, as the tests named below have it:
+
+```text
+take is done
+  b is told to return, and has returned
+  a is told to return, and has returned
+  the source is returned
+take leaves the matrix, and the reader is told the end
+```
+
+- **The order** is decision 31's: from the done step's own end up to the source, each closed before the next is told.
+- **Nothing goes on meanwhile:** the loop waits for `takeOut` before it calls a runner again, unless the pipeline is stopped.
+- **What it contradicts:** the first item of "Open" (from decision 21), which is done by this.
+- **The tests:** "a step that has enough closes what is above it from its own end up to the source" in `tests/runner.test.ts`.
+
+### 37. The source is a generator like the operators', started with them
+
+Decided 2026-12-24. With `take(0)` the source was closed before the operators between it and `take`, since it was closed by hand and not through its job. A generator that was never started runs no `finally` block, so the source's generator now starts with the others and waits at a first `READ` that is given nothing.
+
+```ts
+// src/pipeline/lanes.ts
+async function* sourceToOperator(
+  iterator: AnyIterator,
+): IYieldedOperator<unknown> {
+  let isOpen = true; // not while it reads: one that ends or fails by itself isn't closed
+  try {
+    yield { type: "READ" }; // it is given nothing: it waits here for the first read
+    for (;;) {
+      isOpen = false;
+      const next = await iterator.next();
+      assertIsIteratorResult(next);
+      if (next.done) return;
+      isOpen = true;
+      yield { type: "WRITE", data: await next.value };
+    }
+  } finally {
+    if (isOpen && iterator.return) {
+      assertIsIteratorResult(await iterator.return()); // decision 42
+    }
+  }
+}
+```
+
+`a`, `b`, `take(0)`, measured:
+
+```text
+b returns
+a returns
+the source is returned
+```
+
+Before, the source was returned first.
+
+- **Nothing is read:** `startJobs` starts every generator, the source's first, and reads the source's first item only if no operator has returned at once and the pipeline isn't stopped.
+- **The tests:** "take(0) opens the source, reads nothing and returns it" and "a step that has enough closes what is above it from its own end up to the source" in `tests/runner.test.ts`.
+
+### 38. An operator's own limit is `maxConcurrent`, an integer from 1 to 50
+
+Decided 2026-12-24. An operator that said `copies: 0`, a negative number or `NaN` gave an empty result with no error in "many-per-step" and "unordered". The maintainer: "I think if copies 0 or other defined defined positive integer is passed that is not between (1-50) we should throw when we see the invalid copies number", and on the name: "muuta init palauttaman copies variablen nimi maxCopies", "tai maxConcurrent".
+
+```ts
+// src/pipeline/lanes.ts
+function getOperatorJobCopiesCount(
+  { order, concurrent },
+  maxConcurrent = concurrent,
+) {
+  const most = asCount(maxConcurrent, "An operator's maxConcurrent"); // in every order
+  if (order === "one-per-step") return 1;
+  return Math.min(most, concurrent);
+}
+```
+
+```ts
+const twice = () => ({ run, maxConcurrent: 0 });
+Yielded([1, 2, 3], twice, { concurrent: 3 });
+// before: resolved [] at the first read
+// now:    RangeError: An operator's maxConcurrent must be an integer from 1 to 50, but got 0
+```
+
+- **The same range as the pipeline's `concurrent`**, checked by the same function (`asCount` in `pipeline/options.ts`).
+- **In every order,** also where the number isn't used, so an operator that works with one item at a time doesn't start failing with more.
+- **What it contradicts:** decision 23's name, `copies`, and decision 28's signature.
+- **The tests:** "one that says a maxConcurrent it can't have is a RangeError when Yielded(…) is called" in `tests/runner.test.ts`, 20 of them.
+
+### 39. The operators are called when `Yielded(…)` is called
+
+Decided 2026-12-24. The maintainer, on moving the setup out of `createPipelineGenerator`: "So we get to know of the error in before hand when invalid maxConcurrent is passed?"
+
+```ts
+// src/pipeline/createPipeline.ts
+assertIsSource(source);
+const options = splitYieldedArgs(rest);
+const generators = createGeneratorLanes(options); // calls every operator, checks its maxConcurrent and makes its generators, none of them started
+const opened = asOpenSource(source);
+const generator = createPipelineGenerator(opened, generators, options);
+```
+
+```ts
+const failing = () => {
+  throw new Error("no");
+};
+const pipeline = Yielded(source, failing);
+// before: the first read rejected, and the source was left open
+// now:    Yielded(…) throws, and the source is not opened
+```
+
+- **Three things are thrown there now:** what an operator throws as it is called, a `maxConcurrent` that is no count, and a function that is no operator.
+- **The generators' bodies still start at the first read** (`startJobs`), so nothing an operator does with an item runs before that.
+- **What it contradicts:** decision 28, where `init` ran at the first read, and the last sentence of the first item of "Open".
+- **The tests:** "an operator that fails before any item is read" in `tests/runner.test.ts`.
+
+### 40. A job tells the pipeline one thing: that a call of its has answered
+
+Decided 2026-12-24, after the maintainer asked to "have a look do we have overlapping logic and if we could get rid of some, jobController, onAnswer, logic in PipelineJob". A job had two ways to the pipeline: it called `onAnswer`, and it held the controller to abort it.
+
+```ts
+// src/pipeline/PipelineJob.ts
+async #call(answering: Promise<IteratorResult<IYieldedResult<unknown>, void>>) {
+  this.result = undefined;
+  let thrown: { error: unknown } | undefined;
+  try {
+    this.result = asYieldedResult(await answering);
+    this.#promise = undefined;
+  } catch (error) {
+    if (!this.#closing) thrown = { error }; // one that fails after it was closed is nobody's error
+  }
+  this.#onAnswer(this, thrown);
+}
+```
+
+- **The error is in an object,** so that a falsy one, such as `undefined`, is an error too.
+- **`PipelineJob` has no controller and keeps no error.** What a failure means is decided in `createPipelineGenerator` (decision 34).
+- **No timeline:** nothing a caller can see changed.
+
+### 41. One more item can reach a copy after another copy has returned
+
+Decided 2026-12-24. A copy returns as its item is taken, and the pipeline hears of it one step later, so in "many-per-step" and "unordered" another copy can be given one more item in between. A fix was shown that gave a step no item while one of its copies went on after a write. The maintainer: "Leave the runner alone and treat this as the limit of running copies side by side".
+
+```ts
+// returns once its copies have been given two items between them
+const afterTwo = () => {
+  let given = 0;
+  return {
+    run: async function* () {
+      while (true) {
+        const item = yield { type: "READ" };
+        const isSecond = ++given === 2;
+        yield { type: "WRITE", data: item };
+        if (isSecond) return;
+      }
+    },
+  };
+};
+await Yielded(numbers, afterTwo).toArray(); // [1, 2]
+await Yielded(numbers, afterTwo, { concurrent: 3 }).toArray(); // [1, 2, 3]
+```
+
+Measured, with `concurrent: 3` in "many-per-step" and in "unordered". Which runner made each call was not measured, so the rows have no letters:
+
+```text
+a copy is given 1
+a copy is given 2
+that copy's item is taken, and it returns
+another copy is given 3      <- the pipeline hasn't heard of the return yet
+the pipeline hears of it: the source is returned
+```
+
+- **What the fix cost:** 200,000 items took 13 to 16% longer in both orders, and an operator of the caller that waits after a write ran like one item at a time in "unordered" (134 ms against 550 ms).
+- **What an operator does about it:** one that must get nothing after it has returned says `maxConcurrent: 1`, as `take`, `takeWhile`, `drop`, `dropLast` and `batch` do. `take(n)` never gives more than `n` items in any order.
+- **The same gap is above such an operator:** with `concurrent: 3`, a `map` before `take(2)` ran for items 3 and 4, and the source was read 5 times. That is reading ahead, and those items are dropped.
+- **The tests:** "an operator of the caller's own that returns once its copies have been given two items" in `tests/orders.test.ts`.
+
+### 42. What a source's `return()` answers is checked, as natively
+
+Decided 2026-12-24, by comparing with the language. A source whose `return()` answered `undefined`, `null` or another value that is no object was closed with no error.
+
+```ts
+Iterator.from(source).take(1).toArray(); // TypeError
+for (const item of source) break; // TypeError
+await Yielded(source, Yielded.take(1)).toArray();
+// before: resolved [1]
+// now:    TypeError: Iterator result undefined is not an object
+```
+
+- **The same check as on `next()`** (decision of `4748967`), in the same place: the `finally` block of `sourceToOperator` (decision 37).
+- **After a failure the first error stays,** as natively: nothing waits for the source then (decision 34).
+- **Open:** a pipeline that was never read is closed by `createPipeline` itself, and that close doesn't check the answer (see "Open").
+- **The tests:** "a source whose return() answers something that is no object is a TypeError, as natively" in `tests/runner.test.ts`, 13 of them.
+
+### 43. In `minBy` and `maxBy` a score that is `NaN` is a `TypeError`
+
+Decided 2026-12-24. Nothing is smaller or larger than `NaN`, so the result depended on where the item with that score was. The maintainer: "NaN is a TypeError". This is about a resolver, not about `concurrent`, and is here because it was found with the others.
+
+```ts
+const score = { unknown: NaN, low: 1, high: 2 };
+await Yielded(["unknown", "low", "high"]).minBy((word) => score[word]);
+// before: "unknown", and with "unknown" anywhere else "low"
+// now:    TypeError: minBy(selector): selector gave NaN for the item at index 0
+```
+
+- **Whether or not a default value was given:** the default is for an empty pipeline.
+- **The resolver throws at that item,** which closes the source, and nothing after it is read.
+- **`+0` and `-0` are equal,** as `<` and `>` have them, so the first of them is given, as of any equal scores. The maintainer asked whether `-0` should be made `+0`: the resolver gives the item, not the score, so the sign of a zero never reaches the caller.
+- **The tests:** "minBy and maxBy with a score that is NaN reject with a TypeError" and "minBy and maxBy with the scores +0 and -0" in `tests/resolvers.test.ts`.
+
+### 44. Where the files are, and what the runners are called
+
+Decided 2026-12-24. The maintainer: "Maybe we should rename create<\*>Runner's to run<\*>", "move everything about createJobLanes to it's own fle", "maybe a better name for the creteJobLanes file would be lanes?", "I wonder is the PipelineJob file in the right place?", and "I think RunnerStep type name might be a bit misleading".
+
+```text
+src/pipeline/
+  createPipeline.ts           checks the arguments, calls the operators, opens the source
+  createPipelineGenerator.ts  the loop: stops, takes out, calls a runner, waits
+  lanes.ts                    createGeneratorLanes, createJobLanes, sourceToOperator
+  PipelineJob.ts              one generator with what it said last
+  result.ts                   what a generator can have said
+  options.ts, source.ts
+src/runners/
+  runOneAtATime.ts, runOnePerStep.ts, runManyPerStep.ts, runUnordered.ts
+  runnerUtils.ts              findJob, findMove, moveItem, RunnerOutcome
+```
+
+- **`PipelineJob` is made in `pipeline/lanes.ts` and answers to the pipeline;** the runners only read and call it.
+- **`step` means one thing:** a job's place in the matrix (`index` before). What a runner did is a `RunnerOutcome` (`RunnerStep` before).
+- **What it contradicts:** the names of decisions 18 to 24 and 33 (`startOnePerStep`, `createOnePerStepRunner` and so on), and the folders of decision 27.
+
 ## Open
 
-- From decision 21: `createOnePerStepRunner` and `createUnorderedRunner` (`startOnePerStep` and `startUnordered` then) haven't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.
+- **Done by decisions 34, 36 and 39.** From decision 21: `createOnePerStepRunner` and `createUnorderedRunner` (`startOnePerStep` and `startUnordered` then) haven't got `give()` or the rule that a copy that is done ends its step, so in "one-per-step" and "unordered" the runners still end while the reader holds an item. An `init` that throws now does so at the first read, and the source stays open then: no operator of the library throws there any more.
 - From decision 20: the slow reader, which the loop of decision 20 serves slower than the one of decision 18.
 - `createPipeline` starts the operators' generators and the source itself, before anything about order, `concurrent` or runners, and the arrays the runners work on are defined there. Asked for by the maintainer on 2026-12-19. **Built:** `begin` in `src/runner/pipeline.ts` starts one generator of each operator (`startGenerators`), reads the source's first item, and only then creates the crew for the order.
 - "We have a lot of different objects that have callbacks and internal logic and methods but the design should be functional" (the maintainer, 2026-12-19). **Built:** the crew, the line and the pool as objects are gone. `src/runner/state.ts` has the data (`IPipeline`, `ILine`, `IStation`), and `src/runner/pipeline.ts` and `src/runner/line.ts` are functions over it, run by one loop. An ordered pipeline is one line with `concurrent` runners, and an `"unordered"` one up to `concurrent` lines of one runner each: the same code with two numbers. The times of every trace are unchanged.
 - A pipeline of its own for `"one-per-step"`, asked for by the maintainer on 2026-12-20: "create a completely separate start pipeline for one-per-step and see how much simple if can be". Three prototypes so far. The first (`src/runner/onePerStep.ts` of `6c6e5d2`, 308 lines of code) kept the source apart from the steps, and the maintainer found its `takeTurns` "way too complex for one per step what it needs to be". The second (`src/runner/oneAtATime.ts` of `e62ff5a`, 160 lines) ran a count of 1 only, with one runner that walks the generators, and started them the way the maintainer wrote it: "const generators = initOperators.map(init => init()); const work = await Promise.all(generators.map(generator => generator.next()))". The maintainer then sketched a shape of their own (`src/runner/runner-prototype.ts`, not committed): one array of work, the source as one of them, each with its last result and its call in flight. **Built as a prototype in that shape:** `src/runner/onePerStep.ts`, 288 lines of code, which every `"one-per-step"` pipeline runs through, a count of 1 included; `oneAtATime.ts` is removed. `steps` has the source first and then each operator's generator, and a step has what it said last (`READ`, `WRITE` or done). `goOn` is all the loop does: move items between steps, the furthest down first, give the reader the last step's item, and read the source when its item has a place. It is data with functions over it, not a class, and the source is read by `readSource`, not through a generator around it: a generator would close a source that failed and couldn't close one in the middle of a read (measured). It keeps the `changed` deferred instead of a `Promise.race` over the calls: a read and an abort have to wake the loop too, and a race adds a reaction to a call that never answers on every pass. Every test passes, with the two that `spawn` changed in `e62ff5a` (an operator before a `take(0)` is started too, and the generators start first to last), and an assembly line of three slow steps gives its items at the same times as the shared path with a count of 1, 2 and 3. The shared path is unchanged and runs the other two orders. **Replaced on 2026-12-21** by the maintainer's own `runner-prototype.ts` (decision 18), which also runs `"unordered"`; `onePerStep.ts` is deleted. **Not decided:** how it extends to `"many-per-step"`.
+- From decision 33: with a `concurrent` above 1, `flatMap` reads its inner iterator one item ahead, as the source is read ahead there. To decide whether that is as meant.
+- A pipeline that is never read and never returned leaves its source open: an iterable's iterator is made when `Yielded` is called (decision 16), and nothing closes it.
+- From decision 42: `return()` on a pipeline that was never read closes the source in `createPipeline`, which doesn't check what the source's `return()` answers. `Iterator.from(source).map(f).return()` throws a `TypeError` for an answer that is no object, and `Yielded(source, map(f)).return()` resolves. Found on 2026-12-24 while this document was brought up to date.
+- With a `concurrent` above 1, a source whose `return()` fails drops items that were on their way: a step that has enough goes on as soon as its item is taken, so the close's error comes before those items are given.
+- Many steps are slow, and it grows with the square of the steps, since each time round the loop looks through every job. Measured on 2026-12-24 over 50 items, best of three: 100 `map` steps take 25 ms one at a time and 46 ms in "many-per-step" with `concurrent: 4`; 300 steps 202 ms and 396 ms; 1,000 steps 2.4 s and 4.1 s. The maintainer set the runner's own speed aside ("The time an item takes in the runner itself doesn't matter"); this says how far that goes.
 - What decision 14 took away (above) is to be looked at again: "let's try get back to them and see deeper what we want to do since we might have other changes".
 
 ## Before decision 14: a composed operator with a count of its own
