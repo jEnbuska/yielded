@@ -1777,6 +1777,182 @@ describe("errors reach the caller, and the source is closed", () => {
       ).toArray(),
     ).rejects.toBeUndefined();
   });
+
+  describe("a source whose return() answers something that is no object is a TypeError, as natively", () => {
+    /** Gives 1, 2, 3 and so on, and its `return()` answers `answer`. */
+    const answeringIncrementSource = (answer: unknown) => {
+      let n = 0;
+      return {
+        next: () => ({ done: false as const, value: ++n }),
+        return: () => answer as IteratorReturnResult<undefined>,
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+    };
+    const answeringAsyncIncrementSource = (answer: unknown) => {
+      let n = 0;
+      return {
+        next: async () => ({ done: false as const, value: ++n }),
+        return: async () => answer as IteratorReturnResult<undefined>,
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      };
+    };
+
+    describe("when a step has enough, one item at a time", () => {
+      test("it answers undefined", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource(undefined)).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(undefined),
+          Yielded.take(1),
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+
+      test("it answers null", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource(null)).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(null),
+          Yielded.take(1),
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+
+      test("it answers a number", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource(1)).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(answeringIncrementSource(1), Yielded.take(1));
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+
+      test("it answers a string", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource("done")).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource("done"),
+          Yielded.take(1),
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+    });
+
+    describe("when a step has enough, and it answers undefined", () => {
+      test("with concurrent 3 in one-per-step", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource(undefined)).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(undefined),
+          Yielded.take(1),
+          {
+            concurrent: [3, "one-per-step"],
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource(undefined)).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(undefined),
+          Yielded.take(1),
+          {
+            concurrent: 3,
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const native = () =>
+          Iterator.from(answeringIncrementSource(undefined)).take(1).toArray();
+        expect(native).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(undefined),
+          Yielded.take(1),
+          {
+            concurrent: [3, "unordered"],
+          },
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+    });
+
+    describe("when the reader returns the pipeline, and it answers undefined", () => {
+      test("a pipeline with a step", async () => {
+        const native = Iterator.from(answeringIncrementSource(undefined)).map(
+          (n) => n,
+        );
+        native.next();
+        expect(() => native.return?.()).toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringIncrementSource(undefined),
+          Yielded.map((n) => n),
+        );
+        await pipeline.next();
+        await expect(pipeline.return()).rejects.toThrow(TypeError);
+      });
+
+      test("a pipeline with no steps", async () => {
+        const pipeline = Yielded(answeringIncrementSource(undefined));
+        await pipeline.next();
+        await expect(pipeline.return()).rejects.toThrow(TypeError);
+      });
+
+      test("a loop that breaks", async () => {
+        const native = () => {
+          for (const n of answeringIncrementSource(undefined)) return n;
+        };
+        expect(native).toThrow(TypeError);
+        const reading = (async () => {
+          const pipeline = Yielded(answeringIncrementSource(undefined));
+          for await (const n of pipeline) return n;
+        })();
+        await expect(reading).rejects.toThrow(TypeError);
+      });
+    });
+
+    describe("over an async source, where it answers undefined", () => {
+      test("when a step has enough", async () => {
+        const native = (async () => {
+          for await (const n of answeringAsyncIncrementSource(undefined))
+            return n;
+        })();
+        await expect(native).rejects.toThrow(TypeError);
+        const pipeline = Yielded(
+          answeringAsyncIncrementSource(undefined),
+          Yielded.take(1),
+        );
+        await expect(pipeline.toArray()).rejects.toThrow(TypeError);
+      });
+
+      test("when the reader returns the pipeline", async () => {
+        const pipeline = Yielded(
+          answeringAsyncIncrementSource(undefined),
+          Yielded.map((n) => n),
+        );
+        await pipeline.next();
+        await expect(pipeline.return()).rejects.toThrow(TypeError);
+      });
+    });
+
+    test("one that answers an object is closed with no error", async () => {
+      const native = Iterator.from(answeringIncrementSource({})).take(1);
+      expect(native.toArray()).toEqual([1]);
+      const pipeline = Yielded(answeringIncrementSource({}), Yielded.take(1));
+      expect(await pipeline.toArray()).toEqual([1]);
+    });
+  });
 });
 
 describe("every generator is told to return", () => {
