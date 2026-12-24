@@ -333,6 +333,7 @@ Each reads the pipeline and returns a `Promise` of its result. The examples are 
 | `consume()`                       | nothing; reads the pipeline to its end                                                  |                                            |
 
 - `minBy`, `maxBy` and `reduce` reject with a `TypeError` on an empty pipeline when no default or initial value was given.
+- `minBy` and `maxBy` reject with a `TypeError` when `selector` gives `NaN` for an item, whether or not a default value was given: nothing is smaller or larger than `NaN`.
 - A resolver's callback is sync: one that returns a `Promise` is a type error, and the `Promise` is not awaited.
 
 ```ts

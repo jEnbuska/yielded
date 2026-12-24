@@ -26,6 +26,12 @@ function emptyError(method: string): TypeError {
   );
 }
 
+function nanError(method: string, index: number): TypeError {
+  return new TypeError(
+    `${method}(selector): selector gave NaN for the item at index ${index}`,
+  );
+}
+
 /** The item `selector` scores best by `isBetter`; the first of equal ones. */
 async function bestBy<T, TDefault>(
   pipeline: AsyncIterable<T>,
@@ -38,15 +44,17 @@ async function bestBy<T, TDefault>(
   let index = 0;
   let found: { item: T; score: number } | undefined;
   for await (const next of pipeline) {
-    const score = selector(next, index++);
+    const score = selector(next, index);
+    if (Number.isNaN(score)) throw nanError(method, index); // nothing is smaller or larger than NaN, so the result would depend on where it is
     if (!found || isBetter(score, found.score)) found = { item: next, score };
+    index++;
   }
   if (found) return found.item;
   if (rest.length > 0) return rest[0] as TDefault;
   throw emptyError(method);
 }
 
-/** Rejects with a `TypeError` on an empty pipeline unless a default value is given. */
+/** Rejects with a `TypeError` on an empty pipeline unless a default value is given, and on a score that is `NaN`. */
 export function minBy<T, TDefault = never>(
   pipeline: AsyncIterable<T>,
   selector: (next: T, index: number) => number,
@@ -61,7 +69,7 @@ export function minBy<T, TDefault = never>(
   );
 }
 
-/** Rejects with a `TypeError` on an empty pipeline unless a default value is given. */
+/** Rejects with a `TypeError` on an empty pipeline unless a default value is given, and on a score that is `NaN`. */
 export function maxBy<T, TDefault = never>(
   pipeline: AsyncIterable<T>,
   selector: (next: T, index: number) => number,
