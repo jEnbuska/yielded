@@ -8,9 +8,20 @@ function toFlatDepth(depth: number | undefined): number {
 }
 
 /**
- * Flattens the items that are arrays, `depth` levels deep, as
- * `Array.prototype.flat` does. Other iterables are given as they are. An
- * item of such an array that is a `Promise` is awaited.
+ * Gives the items of each item that is an array, `depth` levels deep, as
+ * `Array.prototype.flat` does. An item that is no array, another iterable
+ * included, is given as it is. A `Promise` in such an array is awaited.
+ *
+ * @param depth How many levels of arrays to flatten: 1 by default.
+ * @returns An operator for `Yielded(source, …operators)`.
+ * @example
+ * ```ts
+ * await Yielded([[1, 2], [3, [4]]], Yielded.flat()).toArray();
+ * // => [1, 2, 3, [4]]
+ *
+ * await Yielded([[1, [2, [3]]]], Yielded.flat(2)).toArray();
+ * // => [1, 2, [3]]
+ * ```
  */
 export function flat<T, const Depth extends number = 1>(
   depth?: Depth,

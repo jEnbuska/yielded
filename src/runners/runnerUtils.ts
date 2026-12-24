@@ -64,6 +64,16 @@ export function moveItem(from: PipelineJob, to: PipelineJob): RunnerOutcome {
   return { type: "WAIT", job: to };
 }
 
+/**
+ * Once the source is gone, nothing is above the top step anymore: each of its
+ * copies that waits for an item is told the end. It gives those copies.
+ */
+export function tellTopTheEnd(jobs: PipelineJob[][]): PipelineJob[] {
+  const waiting = jobs.at(-1)?.filter(PipelineJob.isRead) ?? [];
+  for (const job of waiting) void job.return();
+  return waiting;
+}
+
 /** The source is read only when the step after it waits for an item. */
 export function isSourceWanted(jobs: PipelineJob[][]): boolean {
   const source = jobs.at(-1)?.[0];

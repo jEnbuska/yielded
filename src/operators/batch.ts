@@ -3,14 +3,32 @@ import type { ICreateOperator } from "../protocol.ts";
 import { isNonEmptyArray } from "../utils/array.ts";
 
 /**
- * Groups items into arrays. `predicate` gets the group so far and the next
- * item, and `false` from it gives the group on and starts a new one with
- * that item. A `Promise` it returns is awaited. The last group is given
- * when the source ends. A group is never empty, and its type says so.
+ * Groups the items into arrays. `predicate` is asked whether the next item
+ * belongs to the group so far: a truthy answer adds it, and a falsy one
+ * gives the group on and starts a new one with that item. The last group is
+ * given when the source ends. A group is never empty, and its type says so.
  *
- * It needs its items one at a time, so it runs as one copy in every order:
- * in the source's order in "many-per-step" and "one-per-step", and in the
- * order they arrive in "unordered".
+ * A `Promise` the predicate returns is awaited. It is asked about one item
+ * at a time, whatever the pipeline's `concurrent` is: in the source's order
+ * in `"many-per-step"` and `"one-per-step"`, and in the order the items get
+ * to it in `"unordered"`.
+ *
+ * @param predicate Called with the group so far, the next item and that
+ *   item's index, which counts from 0. It isn't called for the first item.
+ * @returns An operator for `Yielded(source, …operators)`.
+ * @throws {TypeError} When `predicate` isn't a function.
+ * @example
+ * ```ts
+ * await Yielded([1, 2, 3], Yielded.batch((group) => group.length < 2)).toArray();
+ * // => [[1, 2], [3]]
+ *
+ * // A new group when the day changes:
+ * await Yielded(
+ *   [{ day: 1 }, { day: 1 }, { day: 2 }],
+ *   Yielded.batch((group, next) => group[0].day === next.day),
+ * ).toArray();
+ * // => [[{ day: 1 }, { day: 1 }], [{ day: 2 }]]
+ * ```
  */
 export function batch<T>(
   predicate: (

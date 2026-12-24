@@ -6,6 +6,7 @@ import {
   idle,
   isSourceWanted,
   moveItem,
+  tellTopTheEnd,
   type RunnerOutcome,
 } from "./runnerUtils.ts";
 
@@ -24,9 +25,8 @@ export function runUnordered(
   const move = findMove(jobs, findWrite); // any item that is ready moves on, the one furthest down first
   if (move) return moveItem(move.from, move.to);
 
-  const top = getLast(jobs); // the source's one job, or the top operator's copies once the source is gone
-  if (isSourceWanted(jobs)) void getFirst(top).next();
-  for (const job of top.filter(PipelineJob.isRead)) void job.return(); // nothing is above them anymore: each copy that waits for an item is told the end
+  if (isSourceWanted(jobs)) void getFirst(getLast(jobs)).next();
+  tellTopTheEnd(jobs);
   return idle;
 }
 

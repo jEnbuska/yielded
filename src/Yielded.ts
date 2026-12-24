@@ -40,8 +40,8 @@ const yieldedOperators = {
    */
   batch,
   /**
-   * One operator made of several, to give them a name or to use them again.
-   * The pipeline runs it as its operators written out.
+   * Makes one operator of several, to give a part of a pipeline a name and
+   * to use it again. The pipeline runs it as its operators written out.
    */
   compose: compose as IYieldedCompose,
 };
@@ -52,13 +52,28 @@ export type IYielded = IYieldedSignatures & typeof yieldedOperators;
 /**
  * `Yielded(source, …operators, options?)` runs `source` through the operators
  * and returns the pipeline, whose resolvers (`toArray()`, `reduce()`,
- * `find()`, …) read it and give a `Promise` of the result. The source can be
- * sync or async. It is lazy: nothing is read before a resolver, or the
- * pipeline's own `next()`, asks for it.
+ * `find()`, …) read it and give a `Promise` of the result.
  *
- * A `Promise` an operator's callback returns is awaited, one at a time and
- * in order, unless the pipeline has a `concurrent`.
+ * - It is lazy: nothing is read before a resolver, `for await` or the
+ *   pipeline's own `next()` asks for it, and only what the result needs is
+ *   read. The source is closed when the pipeline ends early or fails.
+ * - A `Promise` an operator's callback returns is awaited before the next
+ *   operator gets it: one item at a time and in order, unless the options
+ *   say `concurrent`.
+ * - The operators are functions on `Yielded`: `Yielded.map`, `filter`, `tap`,
+ *   `take`, `takeWhile`, `drop`, `dropLast`, `flat`, `flatMap`,
+ *   `mapPairwise`, `batch` and `compose`.
  *
+ * @param source An iterable, an iterator or an async iterable. A `Promise`
+ *   of one is not a source: `await` it first.
+ * @param operators Up to 30 operators, each made by a function on `Yielded`.
+ *   An item goes through them in the order they are written.
+ * @param options Always last: `{ concurrent, signal }`.
+ * @returns The pipeline: an async iterator with the resolvers as its methods.
+ * @throws {TypeError} When the source can't be iterated, an operator isn't a
+ *   function or `signal` isn't an `AbortSignal`.
+ * @throws {RangeError} When `concurrent` isn't an integer from 1 to 50, or
+ *   its order isn't one of the three.
  * @example
  * ```ts
  * await Yielded(
@@ -68,10 +83,16 @@ export type IYielded = IYieldedSignatures & typeof yieldedOperators;
  * ).toArray();
  * // => [20, 40]
  *
- * await Yielded(
- *   ["a", "b"],
- *   Yielded.map((id) => load(id)),
- * ).toArray();
+ * // Async callbacks, two at a time, stopped by a signal:
+ * await Yielded(ids, Yielded.map((id) => loadUser(id)), {
+ *   concurrent: 2,
+ *   signal: controller.signal,
+ * }).toArray();
+ *
+ * // It is an async iterator too:
+ * for await (const user of Yielded(ids, Yielded.map(loadUser))) {
+ *   console.log(user);
+ * }
  * ```
  */
 export const Yielded: IYielded = Object.assign(

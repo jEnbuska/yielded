@@ -13,9 +13,11 @@
 // What the runners don't do is here: the waiting, giving the reader its
 // items, taking out the jobs that are done, and stopping. All that stops the
 // pipeline aborts one controller, `jobController`: a job that fails, an
-// error thrown in here, and the caller's signal. Its abort tells every
-// generator to return, and waits for none of them. A pipeline that ends
-// without it waits until every generator has returned.
+// error thrown in here, and the caller's signal. However the pipeline ends,
+// its `finally` block closes every generator, from the reader's end up to
+// the source, and the pipeline answers once they have closed, as natively.
+// Only the caller's abort tells them all to return at once and waits for
+// none of them.
 
 import {
   getAt,
@@ -27,7 +29,7 @@ import { ignoreError } from "../utils/error.ts";
 import { createJobLanes } from "./lanes.ts";
 import type { SplitYieldedOptions } from "./options.ts";
 import type { IYieldedOperator } from "../protocol.ts";
-import type { AnyIterator } from "./source.ts";
+import type { AnyIterator } from "../utils/iterable.ts";
 import { PipelineJob } from "./PipelineJob.ts";
 import { runManyPerStep } from "../runners/runManyPerStep.ts";
 import { runOneAtATime } from "../runners/runOneAtATime.ts";
@@ -74,11 +76,12 @@ export async function* createPipelineGenerator(
     aborted.reject(stopped.reason.error);
     wake();
   });
-  const callerAborted = Promise.withResolvers<void>();
+  const callerAborted = Promise.withResolvers<never>();
+  callerAborted.promise.catch(ignoreError); // nobody may be waiting for it
   const onAbort = () => {
     jobController.abort({ error: signal.reason }); // an error goes in an object, so that a falsy one is an error too
     everyJob.forEach(PipelineJob.closeAtOnce); // every generator is told to return, and nothing waits for it
-    callerAborted.resolve(); // nothing waits for a close after the caller's abort
+    callerAborted.reject(stopped.reason.error); // nothing waits for a close after the caller's abort: the pipeline answers with what stopped it, which is its first error if it had failed already
   };
   signal.addEventListener("abort", onAbort);
 
@@ -112,12 +115,13 @@ export async function* createPipelineGenerator(
     }
   } catch (error) {
     jobController.abort({ error }); // what is thrown in here stops the pipeline too
-    const closing = PipelineJob.closeInOrder(everyJob).catch(ignoreError); // as natively: what is open has closed before the error comes, and a close that fails too is dropped
-    await Promise.race([callerAborted.promise, closing]); // the caller's abort waits for nothing, also when it comes during this wait
     throw error;
   } finally {
-    signal.removeEventListener("abort", onAbort); // or a signal that lives on would keep the pipeline
-    if (!stopped.aborted) await PipelineJob.closeInOrder(everyJob); // with no error the pipeline ends once every generator has returned, and a return that fails is the caller's error
+    const closing = PipelineJob.closeInOrder(everyJob).finally(() =>
+      signal.removeEventListener("abort", onAbort),
+    ); // as natively, what is open has closed before the pipeline answers, however it ends. A signal that lives on doesn't keep the pipeline after that
+    const closed = stopped.aborted ? closing.catch(ignoreError) : closing; // once the pipeline is stopped its first error stays, and a close that fails too is dropped. With no failure that is the caller's error
+    if (!signal.aborted) await Promise.race([callerAborted.promise, closed]); // an abort that comes during this wait rejects it. After an earlier abort nothing is waited for, and a reader that leaves then leaves without an error, as natively. Once everything has closed the listener is gone, and an abort changes nothing
   }
 }
 

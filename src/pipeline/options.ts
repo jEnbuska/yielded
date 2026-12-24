@@ -31,18 +31,18 @@ export function splitYieldedArgs(
   rest: (ICreateOperator<any> | IYieldedOptions)[],
 ): SplitYieldedOptions {
   const last = rest.at(-1);
-  const options = getOptions(last);
-  const given = isOptions(last) ? rest.slice(0, -1) : rest; // everything else is an operator, and so is the last argument when it isn't the options
+  const [given, options] = isOptions(last)
+    ? [rest.slice(0, -1), getOptions(last ?? {})]
+    : [rest, getOptions({})]; // everything else is an operator, and so is the last argument when it isn't the options
   const operators = given.flatMap(unpackComposed);
   if (!operators.length) operators.push(map((item: unknown) => item)); // the reader takes its items from the last operator, so there is always one
   return { ...options, operators };
 }
 
-function getOptions(
-  arg: ICreateOperator<any> | IYieldedOptions | undefined,
-): Omit<SplitYieldedOptions, "operators"> {
-  const { signal = new AbortController().signal, concurrent } =
-    (isOptions(arg) ? arg : undefined) ?? {};
+function getOptions({
+  signal = new AbortController().signal,
+  concurrent,
+}: IYieldedOptions): Omit<SplitYieldedOptions, "operators"> {
   assertIsAbortSignal(signal);
   return { signal, ...asCountAndOrder(concurrent) };
 }
@@ -86,7 +86,7 @@ function asCountAndOrder(
       `{ concurrent: [count, order] }: order must be one of ${names.join(", ")}, but got ${describe(order)}`,
     );
   }
-  const concurrent = asCount(given, "{ concurrent }: the count");
+  const concurrent = asConcurrentCount(given, "{ concurrent }: the count");
   if (concurrent > 1) return { concurrent, order: order ?? "many-per-step" };
   return { concurrent, order: "one-per-step" }; // whatever order was given: with one item at a time every order gives the same
 }
@@ -99,7 +99,7 @@ const MAX_CONCURRENT = 50;
  * fraction or a string included, throws a `RangeError` that starts with
  * `name`.
  */
-export function asCount(count: number, name: string): number {
+export function asConcurrentCount(count: number, name: string): number {
   if (!Number.isInteger(count) || count < 1 || count > MAX_CONCURRENT) {
     throw new RangeError(
       `${name} must be an integer from 1 to ${MAX_CONCURRENT}, but got ${describe(count)}`,

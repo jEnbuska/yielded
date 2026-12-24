@@ -1,5 +1,5 @@
 // The resolvers that gather the items into a collection.
-import { asCount } from "../operators/utils.ts";
+import { asCount, assertIsCallback } from "../operators/utils.ts";
 
 export async function toArray<T>(pipeline: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -22,6 +22,7 @@ export async function toSorted<T>(
   pipeline: AsyncIterable<T>,
   compare?: (previous: T, next: T) => number,
 ): Promise<T[]> {
+  if (compare !== undefined) assertIsCallback("toSorted", "compare", compare); // before anything is read, as `Array.prototype.toSorted` checks it first
   return (await toArray(pipeline)).sort(compare);
 }
 
@@ -39,6 +40,7 @@ export async function toSortedIncrementally<T>(
   pipeline: AsyncIterable<T>,
   compare: (previous: T, next: T) => number = byString,
 ): Promise<T[]> {
+  assertIsCallback("toSortedIncrementally", "compare", compare);
   const items: T[] = [];
   for await (const next of pipeline) {
     let low = 0;

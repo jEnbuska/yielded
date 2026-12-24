@@ -9,11 +9,14 @@
 // - `createJobLanes`, at the first read: a job for each generator.
 
 import type { NonEmptyArray } from "../utils/array.ts";
-import { assertIsIteratorResult } from "../utils/iterable.ts";
+import {
+  assertIsIteratorResult,
+  closeIterator,
+  type AnyIterator,
+} from "../utils/iterable.ts";
 import type { IYieldedOperator } from "../protocol.ts";
 import { PipelineJob } from "./PipelineJob.ts";
-import { asCount, type SplitYieldedOptions } from "./options.ts";
-import { closeSource, type AnyIterator } from "./source.ts";
+import { asConcurrentCount, type SplitYieldedOptions } from "./options.ts";
 
 /**
  * Calls every operator and makes its generators, none of them started: an
@@ -21,7 +24,7 @@ import { closeSource, type AnyIterator } from "./source.ts";
  *
  * In "many-per-step" and "unordered" an operator has `concurrent`
  * generators, or fewer when it says so itself (its `maxConcurrent`); in
- * "one-per-step" it has one (`getOperatorJobCopiesCount`).
+ * "one-per-step" it has one (`countCopies`).
  */
 export function createGeneratorLanes({
   operators,
@@ -30,10 +33,7 @@ export function createGeneratorLanes({
 }: SplitYieldedOptions): IYieldedOperator<any>[][] {
   return operators.map((init) => {
     const { run, maxConcurrent } = init();
-    const length = getOperatorJobCopiesCount(
-      { order, concurrent },
-      maxConcurrent,
-    );
+    const length = countCopies({ order, concurrent }, maxConcurrent);
     return Array.from({ length }, () => run());
   });
 }
@@ -57,11 +57,11 @@ export function createJobLanes(
   return jobs as NonEmptyArray<NonEmptyArray<PipelineJob>>;
 }
 
-function getOperatorJobCopiesCount(
+function countCopies(
   { order, concurrent }: Pick<SplitYieldedOptions, "order" | "concurrent">,
   maxConcurrent = concurrent, // an operator that says nothing has as many as the pipeline
 ) {
-  const most = asCount(maxConcurrent, "An operator's maxConcurrent"); // in every order, so that one that works with one item at a time doesn't fail with more
+  const most = asConcurrentCount(maxConcurrent, "An operator's maxConcurrent"); // in every order, so that one that works with one item at a time doesn't fail with more
   if (order === "one-per-step") return 1;
   return Math.min(most, concurrent);
 }
@@ -85,6 +85,6 @@ async function* sourceToOperator(
       yield { type: "WRITE", data: await next.value };
     }
   } finally {
-    if (isOpen) await closeSource(iterator);
+    if (isOpen) await closeIterator(iterator);
   }
 }

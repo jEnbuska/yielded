@@ -52,6 +52,27 @@ type IRunOperator<TIn, TOut = TIn> = () => IYieldedOperator<TIn, TOut>;
  *   "one-per-step" every operator has one copy. It is an integer from 1 to
  *   50: anything else is a `RangeError` when `Yielded` is called, in every
  *   order.
+ *
+ * @example
+ * ```ts
+ * // Gives every `step`th item.
+ * function every<T>(step: number): ICreateOperator<T> {
+ *   return () => {
+ *     let index = 0; // once for each `Yielded(…)`
+ *     return {
+ *       run: async function* () {
+ *         while (true) {
+ *           const data = yield { type: "READ" };
+ *           if (index++ % step === 0) yield { type: "WRITE", data };
+ *         }
+ *       },
+ *     };
+ *   };
+ * }
+ *
+ * await Yielded(["a", "b", "c"], every(2)).toArray();
+ * // => ["a", "c"]
+ * ```
  */
 export type ICreateOperator<TIn = unknown, TOut = TIn> = () => {
   run: IRunOperator<TIn, TOut>;

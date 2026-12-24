@@ -14,21 +14,14 @@ export function isWriteResult(
   return result.value?.type === "WRITE";
 }
 
-function assertIsWriteResult(
+export function asWriteResult(
   result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
-): asserts result is { value: IYieldedWrite } {
-  if (isWriteResult(result)) return;
+): { value: IYieldedWrite } {
+  if (isWriteResult(result)) return result;
   const got = result && (result.done ? "Done" : result.value.type);
   throw new Error(
     `Expected result to be type: "WRITE" but was ${got} result instead`,
   );
-}
-
-export function asWriteResult(
-  result: IteratorResult<IYieldedResult<unknown>, void> | undefined,
-): { value: IYieldedWrite } {
-  assertIsWriteResult(result);
-  return result;
 }
 
 export function isReadResult(
@@ -41,16 +34,13 @@ export function isReadResult(
 export function asYieldedResult(
   result: IteratorResult<unknown>,
 ): IteratorResult<IYieldedResult<unknown>> {
-  assertIsYieldedResult(result);
-  return result;
-}
-function assertIsYieldedResult(
-  result: IteratorResult<unknown>,
-): asserts result is IteratorResult<IYieldedResult<unknown>> {
-  if (isYieldedResult(result)) return;
+  if (isYieldedResult(result)) return result;
   throw new TypeError(unexpectedMessage(result.value));
 }
-function isYieldedResult(result: IteratorResult<any>) {
+
+function isYieldedResult(
+  result: IteratorResult<any>,
+): result is IteratorResult<IYieldedResult<unknown>> {
   if (result.done) return true;
   if (!result.value) return false;
   switch (result.value.type) {

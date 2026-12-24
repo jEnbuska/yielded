@@ -10,6 +10,7 @@ import {
   idle,
   isSourceWanted,
   moveItem,
+  tellTopTheEnd,
   type RunnerOutcome,
 } from "./runnerUtils.ts";
 
@@ -28,9 +29,8 @@ export function runOnePerStep(
   const to = jobs.find(hasItemAbove); // the job furthest down that waits for an item the step above it has
   if (to) return moveItem(getAt(jobs, to.step + 1), to);
 
-  const top = getLast(jobs); // the source, or the top operator once the source is gone
-  if (isSourceWanted(matrix)) void top.next();
-  if (PipelineJob.isRead(top)) void top.return(); // nothing is above it anymore: it is told the end
+  if (isSourceWanted(matrix)) void getLast(jobs).next();
+  tellTopTheEnd(matrix);
   return idle;
 }
 

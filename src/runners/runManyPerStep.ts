@@ -11,6 +11,7 @@ import {
   idle,
   isSourceWanted,
   moveItem,
+  tellTopTheEnd,
   type RunnerOutcome,
 } from "./runnerUtils.ts";
 
@@ -35,12 +36,9 @@ export function runManyPerStep(
     return moveItem(move.from, move.to);
   }
 
-  const top = getLast(jobs); // the source's one job, or the top operator's copies once the source is gone
-  if (isSourceWanted(jobs) && !jobs.some(isHeldBack)) void getFirst(top).next(); // not while an item waits for an older one: its runner stays with it, so the pipeline holds `concurrent` items
-  for (const job of top.filter(PipelineJob.isRead)) {
-    moveToEnd(top, job); // what it still gives comes after its step's other items
-    void job.return(); // nothing is above them anymore: each copy that waits for an item is told the end
-  }
+  if (isSourceWanted(jobs) && !jobs.some(isHeldBack))
+    void getFirst(getLast(jobs)).next(); // not while an item waits for an older one: its runner stays with it, so the pipeline holds `concurrent` items
+  for (const job of tellTopTheEnd(jobs)) moveToEnd(getLast(jobs), job); // what it still gives comes after its step's other items
   return idle;
 }
 
