@@ -1786,6 +1786,162 @@ describe("every generator is told to return", () => {
     });
   });
 
+  describe("a step that has enough closes what is above it from its own end up to the source", () => {
+    const returnNotingSource = (
+      returned: string[],
+    ): IterableIterator<number> => {
+      let n = 0;
+      return {
+        next: () => ({ done: false, value: ++n }),
+        return() {
+          returned.push("source");
+          return { done: true, value: undefined };
+        },
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+    };
+
+    describe("after its last item, as take(1) does", () => {
+      test("one item at a time", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(1),
+        );
+        expect(await pipeline.toArray()).toEqual([1]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(1),
+          { concurrent: [3, "one-per-step"] },
+        );
+        expect(await pipeline.toArray()).toEqual([1]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(1),
+          { concurrent: 3 },
+        );
+        expect(await pipeline.toArray()).toEqual([1]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(1),
+          { concurrent: [3, "unordered"] },
+        );
+        expect(await pipeline.toArray()).toEqual([1]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+    });
+
+    describe("before any item, as take(0) does", () => {
+      test("one item at a time", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(0),
+        );
+        expect(await pipeline.toArray()).toEqual([]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+
+      test("with concurrent 3 in one-per-step", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(0),
+          { concurrent: [3, "one-per-step"] },
+        );
+        expect(await pipeline.toArray()).toEqual([]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+
+      test("with concurrent 3 in many-per-step", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(0),
+          { concurrent: 3 },
+        );
+        expect(await pipeline.toArray()).toEqual([]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+
+      test("with concurrent 3 in unordered", async () => {
+        const returned: string[] = [];
+        const pipeline = Yielded(
+          returnNotingSource(returned),
+          noting<number>("first operator", returned),
+          noting<number>("second operator", returned),
+          Yielded.take(0),
+          { concurrent: [3, "unordered"] },
+        );
+        expect(await pipeline.toArray()).toEqual([]);
+        expect(returned).toEqual([
+          "second operator",
+          "first operator",
+          "source",
+        ]);
+      });
+    });
+  });
+
   describe("and a return that fails is then the caller's error", () => {
     test("one item at a time", async () => {
       const closeFailure = new Error("close");
