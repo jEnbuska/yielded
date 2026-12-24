@@ -85,6 +85,8 @@ async function* sourceToOperator(
       yield { type: "WRITE", data: await next.value };
     }
   } finally {
-    if (isOpen) await iterator.return?.();
+    if (isOpen && iterator.return) {
+      assertIsIteratorResult(await iterator.return()); // its answer is checked as the one from `next()` is
+    }
   }
 }
