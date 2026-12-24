@@ -1218,9 +1218,7 @@ async function* sourceToOperator(
       yield { type: "WRITE", data: await next.value };
     }
   } finally {
-    if (isOpen && iterator.return) {
-      assertIsIteratorResult(await iterator.return()); // decision 42
-    }
+    if (isOpen) await closeSource(iterator); // decision 42
   }
 }
 ```
@@ -1366,10 +1364,10 @@ await Yielded(source, Yielded.take(1)).toArray();
 // now:    TypeError: Iterator result undefined is not an object
 ```
 
-- **The same check as on `next()`** (decision of `4748967`), in the same place: the `finally` block of `sourceToOperator` (decision 37).
+- **The same check as on `next()`** (decision of `4748967`), in one function, `closeSource` in `src/pipeline/source.ts`: `if (iterator.return) assertIsIteratorResult(await iterator.return());`. A source with no `return()` is left as it is.
+- **Both places that close a source call it:** the `finally` block of `sourceToOperator` (decision 37), and `createPipeline`'s own close of a pipeline that was never read, which has no `finally` block to run. The second one didn't check the answer at first, and was found while this document was brought up to date.
 - **After a failure the first error stays,** as natively: nothing waits for the source then (decision 34).
-- **Open:** a pipeline that was never read is closed by `createPipeline` itself, and that close doesn't check the answer (see "Open").
-- **The tests:** "a source whose return() answers something that is no object is a TypeError, as natively" in `tests/runner.test.ts`, 13 of them.
+- **The tests:** "a source whose return() answers something that is no object is a TypeError, as natively" in `tests/runner.test.ts`, 17 of them, four for a pipeline that was never read.
 
 ### 43. In `minBy` and `maxBy` a score that is `NaN` is a `TypeError`
 
@@ -1417,7 +1415,6 @@ src/runners/
 - A pipeline of its own for `"one-per-step"`, asked for by the maintainer on 2026-12-20: "create a completely separate start pipeline for one-per-step and see how much simple if can be". Three prototypes so far. The first (`src/runner/onePerStep.ts` of `6c6e5d2`, 308 lines of code) kept the source apart from the steps, and the maintainer found its `takeTurns` "way too complex for one per step what it needs to be". The second (`src/runner/oneAtATime.ts` of `e62ff5a`, 160 lines) ran a count of 1 only, with one runner that walks the generators, and started them the way the maintainer wrote it: "const generators = initOperators.map(init => init()); const work = await Promise.all(generators.map(generator => generator.next()))". The maintainer then sketched a shape of their own (`src/runner/runner-prototype.ts`, not committed): one array of work, the source as one of them, each with its last result and its call in flight. **Built as a prototype in that shape:** `src/runner/onePerStep.ts`, 288 lines of code, which every `"one-per-step"` pipeline runs through, a count of 1 included; `oneAtATime.ts` is removed. `steps` has the source first and then each operator's generator, and a step has what it said last (`READ`, `WRITE` or done). `goOn` is all the loop does: move items between steps, the furthest down first, give the reader the last step's item, and read the source when its item has a place. It is data with functions over it, not a class, and the source is read by `readSource`, not through a generator around it: a generator would close a source that failed and couldn't close one in the middle of a read (measured). It keeps the `changed` deferred instead of a `Promise.race` over the calls: a read and an abort have to wake the loop too, and a race adds a reaction to a call that never answers on every pass. Every test passes, with the two that `spawn` changed in `e62ff5a` (an operator before a `take(0)` is started too, and the generators start first to last), and an assembly line of three slow steps gives its items at the same times as the shared path with a count of 1, 2 and 3. The shared path is unchanged and runs the other two orders. **Replaced on 2026-12-21** by the maintainer's own `runner-prototype.ts` (decision 18), which also runs `"unordered"`; `onePerStep.ts` is deleted. **Not decided:** how it extends to `"many-per-step"`.
 - From decision 33: with a `concurrent` above 1, `flatMap` reads its inner iterator one item ahead, as the source is read ahead there. To decide whether that is as meant.
 - A pipeline that is never read and never returned leaves its source open: an iterable's iterator is made when `Yielded` is called (decision 16), and nothing closes it.
-- From decision 42: `return()` on a pipeline that was never read closes the source in `createPipeline`, which doesn't check what the source's `return()` answers. `Iterator.from(source).map(f).return()` throws a `TypeError` for an answer that is no object, and `Yielded(source, map(f)).return()` resolves. Found on 2026-12-24 while this document was brought up to date.
 - With a `concurrent` above 1, a source whose `return()` fails drops items that were on their way: a step that has enough goes on as soon as its item is taken, so the close's error comes before those items are given.
 - Many steps are slow, and it grows with the square of the steps, since each time round the loop looks through every job. Measured on 2026-12-24 over 50 items, best of three: 100 `map` steps take 25 ms one at a time and 46 ms in "many-per-step" with `concurrent: 4`; 300 steps 202 ms and 396 ms; 1,000 steps 2.4 s and 4.1 s. The maintainer set the runner's own speed aside ("The time an item takes in the runner itself doesn't matter"); this says how far that goes.
 - What decision 14 took away (above) is to be looked at again: "let's try get back to them and see deeper what we want to do since we might have other changes".

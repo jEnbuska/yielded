@@ -3,7 +3,7 @@
 // an async iterator with the resolvers as its methods (`toPipeline`).
 import { splitYieldedArgs } from "./options.ts";
 import type { ICreateOperator } from "../protocol.ts";
-import { asOpenSource, assertIsSource } from "./source.ts";
+import { asOpenSource, assertIsSource, closeSource } from "./source.ts";
 import { createGeneratorLanes } from "./lanes.ts";
 import { createPipelineGenerator } from "./createPipelineGenerator.ts";
 import {
@@ -56,7 +56,7 @@ export function createPipeline(
     const closeHere = isUnread; // a generator that was never read has no `finally` block to run
     isUnread = false;
     const done = await generator.return(undefined);
-    if (closeHere) await opened.return?.();
+    if (closeHere) await closeSource(opened);
     return done;
   };
   return toPipeline({

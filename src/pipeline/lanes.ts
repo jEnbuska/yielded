@@ -13,7 +13,7 @@ import { assertIsIteratorResult } from "../utils/iterable.ts";
 import type { IYieldedOperator } from "../protocol.ts";
 import { PipelineJob } from "./PipelineJob.ts";
 import { asCount, type SplitYieldedOptions } from "./options.ts";
-import type { AnyIterator } from "./source.ts";
+import { closeSource, type AnyIterator } from "./source.ts";
 
 /**
  * Calls every operator and makes its generators, none of them started: an
@@ -85,8 +85,6 @@ async function* sourceToOperator(
       yield { type: "WRITE", data: await next.value };
     }
   } finally {
-    if (isOpen && iterator.return) {
-      assertIsIteratorResult(await iterator.return()); // its answer is checked as the one from `next()` is
-    }
+    if (isOpen) await closeSource(iterator);
   }
 }
