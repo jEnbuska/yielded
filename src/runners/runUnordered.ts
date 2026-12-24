@@ -1,12 +1,12 @@
 import { getFirst, getLast, type NonEmptyArray } from "../utils/array.ts";
-import { PipelineJob } from "./PipelineJob.ts";
+import { PipelineJob } from "../pipeline/PipelineJob.ts";
 import {
   findMove,
   giveToReader,
   idle,
   isSourceWanted,
   moveItem,
-  type RunnerStep,
+  type RunnerOutcome,
 } from "./runnerUtils.ts";
 
 /**
@@ -17,7 +17,7 @@ import {
  */
 export function runUnordered(
   jobs: NonEmptyArray<NonEmptyArray<PipelineJob>>,
-): RunnerStep {
+): RunnerOutcome {
   const output = findWrite(jobs[0]); // any item of the last operator goes to the reader
   if (output) return giveToReader(output);
 

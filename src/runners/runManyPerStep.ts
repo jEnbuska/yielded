@@ -4,14 +4,14 @@ import {
   getLast,
   type NonEmptyArray,
 } from "../utils/array.ts";
-import { PipelineJob } from "./PipelineJob.ts";
+import { PipelineJob } from "../pipeline/PipelineJob.ts";
 import {
   findMove,
   giveToReader,
   idle,
   isSourceWanted,
   moveItem,
-  type RunnerStep,
+  type RunnerOutcome,
 } from "./runnerUtils.ts";
 
 /**
@@ -25,7 +25,7 @@ import {
  */
 export function runManyPerStep(
   jobs: NonEmptyArray<NonEmptyArray<PipelineJob>>,
-): RunnerStep {
+): RunnerOutcome {
   const output = findOldestItem(jobs[0]); // the last operator's oldest item goes to the reader
   if (output) return giveToReader(output);
 

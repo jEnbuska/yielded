@@ -4,13 +4,13 @@ import {
   getLast,
   type NonEmptyArray,
 } from "../utils/array.ts";
-import { PipelineJob } from "./PipelineJob.ts";
+import { PipelineJob } from "../pipeline/PipelineJob.ts";
 import {
   giveToReader,
   idle,
   isSourceWanted,
   moveItem,
-  type RunnerStep,
+  type RunnerOutcome,
 } from "./runnerUtils.ts";
 
 /**
@@ -20,7 +20,7 @@ import {
  */
 export function runOnePerStep(
   matrix: NonEmptyArray<NonEmptyArray<PipelineJob>>,
-): RunnerStep {
+): RunnerOutcome {
   const jobs = matrix.map(getFirst); // each step has one copy
   const head = getFirst(jobs); // the last operator
   if (PipelineJob.isWrite(head)) return giveToReader(head);

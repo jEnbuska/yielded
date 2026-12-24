@@ -9,6 +9,7 @@ export class PipelineJob {
   /** Its place in `jobs`: 0 is the last operator's, and the source is last. */
   readonly step: number;
   readonly isSource: boolean;
+  readonly #onAnswer: (job: PipelineJob, thrown?: { error: unknown }) => void;
   /**
    * What it said last: it wants an item (READ), it holds one for the job
    * after it (WRITE), or it is done. With nothing, it is in a call, or it is
@@ -18,7 +19,6 @@ export class PipelineJob {
   #promise?: Promise<void>;
   #generator: IYieldedOperator<any>;
   #closing?: Promise<void>;
-  #onAnswer: (job: PipelineJob, thrown?: { error: unknown }) => void;
 
   constructor(
     step: number,

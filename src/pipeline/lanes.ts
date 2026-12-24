@@ -11,7 +11,7 @@
 import type { NonEmptyArray } from "../utils/array.ts";
 import { assertIsIteratorResult } from "../utils/iterable.ts";
 import type { IYieldedOperator } from "../protocol.ts";
-import { PipelineJob } from "../runners/PipelineJob.ts";
+import { PipelineJob } from "./PipelineJob.ts";
 import { asCount, type SplitYieldedOptions } from "./options.ts";
 import type { AnyIterator } from "./source.ts";
 

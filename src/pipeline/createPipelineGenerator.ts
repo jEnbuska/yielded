@@ -28,7 +28,7 @@ import { createJobLanes } from "./lanes.ts";
 import type { SplitYieldedOptions } from "./options.ts";
 import type { IYieldedOperator } from "../protocol.ts";
 import type { AnyIterator } from "./source.ts";
-import { PipelineJob } from "../runners/PipelineJob.ts";
+import { PipelineJob } from "./PipelineJob.ts";
 import { runManyPerStep } from "../runners/runManyPerStep.ts";
 import { runOneAtATime } from "../runners/runOneAtATime.ts";
 import { runOnePerStep } from "../runners/runOnePerStep.ts";
@@ -90,16 +90,16 @@ export async function* createPipelineGenerator(
       }
 
       const isRunnerFree = staying.size < concurrent;
-      const step = isRunnerFree && jobs.length ? run(jobs) : idle; // a free runner does the first thing it can
-      switch (step.type) {
+      const outcome = isRunnerFree && jobs.length ? run(jobs) : idle; // a free runner does the first thing it can
+      switch (outcome.type) {
         case "WAIT":
-          staying.add(step.job);
+          staying.add(outcome.job);
           break;
         case "WRITE":
-          yield step.data;
+          yield outcome.data;
           if (stopped.aborted) break; // the pipeline stopped while the reader had the item
-          void step.job.next(); // the reader asked again: the last operator goes on
-          staying.add(step.job);
+          void outcome.job.next(); // the reader asked again: the last operator goes on
+          staying.add(outcome.job);
           break;
         case "IDLE":
           if (!staying.size && !findJob(jobs, PipelineJob.isCalling)) return; // no runner stays with a call, and no job is in one: the pipeline is done

@@ -1,14 +1,14 @@
 // What the runners of more than one order share.
-import { PipelineJob } from "./PipelineJob.ts";
-import { asWriteResult } from "./result.ts";
+import { PipelineJob } from "../pipeline/PipelineJob.ts";
+import { asWriteResult } from "../pipeline/result.ts";
 
 /** What a runner did when it was called. The pipeline does the waiting and the giving. */
-export type RunnerStep =
+export type RunnerOutcome =
   | { type: "WAIT"; job: PipelineJob } // it made a call to this job, and stays with it until it has answered
   | { type: "WRITE"; data: unknown; job: PipelineJob } // the last operator's item, for the reader: its job goes on once the reader asks again
   | { type: "IDLE" }; // nothing to do before a call has answered
 
-export const idle: RunnerStep = { type: "IDLE" };
+export const idle: RunnerOutcome = { type: "IDLE" };
 
 export function findJob(
   jobs: PipelineJob[][],
@@ -52,12 +52,12 @@ export function takeItem(job: PipelineJob): unknown {
 }
 
 /** The last operator's item is the reader's. */
-export function giveToReader(job: PipelineJob): RunnerStep {
+export function giveToReader(job: PipelineJob): RunnerOutcome {
   return { type: "WRITE", data: takeItem(job), job };
 }
 
 /** An item moves one step on, and the runner stays with it. */
-export function moveItem(from: PipelineJob, to: PipelineJob): RunnerStep {
+export function moveItem(from: PipelineJob, to: PipelineJob): RunnerOutcome {
   const data = takeItem(from);
   if (!from.isSource) void from.next(); // its writer goes on at once, but the source is read only when its item has a place
   void to.next(data);
