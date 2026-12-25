@@ -103,9 +103,6 @@ Yielded.from("hello"); // chars: 'h', 'e', 'l', 'l', 'o'
 
 // From async iterables
 Yielded.from(asyncGenerator());
-
-// From promises
-Yielded.from(Promise.resolve([1, 2, 3]));
 ```
 
 ## API Reference

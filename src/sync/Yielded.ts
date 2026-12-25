@@ -1,6 +1,6 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync, IYieldedIterableSource } from "../general/types.ts";
+import type { IYieldedIterableSource } from "../general/types.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
@@ -38,13 +38,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     if (source[Symbol.asyncIterator]) {
       return source;
     }
-    if (source && source instanceof Promise) {
-      return (async function* () {
-        const result = await source;
-        if (Array.isArray(result)) yield* result;
-        else yield result;
-      })();
-    }
     return [source];
   }
 
@@ -57,25 +50,19 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * */
   static from<T>(iterable: Iterable<T, unknown, unknown>): IYielded<T>;
 
-  /** Creates AsyncYielded from a Promise of an array
-   * @example
-   * Yielded<number>.from(Promise.resolve([1,2,3]))
-   */
-  static from<T>(promise: Promise<Iterable<T>>): IAsyncYielded<T>;
-
   /** Creates AsyncYielded from any AsyncIterable
    * @example
    * Yielded.from(asyncGeneratorFunction())
    * */
   static from<T>(
-    asyncIterable: IMaybeAsync<
-      AsyncIterable<T, unknown, unknown> | AsyncGenerator<T, unknown, unknown>
-    >,
+    asyncIterable:
+      | AsyncIterable<T, unknown, unknown>
+      | AsyncGenerator<T, unknown, unknown>,
   ): IAsyncYielded<T>;
 
   static from(source: any) {
     const iterable: any = Yielded.#extractIterable(source);
-    if (isAsyncIterable(source) || source instanceof Promise) {
+    if (isAsyncIterable(source)) {
       return new AsyncYielded<unknown>(undefined, source as any) as any;
     }
     return new Yielded<unknown>(
