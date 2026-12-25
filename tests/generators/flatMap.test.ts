@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Yielded } from "../../src/index.ts";
 import { createTestSets, handleExpect } from "../utils/createTestSets.ts";
 import { delay } from "../utils/delay.ts";
@@ -21,6 +21,23 @@ describe("flatMap", () => {
         .flatMap((it) => it)
         .toArray() satisfies number[],
     ).toStrictEqual([1, 2, 3]);
+  });
+
+  // The native flatMap accepts any object that is iterable, a function
+  // included (#187).
+  describe("iterable function", () => {
+    const iterableFn = () =>
+      Object.assign(() => 0, {
+        *[Symbol.iterator]() {
+          yield "a";
+        },
+      });
+    createTestSets([1, 2]).modes.forEach(({ mode, yielded }) => {
+      test(mode, async () => {
+        const result = await yielded.flatMap(iterableFn).toArray();
+        expect(result).toStrictEqual(["a", "a"]);
+      });
+    });
   });
 
   describe("from nested arrays", () => {
@@ -196,6 +213,98 @@ describe("flatMap", () => {
               .toArray();
           }
           await expect(apply()).rejects.toThrow("Test error");
+        });
+      });
+    });
+  });
+
+  // Stopping early closes every inner iterable still open, in every flow, as
+  // the native flatMap does (#184).
+  describe("stopping early closes the inner iterables", () => {
+    function track() {
+      const started: number[] = [];
+      const closed: number[] = [];
+      function* inner(x: number) {
+        started.push(x);
+        try {
+          yield x;
+          yield x;
+        } finally {
+          closed.push(x);
+        }
+      }
+      // An iterable whose iterator isn't a generator but has return()
+      function innerIterable(x: number): Iterable<number> {
+        return {
+          [Symbol.iterator]() {
+            started.push(x);
+            let i = 0;
+            return {
+              next: () => ({ value: x, done: i++ > 3 }),
+              return: () => {
+                closed.push(x);
+                return { done: true, value: undefined };
+              },
+            };
+          },
+        };
+      }
+      async function expectAllClosed() {
+        await vi.waitFor(() => {
+          expect(closed.toSorted()).toStrictEqual(started.toSorted());
+        });
+        expect(closed).toContain(1);
+      }
+      return { inner, innerIterable, expectAllClosed };
+    }
+    const cases = {
+      "find, inner generator": (yielded, { inner }) =>
+        yielded.flatMap(inner).find(() => true),
+      "take, inner generator": (yielded, { inner }) =>
+        yielded.flatMap(inner).take(1).toArray(),
+      "find, inner iterator with return()": (yielded, { innerIterable }) =>
+        yielded.flatMap(innerIterable).find(() => true),
+    } satisfies Record<
+      string,
+      (
+        yielded: ReturnType<
+          typeof createTestSets<number>
+        >["modes"][number]["yielded"],
+        inners: ReturnType<typeof track>,
+      ) => unknown
+    >;
+    // The source is done before find stops, so the parallel flow is draining
+    // the inner generator when it's aborted.
+    describe("find, source done, slow inner generator", () => {
+      createTestSets([1]).allAsyncModes.forEach(({ mode, yielded }) => {
+        test(mode, async () => {
+          const closed: number[] = [];
+          const result = await yielded
+            .flatMap(async function* (x) {
+              try {
+                yield x;
+                await delay(0, 5);
+                yield 2;
+                await delay(0, 5);
+                yield 3;
+              } finally {
+                closed.push(x);
+              }
+            })
+            .find((n) => n === 2);
+          expect(result).toBe(2);
+          await vi.waitFor(() => expect(closed).toStrictEqual([1]));
+        });
+      });
+    });
+    Object.entries(cases).forEach(([name, run]) => {
+      describe(name, () => {
+        createTestSets([1, 2, 3]).modes.forEach(({ mode, yielded }) => {
+          test(mode, async () => {
+            const inners = track();
+            await run(yielded, inners);
+            await inners.expectAllClosed();
+          });
         });
       });
     });
