@@ -53,7 +53,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format:check`, `pnpm chang
 | Force-pushes and deletion      | Refused, for everyone                                                                                                                                                   | Refused, for everyone                                                                                                         |
 | Must be up to date with target | No: a PR that's only behind `dev` can merge                                                                                                                             | Yes                                                                                                                           |
 | Checks that must pass          | `Lint, format, typecheck & build`, the `Test`, `Node example` and `Browser example` jobs, `PR rules`, and CodeQL's `Analyze` jobs and `CodeQL` check                    | The same, with CodeQL's code scanning rule in place of its checks; on these PRs the checks job also runs the dependency audit |
-| How it lands                   | Squash and merge, titled with the PR's title                                                                                                                            | Fast-forward, by hand until the Release workflow (#34)                                                                        |
+| How it lands                   | Squash and merge, titled with the PR's title                                                                                                                            | Fast-forward, by hand                                                                                                         |
 | Who merges                     | The maintainer                                                                                                                                                          | The maintainer                                                                                                                |
 
 Every CI job runs on every PR, whatever it changes, so a required check never waits for a job that was skipped. The jobs are in [`ci.yml`](.github/workflows/ci.yml).
@@ -138,21 +138,19 @@ Only the maintainer releases. A release publishes `dev`'s current commit to npm 
 3. When every check has passed on it, fast-forward `main` with `git push origin origin/dev:refs/heads/main`. GitHub accepts it because the release PR has that exact commit with passing checks, and marks the PR as merged.
 4. Publish from an up-to-date `main` with `pnpm publish --access public`, or `pnpm publish:beta` for a pre-release under the `beta` tag.
 
-The Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) will replace steps 3 and 4: run by the repository owner from **Actions → Release**, it will check the release PR, fast-forward `main` to that exact commit, publish it to npm with provenance and tag it `v<version>`.
-
 ### Never press the merge button on a release PR
 
 "Rebase and merge", the only method `main` allows, always creates new commit hashes, so `main` would have commits that `dev` doesn't, and the next release PR would be behind `main`. With a fast-forward, `main` and `dev` are the same commit.
 
 ## Where the rules are enforced
 
-| Rule                                | Defined in                                                                                                     | Enforced by                                                  |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                                       | GitHub, with no bypass for admins                            |
-| Sessions force-push only their PR   | [`.claude/settings.json`](.claude/settings.json) and [`guard-force-push.mts`](scripts/guard-force-push.mts)    | Claude Code, which runs the hook before every `git` command  |
-| Checks pass; `main` PRs up to date  | The same rulesets, as required checks; `main` has CodeQL's code scanning rule instead of its checks            | GitHub, with no bypass for admins                            |
-| Squash into `dev`, rebase `main`    | Repository merge settings and the same rulesets                                                                | GitHub                                                       |
-| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                               | GitHub, as the required `PR rules` check                     |
-| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                                 | GitHub, as nobody else has write access                      |
-| Only the owner publishes            | The package's owners on npm; later the Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) | npm, and later the workflow's owner check                    |
-| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                                | GitHub, which refuses a push that contains a detected secret |
+| Rule                                | Defined in                                                                                                  | Enforced by                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| PRs only, no force-push or deletion | The `dev` and `main` rulesets, under repository settings                                                    | GitHub, with no bypass for admins                            |
+| Sessions force-push only their PR   | [`.claude/settings.json`](.claude/settings.json) and [`guard-force-push.mts`](scripts/guard-force-push.mts) | Claude Code, which runs the hook before every `git` command  |
+| Checks pass; `main` PRs up to date  | The same rulesets, as required checks; `main` has CodeQL's code scanning rule instead of its checks         | GitHub, with no bypass for admins                            |
+| Squash into `dev`, rebase `main`    | Repository merge settings and the same rulesets                                                             | GitHub                                                       |
+| Allowed source, open issue          | [`pr-rules.yml`](.github/workflows/pr-rules.yml)                                                            | GitHub, as the required `PR rules` check                     |
+| Only the maintainer merges          | The repository's collaborators: the maintainer is the only one                                              | GitHub, as nobody else has write access                      |
+| Only the owner publishes            | The package's owners on npm                                                                                 | npm                                                          |
+| No secrets in pushed commits        | Secret scanning with push protection, under repository settings                                             | GitHub, which refuses a push that contains a detected secret |

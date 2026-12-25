@@ -7,7 +7,7 @@
 This file holds the rules that apply whatever the task. Each area's own rules are in a `CLAUDE.md` in its folder, which Claude Code loads once it reads, writes or edits a file there:
 
 - [`src/CLAUDE.md`](src/CLAUDE.md): the library's code, its public API and its docs.
-- [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests, the operator and resolver tables, and the shared tests they drive. Its rules also cover the tests in `src/`, beside the code they test, and `src/CLAUDE.md` points to it.
+- [`tests/CLAUDE.md`](tests/CLAUDE.md): the layout of the tests. `src/CLAUDE.md` points to it.
 - [`.github/CLAUDE.md`](.github/CLAUDE.md): CI, workflows and repository settings.
 
 Before opening, updating, rebasing or marking ready a PR, or answering its comments or CI failures, use the `pull-requests` skill (`.claude/skills/pull-requests`). It has the steps and commands; the rules it follows are all in this file.
@@ -16,7 +16,7 @@ Before writing, splitting or handing out a ticket, or starting a session for one
 
 ## Pushing back on big changes
 
-The maintainer wants pushback, not agreement, before a big change: in one day (#239, #258, #262) the signal API was redesigned three times, each started without weighing what it disturbed. This applies to every session, Planning and ticket sessions alike.
+The maintainer wants pushback, not agreement, before a big change: in one day (#239, #258, #262) one API was redesigned three times, each started without weighing what it disturbed. This applies to every session, Planning and ticket sessions alike.
 
 - Before agreeing to, ticketing or starting a big change, weigh it and say what it costs. A change is big when it touches many files or flows, is breaking, reopens or undoes recently merged work, conflicts with open PRs or tickets, or is likely to open new issues.
 - Say what it conflicts with and the churn it brings, a smaller alternative if there is one, and a recommendation for or against. Then do what the maintainer decides.
@@ -57,7 +57,7 @@ Before finishing a change, which is after pushing it and before marking its PR r
 
 ## Secrets
 
-The repository is public. No secret or token is ever committed, in any file, branch or commit, including tests, fixtures, examples and docs. There is no npm token anywhere: the Release workflow ([#34](https://github.com/jEnbuska/yielded/issues/34)) will publish with trusted publishing (OIDC), and until it's in place the user publishes by hand. Write placeholders such as `<your-token>` in docs, never a realistic-looking value. GitHub's secret scanning with push protection is the backstop; there is no gitleaks scan. Sessions never ask for, read or handle a real token.
+The repository is public. No secret or token is ever committed, in any file, branch or commit, including tests, fixtures, examples and docs. There is no npm token anywhere: the user publishes by hand. Write placeholders such as `<your-token>` in docs, never a realistic-looking value. GitHub's secret scanning with push protection is the backstop; there is no gitleaks scan. Sessions never ask for, read or handle a real token.
 
 ## Security vulnerabilities
 
@@ -134,4 +134,4 @@ PRs go into `dev`, except the release PR from `dev` into `main`.
 ## Merging and releasing
 
 - Only the user merges. A session never merges a PR or turns on auto-merge unless the user tells it to for that specific PR, and approval for one PR doesn't carry over to another. Sessions use the user's GitHub login, so GitHub can't enforce this for them.
-- Only the user releases and publishes to npm: from Actions → Release once the Release workflow (#34) is in place, and by hand until then (CONTRIBUTING.md's "Releases"). Sessions never run the Release workflow, never run `npm publish`, `pnpm publish` or `pnpm publish:beta`, and never push to `main` or create tags. The one exception is a `dry_run` run of the Release workflow, only when the user asks for one.
+- Only the user releases and publishes to npm, by hand (CONTRIBUTING.md's "Releases"). Sessions never run `npm publish`, `pnpm publish` or `pnpm publish:beta`, and never push to `main` or create tags.
