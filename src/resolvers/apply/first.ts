@@ -30,6 +30,8 @@ export function firstSync(
     if (rest.length) return rest[0];
     throw new TypeError(createGeneratorEmptyMsg("Yielded", "first"));
   }
+  // Stopping after one item: close the source, like the native helpers do.
+  generator.return?.();
   return next.value;
 }
 
@@ -49,6 +51,8 @@ export async function firstAsync(
     if (rest.length) return rest[0];
     throw new TypeError(createGeneratorEmptyMsg("AsyncYielded", "first"));
   }
+  // Stopping after one item: close the source, like the native helpers do.
+  await generator.return?.();
   return next.value;
 }
 
