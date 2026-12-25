@@ -70,6 +70,12 @@ export function iterableProviderToIterable<T>(
         next(): IteratorResult<T> {
           return (value as any).next() as any;
         },
+        // Closing early (break, take, an error) closes the iterator, as the
+        // native Iterator.prototype.flatMap does.
+        return(): IteratorResult<T> {
+          (value as Iterator<T>).return?.();
+          return { done: true, value: undefined };
+        },
       };
     },
   };
