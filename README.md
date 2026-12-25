@@ -341,22 +341,6 @@ Yielded.from([1, 2, 3, 4])
 // => [1, 1, 1]
 ```
 
-#### `lift(middleware)`
-
-Apply a custom generator transformation.
-
-```typescript
-Yielded.from([1, 2, 3])
-  .lift(function* (gen) {
-    for (const value of gen) {
-      yield value;
-      yield value * 10;
-    }
-  })
-  .toArray();
-// => [1, 10, 2, 20, 3, 30]
-```
-
 #### `withSignal(signal)`
 
 Attach an AbortSignal to cancel async operations.

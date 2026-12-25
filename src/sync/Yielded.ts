@@ -7,7 +7,6 @@ import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
 import { flatSync } from "../generators/apply/flat.ts";
 import { flatMapSync } from "../generators/apply/flatMap.ts";
-import { liftSync } from "../generators/apply/lift.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { reversedSync } from "../generators/apply/reversed.ts";
@@ -18,10 +17,7 @@ import { tapSync } from "../generators/apply/tap.ts";
 import { isAsyncIterable } from "../generators/apply/utils/iteration.ts";
 import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
-import type {
-  IDisposableParent,
-  IYieldedGenerator,
-} from "../generators/types.ts";
+import type { IDisposableParent } from "../generators/types.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
@@ -140,14 +136,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     ) => readonly TOut[] | IYieldedIterableSource<TOut, "sync"> | TOut,
   ) {
     return this.#next(flatMapSync, flatMapper);
-  }
-
-  lift<TOut = never>(
-    middleware: (
-      generator: IYieldedGenerator<T, "sync">,
-    ) => IYieldedGenerator<TOut, "sync">,
-  ): IYielded<TOut> {
-    return this.#next(liftSync, middleware);
   }
 
   dropLast(count: number) {

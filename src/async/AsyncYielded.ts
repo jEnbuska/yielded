@@ -6,7 +6,6 @@ import { dropLastAsync } from "../generators/apply/dropLast.ts";
 import { filterAsync } from "../generators/apply/filter.ts";
 import { flatAsync } from "../generators/apply/flat.ts";
 import { flatMapAsync } from "../generators/apply/flatMap.ts";
-import { liftAsync } from "../generators/apply/lift.ts";
 import { mapAsync } from "../generators/apply/map.ts";
 import { mapPairwiseAsync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
@@ -110,12 +109,6 @@ export class AsyncYielded<T>
     >,
   ) {
     return this.#next(flatMapAsync, callback);
-  }
-
-  lift<TOut = never>(
-    middleware: (generator: IYieldedAsyncGenerator<T>) => AsyncGenerator<TOut>,
-  ) {
-    return this.#next(liftAsync, middleware);
   }
 
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
