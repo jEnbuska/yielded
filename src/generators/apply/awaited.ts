@@ -52,7 +52,7 @@ export async function* parallelToAwaited<T>(
   const buffer: T[] = [];
   let consumerResolvable = Promise.withResolvers<void>();
   const producerResolves: Array<() => void> = [];
-  void ParallelGeneratorResolver.run<T, void>({
+  const run = ParallelGeneratorResolver.run<T, void>({
     name: "consume",
     generator,
     signal,
@@ -69,20 +69,27 @@ export async function* parallelToAwaited<T>(
       resolve();
       done = true;
     },
-  }).catch((reason: unknown) => {
+  });
+  run.catch((reason: unknown) => {
     failed = true;
     error = reason;
     consumerResolvable.resolve();
   });
 
-  while (true) {
-    while (buffer.length) {
-      yield buffer.shift()!;
-      producerResolves.shift()?.();
+  try {
+    while (true) {
+      while (buffer.length) {
+        yield buffer.shift()!;
+        producerResolves.shift()?.();
+      }
+      if (failed) throw error;
+      if (done) return;
+      await consumerResolvable.promise;
+      consumerResolvable = Promise.withResolvers<void>();
     }
-    if (failed) throw error;
-    if (done) return;
-    await consumerResolvable.promise;
-    consumerResolvable = Promise.withResolvers<void>();
+  } finally {
+    run[Symbol.dispose](); // the reader left: start no further read
+    for (const resolve of producerResolves.splice(0)) resolve(); // let go of the items waiting for the reader
+    await generator.return(); // closes the source, as the parallel resolvers do when they stop early
   }
 }
