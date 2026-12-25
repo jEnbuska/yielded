@@ -13,7 +13,7 @@ export function isAsyncIterable<T>(value: unknown): value is AsyncIterable<T> {
   );
 }
 
-export function isIterable<T>(value: unknown): value is Iterable<T> {
+function isIterable<T>(value: unknown): value is Iterable<T> {
   return (
     Boolean(value) &&
     typeof (value as Iterable<any>)[Symbol.iterator] === "function"
