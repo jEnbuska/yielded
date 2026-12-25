@@ -10,7 +10,6 @@ import { mapAsync } from "../generators/apply/map.ts";
 import { mapPairwiseAsync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { reversedAsync } from "../generators/apply/reversed.ts";
-import { sortedAsync } from "../generators/apply/sorted.ts";
 import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
@@ -145,10 +144,6 @@ export class AsyncYielded<T>
 
   reversed() {
     return this.#next(reversedAsync);
-  }
-
-  sorted(...args: Parameters<IAsyncYielded<T>["sorted"]>) {
-    return this.#next(sortedAsync, ...args);
   }
 
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {

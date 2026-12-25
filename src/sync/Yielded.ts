@@ -10,7 +10,6 @@ import { flatMapSync } from "../generators/apply/flatMap.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { reversedSync } from "../generators/apply/reversed.ts";
-import { sortedSync } from "../generators/apply/sorted.ts";
 import { takeLastSync } from "../generators/apply/takeLast.ts";
 import { takeWhileSync } from "../generators/apply/takeWhile.ts";
 import { tapSync } from "../generators/apply/tap.ts";
@@ -165,10 +164,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   reversed() {
     return this.#next(reversedSync);
-  }
-
-  sorted(...args: Parameters<IYielded<T>["sorted"]>) {
-    return this.#next(sortedSync, ...args);
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {

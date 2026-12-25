@@ -72,9 +72,8 @@ const customers = await Yielded.from(contractorIds)
   .flatMap(async (id) => await fetchCustomers(id))
   .awaited() // Back to sequential processing
   .filter((customer) => customer.isActive)
-  .sorted((a, b) => a.name.localeCompare(b.name))
   .take(10)
-  .toArray();
+  .toSorted((a, b) => a.name.localeCompare(b.name));
 ```
 
 ## Core Concepts
@@ -213,21 +212,7 @@ Yielded.from([2, 4, 6, 7, 8])
 // => [2, 4, 6]
 ```
 
-### Sorting and Ordering
-
-#### `sorted(comparator?)`
-
-Sort all values using an optional comparator function. As with `toSorted`, `undefined` values come last.
-
-```typescript
-Yielded.from([3, 1, 4, 1, 5]).sorted().toArray();
-// => [1, 1, 3, 4, 5]
-
-Yielded.from(["banana", "apple", "cherry"])
-  .sorted((a, b) => a.localeCompare(b))
-  .toArray();
-// => ['apple', 'banana', 'cherry']
-```
+### Ordering
 
 #### `reversed()`
 
@@ -567,29 +552,25 @@ async function getCustomersForOrganization(
 ) {
   const { page, pageSize, sortBy, sortDirection } = pagination;
 
-  return (
-    Yielded.from(getContractors(organizationId))
-      // Allow up to 5 concurrent API calls
-      .parallel(5)
-      .flatMap(async (contractor) => {
-        const customers = await getContractorCustomers(
-          contractor.contractorId,
-          { signal },
-        );
-        return customers.map((customer) => ({
-          ...customer,
-          contractorId: contractor.contractorId,
-        }));
-      })
-      // Back to sequential processing
-      .awaited()
-      .filter((customer) => customer.isActive)
-      .sorted(createComparator({ sortBy, sortDirection }))
-      .drop(page * pageSize)
-      .take(pageSize)
-      .withSignal(signal)
-      .toArray()
-  );
+  const customers = await Yielded.from(getContractors(organizationId))
+    // Allow up to 5 concurrent API calls
+    .parallel(5)
+    .flatMap(async (contractor) => {
+      const customers = await getContractorCustomers(contractor.contractorId, {
+        signal,
+      });
+      return customers.map((customer) => ({
+        ...customer,
+        contractorId: contractor.contractorId,
+      }));
+    })
+    // Back to sequential processing
+    .awaited()
+    .filter((customer) => customer.isActive)
+    .withSignal(signal)
+    .toSorted(createComparator({ sortBy, sortDirection }));
+
+  return customers.slice(page * pageSize, (page + 1) * pageSize);
 }
 ```
 
