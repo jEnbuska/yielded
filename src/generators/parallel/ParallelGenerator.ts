@@ -128,12 +128,20 @@ export class ParallelGenerator<
             next.resolve(returnResult);
           }
         }
-        this.#buffer.length = 0;
+        for (const buffered of this.#buffer.splice(0)) {
+          ParallelGenerator.#close(buffered);
+        }
         break;
       }
       default:
         throw new Error("Invalid state transition to " + state);
     }
+  }
+
+  // Closes an onNext generator that the abort leaves open, so what it reads
+  // (flatMap's inner iterable) is closed too and its finally blocks run.
+  static #close(generator: OnNextGenerator<unknown>) {
+    generator.return(undefined).catch(() => {});
   }
 
   #getState() {
@@ -187,7 +195,10 @@ export class ParallelGenerator<
         if (this.#getState() === "aborted") return returnResult;
         const generator = this.#onNext(next.value);
         const nextProvided = await generator.next();
-        if (this.#getState() === "aborted") return returnResult;
+        if (this.#getState() === "aborted") {
+          ParallelGenerator.#close(generator);
+          return returnResult;
+        }
         if (!nextProvided.done) {
           this.#buffer.push(generator);
           return nextProvided;
@@ -236,7 +247,10 @@ export class ParallelGenerator<
     while (this.#buffer.length && this.#state !== "aborted") {
       const iterable = this.#buffer.shift()!;
       const next = await iterable.next();
-      if (this.#getState() === "aborted") break;
+      if (this.#getState() === "aborted") {
+        ParallelGenerator.#close(iterable);
+        break;
+      }
       if (next.done) continue;
       this.#buffer.push(iterable);
       return next;
@@ -277,6 +291,11 @@ export class ParallelGenerator<
             await iterable.next(),
           );
           if (next.done) continue;
+          if (this.#getState() === "aborted") {
+            ParallelGenerator.#close(iterable);
+            next = returnResult;
+            break;
+          }
           this.#buffer.unshift(iterable);
           break;
         }
