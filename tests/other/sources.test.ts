@@ -28,4 +28,13 @@ describe("sources", () => {
       Yielded.from(Iterator.from(numbers)).toArray() satisfies number[],
     ).toStrictEqual(numbers);
   });
+
+  test("a Promise of an array is a type error, and works once awaited", async () => {
+    const promise = Promise.resolve(numbers);
+    // @ts-expect-error a Promise is not a source
+    Yielded.from(promise);
+    expect(
+      Yielded.from(await promise).toArray() satisfies number[],
+    ).toStrictEqual(numbers);
+  });
 });

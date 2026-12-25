@@ -1,27 +1,22 @@
 import { AsyncYielded } from "../async/AsyncYielded.ts";
 import type { IAsyncYielded } from "../async/types.ts";
-import type { IMaybeAsync, IYieldedIterableSource } from "../general/types.ts";
+import type { IYieldedIterableSource } from "../general/types.ts";
 import { syncToAwaited } from "../generators/apply/awaited.ts";
 import { batchSync } from "../generators/apply/batch.ts";
 import { chunkBySync } from "../generators/apply/chunkBy.ts";
 import { dropLastSync } from "../generators/apply/dropLast.ts";
 import { flatSync } from "../generators/apply/flat.ts";
 import { flatMapSync } from "../generators/apply/flatMap.ts";
-import { liftSync } from "../generators/apply/lift.ts";
 import { mapPairwiseSync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { reversedSync } from "../generators/apply/reversed.ts";
-import { sortedSync } from "../generators/apply/sorted.ts";
 import { takeLastSync } from "../generators/apply/takeLast.ts";
 import { takeWhileSync } from "../generators/apply/takeWhile.ts";
 import { tapSync } from "../generators/apply/tap.ts";
 import { isAsyncIterable } from "../generators/apply/utils/iteration.ts";
 import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedSyncGenerator } from "../generators/sync/types.ts";
-import type {
-  IDisposableParent,
-  IYieldedGenerator,
-} from "../generators/types.ts";
+import type { IDisposableParent } from "../generators/types.ts";
 import { ParallelYielded } from "../parallel/ParallelYielded.ts";
 import type { IParallelYielded } from "../parallel/types.ts";
 import { YieldedResolver } from "../resolvers/sync/YieldedResolver.ts";
@@ -43,13 +38,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     if (source[Symbol.asyncIterator]) {
       return source;
     }
-    if (source && source instanceof Promise) {
-      return (async function* () {
-        const result = await source;
-        if (Array.isArray(result)) yield* result;
-        else yield result;
-      })();
-    }
     return [source];
   }
 
@@ -62,25 +50,19 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
    * */
   static from<T>(iterable: Iterable<T, unknown, unknown>): IYielded<T>;
 
-  /** Creates AsyncYielded from a Promise of an array
-   * @example
-   * Yielded<number>.from(Promise.resolve([1,2,3]))
-   */
-  static from<T>(promise: Promise<Iterable<T>>): IAsyncYielded<T>;
-
   /** Creates AsyncYielded from any AsyncIterable
    * @example
    * Yielded.from(asyncGeneratorFunction())
    * */
   static from<T>(
-    asyncIterable: IMaybeAsync<
-      AsyncIterable<T, unknown, unknown> | AsyncGenerator<T, unknown, unknown>
-    >,
+    asyncIterable:
+      | AsyncIterable<T, unknown, unknown>
+      | AsyncGenerator<T, unknown, unknown>,
   ): IAsyncYielded<T>;
 
   static from(source: any) {
     const iterable: any = Yielded.#extractIterable(source);
-    if (isAsyncIterable(source) || source instanceof Promise) {
+    if (isAsyncIterable(source)) {
       return new AsyncYielded<unknown>(undefined, source as any) as any;
     }
     return new Yielded<unknown>(
@@ -142,14 +124,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
     return this.#next(flatMapSync, flatMapper);
   }
 
-  lift<TOut = never>(
-    middleware: (
-      generator: IYieldedGenerator<T, "sync">,
-    ) => IYieldedGenerator<TOut, "sync">,
-  ): IYielded<TOut> {
-    return this.#next(liftSync, middleware);
-  }
-
   dropLast(count: number) {
     assertNotNegative(count);
     return this.#next(dropLastSync, count);
@@ -177,10 +151,6 @@ export class Yielded<T> extends YieldedResolver<T> implements IYielded<T> {
 
   reversed() {
     return this.#next(reversedSync);
-  }
-
-  sorted(...args: Parameters<IYielded<T>["sorted"]>) {
-    return this.#next(sortedSync, ...args);
   }
 
   parallel(count: number): IParallelYielded<Awaited<T>> {

@@ -81,7 +81,7 @@ describe("Stress Tests - Large Datasets", () => {
       expect(result).toStrictEqual([0, 0, 1, 2, 2, 4, 3, 6, 4, 8]);
     });
 
-    test("should handle 10k elements with sorted (requires full consumption)", () => {
+    test("should handle 10k elements with toSorted (requires full consumption)", () => {
       const size = 10_000;
       const result = Yielded.from(
         (function* () {
@@ -90,9 +90,8 @@ describe("Stress Tests - Large Datasets", () => {
           }
         })(),
       )
-        .sorted((a, b) => a - b)
-        .take(5)
-        .toArray();
+        .toSorted((a, b) => a - b)
+        .slice(0, 5);
 
       expect(result).toStrictEqual([0, 1, 2, 3, 4]);
     });
