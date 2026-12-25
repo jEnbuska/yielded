@@ -47,6 +47,8 @@ export async function* parallelToAwaited<T>(
   signal?: AbortSignal,
 ): IYieldedAsyncGenerator<Awaited<T>> {
   let done = false;
+  let failed = false;
+  let error: unknown;
   const buffer: T[] = [];
   let consumerResolvable = Promise.withResolvers<void>();
   const producerResolves: Array<() => void> = [];
@@ -67,6 +69,10 @@ export async function* parallelToAwaited<T>(
       resolve();
       done = true;
     },
+  }).catch((reason: unknown) => {
+    failed = true;
+    error = reason;
+    consumerResolvable.resolve();
   });
 
   while (true) {
@@ -74,6 +80,7 @@ export async function* parallelToAwaited<T>(
       yield buffer.shift()!;
       producerResolves.shift()?.();
     }
+    if (failed) throw error;
     if (done) return;
     await consumerResolvable.promise;
     consumerResolvable = Promise.withResolvers<void>();
