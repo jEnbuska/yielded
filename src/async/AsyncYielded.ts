@@ -6,20 +6,14 @@ import { dropLastAsync } from "../generators/apply/dropLast.ts";
 import { filterAsync } from "../generators/apply/filter.ts";
 import { flatAsync } from "../generators/apply/flat.ts";
 import { flatMapAsync } from "../generators/apply/flatMap.ts";
-import { liftAsync } from "../generators/apply/lift.ts";
 import { mapAsync } from "../generators/apply/map.ts";
 import { mapPairwiseAsync } from "../generators/apply/mapPairwise.ts";
 import { parallel } from "../generators/apply/parallel.ts";
 import { reversedAsync } from "../generators/apply/reversed.ts";
-import { sortedAsync } from "../generators/apply/sorted.ts";
 import { takeAsync } from "../generators/apply/take.ts";
 import { takeLastAsync } from "../generators/apply/takeLast.ts";
 import { takeWhileAsync } from "../generators/apply/takeWhile.ts";
 import { tapAsync } from "../generators/apply/tap.ts";
-import {
-  isAsyncIterable,
-  isIterable,
-} from "../generators/apply/utils/iteration.ts";
 import { assertNotNegative } from "../generators/apply/utils/take.ts";
 import type { IYieldedAsyncGenerator } from "../generators/async/types.ts";
 import type { IDisposableParent } from "../generators/types.ts";
@@ -38,29 +32,6 @@ export class AsyncYielded<T>
     generator: IYieldedAsyncGenerator<T>,
   ) {
     super(parent, generator);
-  }
-
-  static from<T>(
-    source:
-      | IMaybeAsync<
-          | AsyncGenerator<T, unknown, unknown>
-          | AsyncIterable<T, unknown, unknown>
-        >
-      | Promise<Iterable<T>>,
-  ): AsyncYielded<T> {
-    return AsyncYielded.from(
-      (async function* () {
-        const out = await source;
-
-        if (isAsyncIterable(out)) {
-          for await (const next of out) yield next;
-        } else if (isIterable(out)) {
-          yield yield* await source;
-        } else {
-          yield source;
-        }
-      })(),
-    );
   }
 
   #next<TNext, TArgs extends any[]>(
@@ -112,12 +83,6 @@ export class AsyncYielded<T>
     return this.#next(flatMapAsync, callback);
   }
 
-  lift<TOut = never>(
-    middleware: (generator: IYieldedAsyncGenerator<T>) => AsyncGenerator<TOut>,
-  ) {
-    return this.#next(liftAsync, middleware);
-  }
-
   map<TOut>(mapper: (next: T, index: number) => IMaybeAsync<TOut>) {
     return this.#next(mapAsync, mapper);
   }
@@ -152,10 +117,6 @@ export class AsyncYielded<T>
 
   reversed() {
     return this.#next(reversedAsync);
-  }
-
-  sorted(...args: Parameters<IAsyncYielded<T>["sorted"]>) {
-    return this.#next(sortedAsync, ...args);
   }
 
   parallel(parallelCount: number): IParallelYielded<Awaited<T>> {
